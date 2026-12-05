@@ -1,0 +1,17 @@
+{
+  "name": "stampcard",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Self-hosted loyalty card wallet",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@8.9.2",
+  "engines": { "node": ">=20.19" },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @stampcard/server --filter @stampcard/web dev",
+    "build": "pnpm --filter @stampcard/shared build && pnpm --filter @stampcard/web build && pnpm --filter @stampcard/server build",
+    "typecheck": "pnpm -r typecheck",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d",
+    "db:generate": "pnpm --filter @stampcard/server db:generate",
+    "db:migrate": "pnpm --filter @stampcard/server db:migrate"
+  }
+}

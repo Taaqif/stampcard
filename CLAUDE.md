@@ -1,0 +1,12 @@
+# Stamp Card
+
+Self-hosted loyalty card wallet. pnpm monorepo: `apps/server` (Hono + Drizzle + Postgres), `apps/web` (Vite React, Tailwind v4, shadcn/ui radix-nova), `packages/shared` (zod schemas/types, consumed as TS source), `apps/mobile` (Expo, planned).
+
+- Config is env-only (`apps/server/src/env.ts`); document new vars in `.env.example` and the admin settings view.
+- Dev DB: `pnpm db:up` (port 5433). Migrations: `pnpm db:generate` after schema edits; applied automatically on server start.
+- Auth: opaque session tokens (sha256 stored). Cookie for web, `Authorization: Bearer` for apps (`X-Stampcard-Client: app`). Cookie mutations are origin-checked in `csrfGuard`.
+- Mobile is local-first (works with no server; can connect later). Server supports it: device-generated card UUIDs, `POST /api/cards/sync` (LWW on `updated_at`, `since` on server-time `modified_at`, tombstones via `deleted_at`), pairing codes (`/api/auth/pair` → `/api/auth/exchange`). Every card write must set `modifiedAt` (use `touch()` in routes/cards.ts). Favourites are per user (`card_favorites`). Contract: apps/mobile/README.md.
+- Web stays server-backed (it's served by the server); no local-only web mode.
+- Barcode format names follow ZXing/Catima (`QR_CODE`, `EAN_13`, …). Rendering: bwip-js SVG; scanning: @zxing/browser (lazy-loaded).
+- UI: bold, clean — heavy (font-black, tracking-tighter) headings, full-bleed card colours, large rounded radii. Text colour on cards from `readableOn()`.
+- Checks: `pnpm typecheck`, `pnpm build`, `docker build .`.

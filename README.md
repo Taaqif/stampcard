@@ -1,0 +1,81 @@
+# Stamp Card
+
+Self-hosted, open-source loyalty card wallet. Keep every store card on your own server, show the barcode at the till,
+share cards with your household, and sign in with your own identity provider.
+
+- Store cards: name, number, barcode type, colour, logo, notes
+- Add by scanning with the camera (or a photo) or typing the number
+- Formats: QR, EAN-13/8, UPC-A/E, Code 128/39/93, Codabar, ITF, PDF417, Aztec, Data Matrix
+- Full-screen checkout view, screen kept awake, works offline once loaded (installable PWA)
+- Multi-user, households for sharing, per-user favourites
+- Local accounts and/or OpenID Connect (Authentik, Keycloak, Authelia, Pocket ID, Zitadel…)
+- Import from Catima exports (`.zip` with logos, or `catima.csv`)
+- Admin area: users, households, effective server configuration
+- Mobile app (planned) works fully offline with no server, and can connect to one later — see [apps/mobile](apps/mobile/README.md)
+
+## Layout
+
+```
+apps/server     Hono API on Node, Drizzle ORM + Postgres; serves the built web app in production
+apps/web        React + Vite + Tailwind v4 + shadcn/ui, installable PWA
+apps/mobile     Expo app with home-screen widgets (planned — see apps/mobile/README.md)
+packages/shared Zod schemas, API types, barcode formats shared by all apps
+docker/         Caddyfile
+```
+
+## Deploy (Docker)
+
+```sh
+cp .env.example .env
+# edit PUBLIC_URL, DOMAIN, POSTGRES_PASSWORD (and OIDC_* if you use SSO)
+docker compose up -d
+```
+
+Open `https://<DOMAIN>`. The first account you create becomes the admin. After that, sign-up is closed unless
+`AUTH_REGISTRATION_ENABLED=true` — admins create accounts, or people sign in through OIDC.
+
+Migrations run automatically on start. Data lives in the `db_data` volume; back it up with
+`docker compose exec db pg_dump -U stampcard stampcard > backup.sql`.
+
+Already have a reverse proxy? Remove the `caddy` service from `docker-compose.yml`, publish the app on
+`127.0.0.1:3000`, and proxy your domain to it. Keep `PUBLIC_URL` set to the external `https://` URL.
+
+### OIDC
+
+Register a confidential client at your IdP with redirect URI `${PUBLIC_URL}/api/auth/oidc/callback`, then set:
+
+```env
+OIDC_ENABLED=true
+OIDC_ISSUER=https://auth.example.com/application/o/stampcard/
+OIDC_CLIENT_ID=...
+OIDC_CLIENT_SECRET=...
+OIDC_ADMIN_GROUP=stampcard-admins   # optional: members become admins
+```
+
+SSO logins match existing accounts by verified email. Set `AUTH_LOCAL_ENABLED=false` for SSO only.
+All settings are in [.env.example](.env.example).
+
+## Develop
+
+Needs Node ≥ 20.19, pnpm 8+, Docker.
+
+```sh
+pnpm install
+cp .env.example .env        # dev defaults: set PUBLIC_URL=http://localhost:5173, NODE_ENV=development
+pnpm db:up                  # Postgres on localhost:5433
+pnpm dev                    # API on :3000, web on :5173 (proxies /api)
+```
+
+- Schema change: edit `apps/server/src/db/schema.ts`, then `pnpm db:generate` and commit the SQL in `apps/server/drizzle/`.
+- `pnpm typecheck`, `pnpm build`.
+- Add shadcn components from `apps/web`: `npx shadcn@latest add <component>`.
+
+Camera scanning needs a secure context: `localhost` works; on a phone over the LAN use HTTPS (or the photo upload).
+
+## API notes (for the mobile app)
+
+- `GET /api/server-info` — public; auth options.
+- Web uses an HttpOnly session cookie. Apps use bearer tokens: pair from *Settings → Connect the mobile app*
+  (`POST /api/auth/exchange`), or log in with `X-Stampcard-Client: app`.
+- `POST /api/cards/sync` — local-first sync (device-generated ids, last write wins, tombstones). Full contract in
+  [apps/mobile/README.md](apps/mobile/README.md).
