@@ -11,6 +11,7 @@ import { adminRoutes, householdRoutes } from "./routes/admin";
 import { authRoutes, registrationOpen, userCount } from "./routes/auth";
 import { cardRoutes } from "./routes/cards";
 import { importRoutes } from "./routes/import";
+import { logoRoutes } from "./routes/logos";
 
 export const VERSION = process.env.npm_package_version ?? "0.1.0";
 
@@ -35,12 +36,14 @@ export function createApp() {
           setupRequired: (await userCount()) === 0,
           oidc: { enabled: env.OIDC_ENABLED, buttonLabel: env.OIDC_BUTTON_LABEL },
         },
+        features: { logoLookup: env.LOGO_LOOKUP_ENABLED },
       }),
     )
     .route("/auth", authRoutes)
     .route("/cards", cardRoutes)
     .route("/household", householdRoutes)
     .route("/import", importRoutes)
+    .route("/logos", logoRoutes)
     .route("/admin", adminRoutes);
 
   app.route("/api", api);

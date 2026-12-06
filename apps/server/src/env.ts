@@ -18,6 +18,8 @@ const schema = z
 
     SESSION_TTL_DAYS: z.coerce.number().int().positive().default(90),
     MAX_UPLOAD_MB: z.coerce.number().positive().default(20),
+    /** Let the server fetch a merchant's website to find its logo. Never reaches private/internal addresses. */
+    LOGO_LOOKUP_ENABLED: bool(true),
 
     AUTH_LOCAL_ENABLED: bool(true),
     AUTH_REGISTRATION_ENABLED: bool(false),

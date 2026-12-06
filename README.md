@@ -4,7 +4,8 @@ Self-hosted, open-source loyalty card wallet. Keep every store card on your own 
 share cards with your household, and sign in with your own identity provider.
 
 - Store cards: name, number, barcode type, colour, logo, notes
-- Add by scanning with the camera (or a photo) or typing the number
+- Add by scanning with the camera (or a photo) or typing the number; barcode type is detected automatically
+- Optional merchant website: the server reads the site's own icons/manifest to fill in the logo and brand colour
 - Formats: QR, EAN-13/8, UPC-A/E, Code 128/39/93, Codabar, ITF, PDF417, Aztec, Data Matrix
 - Full-screen checkout view, screen kept awake, works offline once loaded (installable PWA)
 - Multi-user, households for sharing, per-user favourites
