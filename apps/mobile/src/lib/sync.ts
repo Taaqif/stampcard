@@ -1,0 +1,303 @@
+import type { Card, ServerInfo, SyncChange, SyncResponse, User } from "@stampcard/shared";
+import { File } from "expo-file-system";
+import { useSyncExternalStore } from "react";
+import { ApiError, api, getToken, normalizeServerUrl, setToken } from "./api";
+import { type CardRow, deleteLogoFile, logoDir, notifyCardsChanged } from "./cards";
+import { db, migrate } from "./db";
+import { getSettings, updateServer, updateSettings } from "./settings";
+
+/**
+ * Optional server sync. The phone is always the source the UI reads; this pushes local changes and merges the
+ * server's (contract: apps/mobile/README.md). Failures never lose data: rows stay dirty and go next time.
+ */
+
+export type SyncState = { running: boolean; lastError: string | null; lastSyncedAt: string | null; offline: boolean };
+let state: SyncState = { running: false, lastError: null, lastSyncedAt: null, offline: false };
+const listeners = new Set<() => void>();
+const setState = (patch: Partial<SyncState>) => {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+};
+export const useSyncState = () =>
+  useSyncExternalStore(
+    (fn) => (listeners.add(fn), () => listeners.delete(fn)),
+    () => state,
+    () => state,
+  );
+
+const OWNER_FIELDS = [
+  ["name", "name"],
+  ["number", "number"],
+  ["barcodeFormat", "barcode_format"],
+  ["color", "color"],
+  ["notes", "notes"],
+  ["website", "website"],
+  ["expiresOn", "expires_on"],
+] as const;
+
+function toChange(r: CardRow): SyncChange {
+  const base = { id: r.id, updatedAt: r.updated_at, deleted: false } as SyncChange;
+  if (r.deleted_at) return { ...base, updatedAt: r.deleted_at, deleted: true };
+  const change: SyncChange = { ...base };
+  if (r.fav_dirty) change.favorite = r.favorite === 1;
+  if (r.dirty && r.is_owner) {
+    for (const [k, col] of OWNER_FIELDS) (change as Record<string, unknown>)[k] = r[col];
+    change.fields = JSON.parse(r.fields);
+    change.sharedWithHousehold = r.shared_with_household === 1;
+  }
+  return change;
+}
+
+let pending: Promise<void> | null = null;
+let again = false;
+
+/** Run a sync now (coalesces: a request during a sync runs one more pass afterwards). */
+export function syncNow(): Promise<void> {
+  if (!getSettings().server || getSettings().server?.needsReconnect) return Promise.resolve();
+  if (pending) {
+    again = true;
+    return pending;
+  }
+  pending = (async () => {
+    setState({ running: true });
+    try {
+      do {
+        again = false;
+        await syncOnce();
+      } while (again);
+      setState({ lastError: null, offline: false, lastSyncedAt: new Date().toISOString() });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        updateServer({ needsReconnect: true });
+        setState({ lastError: "Signed out by the server. Reconnect to keep syncing." });
+      } else if (e instanceof ApiError && e.status === 0) setState({ offline: true, lastError: null });
+      else setState({ lastError: e instanceof Error ? e.message : "Sync failed" });
+    } finally {
+      setState({ running: false });
+      pending = null;
+    }
+  })();
+  return pending;
+}
+
+let timer: ReturnType<typeof setTimeout> | null = null;
+/** Debounced sync after local edits. */
+export function scheduleSync(delayMs = 1500) {
+  if (!getSettings().server) return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => void syncNow(), delayMs);
+}
+
+async function syncOnce(fullOverride = false) {
+  migrate();
+  const server = getSettings().server!;
+  const rows = db.getAllSync<CardRow>("SELECT * FROM cards WHERE dirty = 1 OR fav_dirty = 1 OR deleted_at IS NOT NULL");
+  const changes = rows.map(toChange);
+  const res = await api<SyncResponse>(server.url, "/cards/sync", {
+    method: "POST",
+    body: { since: fullOverride ? undefined : (server.since ?? undefined), changes },
+    timeoutMs: 30_000,
+  });
+
+  db.withTransactionSync(() => {
+    // Pushed: clear the flags, unless the row changed again while we were talking to the server.
+    for (const r of rows) {
+      if (r.deleted_at) db.runSync("DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", [r.id]);
+      else
+        db.runSync("UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ? AND updated_at = ? AND favorite = ?", [
+          r.id,
+          r.updated_at,
+          r.favorite,
+        ]);
+    }
+    // Rejected (stale / forbidden / invalid): the server's copy wins.
+    for (const { id } of res.rejected) db.runSync("UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ?", [id]);
+    for (const c of res.cards) applyServerCard(c);
+    for (const id of res.deleted) {
+      const row = db.getFirstSync<{ logo_uri: string | null }>("SELECT logo_uri FROM cards WHERE id = ?", [id]);
+      deleteLogoFile(row?.logo_uri);
+      db.runSync("DELETE FROM cards WHERE id = ?", [id]);
+      db.runSync("DELETE FROM widget_cards WHERE card_id = ?", [id]);
+    }
+  });
+  updateServer({ since: res.serverTime });
+  notifyCardsChanged("sync");
+
+  // A rejected change means our copy is out of date in a way `since` may not cover: fetch everything once.
+  if (res.rejected.length && !fullOverride) await syncOnce(true);
+  await syncLogos(server.url);
+}
+
+function applyServerCard(c: Card) {
+  const local = db.getFirstSync<CardRow>("SELECT * FROM cards WHERE id = ?", [c.id]);
+  const keepLocalFields = !!local?.dirty && local.updated_at > c.updatedAt;
+  const lastUsed = [local?.last_used_at, c.lastUsedAt].filter(Boolean).sort().pop() ?? null;
+  if (!local) {
+    db.runSync(
+      `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
+         expires_on, fields, favorite, shared_with_household, has_logo, last_used_at, created_at, updated_at,
+         dirty, fav_dirty, logo_dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+      [
+        c.id, c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes,
+        c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
+        c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt,
+      ],
+    );
+    return;
+  }
+  if (keepLocalFields) {
+    db.runSync("UPDATE cards SET owner_name = ?, has_logo = ?, last_used_at = ? WHERE id = ?", [
+      c.ownerName, c.hasLogo ? 1 : 0, lastUsed, c.id,
+    ]);
+  } else {
+    db.runSync(
+      `UPDATE cards SET owner_id = ?, owner_name = ?, is_owner = ?, name = ?, number = ?, barcode_format = ?, color = ?,
+         notes = ?, website = ?, expires_on = ?, fields = ?, shared_with_household = ?, has_logo = ?, last_used_at = ?,
+         created_at = ?, updated_at = ?, dirty = 0 WHERE id = ?`,
+      [
+        c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes, c.website,
+        c.expiresOn, JSON.stringify(c.fields), c.sharedWithHousehold ? 1 : 0, c.hasLogo ? 1 : 0, lastUsed,
+        c.createdAt, c.updatedAt, c.id,
+      ],
+    );
+  }
+  if (!local.fav_dirty) db.runSync("UPDATE cards SET favorite = ? WHERE id = ?", [c.favorite ? 1 : 0, c.id]);
+}
+
+/** Upload changed logos, then download ones the server has that we don't (or that changed). */
+async function syncLogos(server: string) {
+  const token = await getToken();
+  const up = db.getAllSync<CardRow>("SELECT * FROM cards WHERE logo_dirty != 0 AND deleted_at IS NULL AND is_owner = 1");
+  for (const r of up) {
+    if (r.logo_dirty === 1 && r.logo_uri) {
+      const file = new File(r.logo_uri);
+      if (!file.exists) continue;
+      const res = await api<{ card: Card }>(server, `/cards/${r.id}/logo`, {
+        method: "PUT",
+        raw: (await file.bytes()) as unknown as BodyInit,
+        token,
+      });
+      db.runSync("UPDATE cards SET logo_dirty = 0, logo_version = ?, updated_at = ?, has_logo = 1 WHERE id = ?", [
+        res.card.updatedAt, res.card.updatedAt, r.id,
+      ]);
+    } else if (r.logo_dirty === 2) {
+      await api(server, `/cards/${r.id}/logo`, { method: "DELETE", token });
+      db.runSync("UPDATE cards SET logo_dirty = 0, has_logo = 0, logo_version = NULL WHERE id = ?", [r.id]);
+    }
+  }
+
+  // has_logo = server has one; logo_version = server updatedAt when we fetched it.
+  const down = db.getAllSync<CardRow>(
+    "SELECT * FROM cards WHERE logo_dirty = 0 AND deleted_at IS NULL AND ((has_logo = 1 AND (logo_uri IS NULL OR logo_version IS NULL OR logo_version != updated_at)) OR (has_logo = 0 AND logo_uri IS NOT NULL))",
+  );
+  let changed = up.length > 0;
+  for (const r of down) {
+    if (!r.has_logo) {
+      deleteLogoFile(r.logo_uri);
+      db.runSync("UPDATE cards SET logo_uri = NULL, logo_version = NULL WHERE id = ?", [r.id]);
+      changed = true;
+      continue;
+    }
+    try {
+      const dest = new File(logoDir(), `${r.id}-${Date.now()}`);
+      const task = File.createDownloadTask(`${server}/api/cards/${r.id}/logo`, dest, {
+        headers: { Authorization: `Bearer ${token ?? ""}`, "X-Stampcard-Client": "app" },
+      });
+      const file = await task.downloadAsync();
+      if (!file) continue;
+      deleteLogoFile(r.logo_uri);
+      db.runSync("UPDATE cards SET logo_uri = ?, logo_version = ? WHERE id = ?", [file.uri, r.updated_at, r.id]);
+      changed = true;
+    } catch {
+      /* try again next sync */
+    }
+  }
+  if (changed) notifyCardsChanged("sync");
+}
+
+// ---------- connecting / disconnecting ----------
+
+export async function checkServer(input: string): Promise<{ url: string; info: ServerInfo }> {
+  const url = normalizeServerUrl(input);
+  const info = await api<ServerInfo>(url, "/server-info", { token: null, timeoutMs: 10_000 });
+  if (info?.name !== "stampcard") throw new ApiError("That isn't a Stamp Card server", 400);
+  return { url, info };
+}
+
+type AuthResult = { user: User; token: string };
+
+/** Finish connecting: store the token, link the server, push every local card, pull the server's. */
+export async function linkServer(url: string, instanceName: string, auth: AuthResult) {
+  await setToken(auth.token);
+  const s = getSettings();
+  const sameAccount = s.server?.url === url && s.server.user.id === auth.user.id;
+  migrate();
+  // Local cards become this account's cards; everything is pushed (device UUIDs → no duplicates).
+  db.runSync("UPDATE cards SET owner_id = ?, owner_name = ?, dirty = 1, fav_dirty = 1 WHERE is_owner = 1", [
+    auth.user.id,
+    auth.user.name,
+  ]);
+  db.runSync("UPDATE cards SET logo_dirty = 1 WHERE is_owner = 1 AND logo_uri IS NOT NULL AND logo_version IS NULL");
+  updateSettings({
+    onboarded: true,
+    server: {
+      url,
+      instanceName,
+      user: { id: auth.user.id, name: auth.user.name, email: auth.user.email },
+      since: sameAccount ? (s.server?.since ?? null) : null,
+      needsReconnect: false,
+    },
+  });
+  notifyCardsChanged("sync");
+  await syncNow();
+}
+
+export async function pairWithCode(serverInput: string, code: string) {
+  const { url, info } = await checkServer(serverInput);
+  const auth = await api<AuthResult>(url, "/auth/exchange", { method: "POST", body: { code }, token: null });
+  await linkServer(url, info.instanceName, auth);
+}
+
+export async function loginWithPassword(serverInput: string, email: string, password: string) {
+  const { url, info } = await checkServer(serverInput);
+  const auth = await api<AuthResult>(url, "/auth/login", { method: "POST", body: { email, password }, token: null });
+  await linkServer(url, info.instanceName, auth);
+}
+
+export async function exchangeSsoCode(url: string, instanceName: string, code: string) {
+  const auth = await api<AuthResult>(url, "/auth/oidc/exchange", { method: "POST", body: { code }, token: null });
+  await linkServer(url, instanceName, auth);
+}
+
+/** Count of changes that haven't reached the server yet. */
+export function pendingCount(): number {
+  migrate();
+  return (
+    db.getFirstSync<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM cards WHERE dirty = 1 OR fav_dirty = 1 OR logo_dirty != 0 OR deleted_at IS NOT NULL",
+    )?.n ?? 0
+  );
+}
+
+/**
+ * Back to on-this-device mode. Cards you own stay (and stay marked unsynced, so they go up if you connect again);
+ * cards other people shared with you leave with the server. Unsent deletions are applied locally.
+ */
+export async function disconnect() {
+  const token = await getToken();
+  const server = getSettings().server;
+  if (server && token) void api(server.url, "/auth/logout", { method: "POST", token, timeoutMs: 5000 }).catch(() => {});
+  await setToken(null);
+  migrate();
+  db.withTransactionSync(() => {
+    for (const r of db.getAllSync<{ logo_uri: string | null }>("SELECT logo_uri FROM cards WHERE is_owner = 0"))
+      deleteLogoFile(r.logo_uri);
+    db.runSync("DELETE FROM cards WHERE is_owner = 0 OR deleted_at IS NOT NULL");
+    db.runSync("UPDATE cards SET owner_id = 'local', dirty = 1, logo_version = NULL, logo_dirty = CASE WHEN logo_uri IS NULL THEN 0 ELSE 1 END");
+    db.runSync("DELETE FROM widget_cards WHERE card_id NOT IN (SELECT id FROM cards)");
+  });
+  updateSettings((s) => ({ server: null, name: s.name || s.server?.user.name || "" }));
+  setState({ lastError: null, offline: false, lastSyncedAt: null });
+  notifyCardsChanged("sync");
+}

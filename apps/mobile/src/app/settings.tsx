@@ -1,0 +1,192 @@
+import Constants from "expo-constants";
+import { router } from "expo-router";
+import { ArrowLeft, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { useState } from "react";
+import { Alert, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button, CircleButton } from "@/components/buttons";
+import { Input } from "@/components/form";
+import { StampMark } from "@/components/stamp-mark";
+import { SectionTitle, T } from "@/components/text";
+import { errorMessage } from "@/lib/api";
+import { exportBackup, importBackup } from "@/lib/backup";
+import { useCards } from "@/lib/cards";
+import { updateSettings, useSettings } from "@/lib/settings";
+import { disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
+import { RADIUS, useTheme } from "@/lib/theme";
+
+export default function Settings() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const s = useSettings();
+  const sync = useSyncState();
+  const cards = useCards();
+  const [name, setName] = useState(s.name);
+  const pending = pendingCount();
+
+  const confirmDisconnect = () => {
+    const n = pendingCount();
+    Alert.alert(
+      "Disconnect from the server?",
+      n
+        ? `${n} change${n === 1 ? " hasn't" : "s haven't"} reached the server yet. They stay on this phone and go up if you connect again.`
+        : "Your cards stay on this phone. Cards shared with you by others are removed.",
+      [
+        { text: "Cancel", style: "cancel" },
+        ...(n ? [{ text: "Try syncing", onPress: () => void syncNow() }] : []),
+        { text: "Disconnect", style: "destructive" as const, onPress: () => void disconnect() },
+      ],
+    );
+  };
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: insets.bottom + 40, gap: 28 }}>
+      <View style={{ gap: 16 }}>
+        <CircleButton icon={ArrowLeft} color={t.text} label="Back" onPress={() => router.back()} />
+        <T weight="black" size={40} tight>
+          Settings
+        </T>
+      </View>
+
+      <View>
+        <SectionTitle>Sync</SectionTitle>
+        <Panel>
+          {s.server ? (
+            <View style={{ gap: 14 }}>
+              <Row icon={s.server.needsReconnect || sync.offline ? CloudOff : Cloud} title={s.server.instanceName} detail={`${s.server.user.name} · ${s.server.url.replace(/^https?:\/\//, "")}`} />
+              <T size={14} color={t.muted}>
+                {s.server.needsReconnect
+                  ? "The server signed this phone out. Your cards are safe here — reconnect to keep syncing."
+                  : sync.running
+                    ? "Syncing…"
+                    : sync.offline
+                      ? "Offline. Changes sync when you're back online."
+                      : sync.lastError
+                        ? sync.lastError
+                        : sync.lastSyncedAt
+                          ? `Up to date · ${new Date(sync.lastSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${pending ? ` · ${pending} waiting` : ""}`
+                          : "Ready."}
+              </T>
+              {s.server.needsReconnect ? (
+                <Button title="Reconnect" icon={Server} onPress={() => router.push("/connect")} />
+              ) : (
+                <Button title="Sync now" icon={RefreshCw} variant="outline" onPress={() => void syncNow()} loading={sync.running} />
+              )}
+              <Button title="Disconnect" icon={Unplug} variant="ghost" onPress={confirmDisconnect} />
+            </View>
+          ) : (
+            <View style={{ gap: 14 }}>
+              <Row icon={Smartphone} title="On this phone" detail={`${cards.length} card${cards.length === 1 ? "" : "s"}, no account needed`} />
+              <T size={14} color={t.muted}>
+                Everything works offline. Connect to a self-hosted Stamp Card server to share cards with your household and use them on
+                the web too.
+              </T>
+              <Button title="Connect to a server" icon={Server} variant="outline" onPress={() => router.push("/connect")} />
+            </View>
+          )}
+        </Panel>
+      </View>
+
+      {!s.server && (
+        <View>
+          <SectionTitle>Your name</SectionTitle>
+          <Input value={name} onChangeText={setName} onEndEditing={() => updateSettings({ name: name.trim() })} placeholder="Shown on your avatar" autoCapitalize="words" />
+        </View>
+      )}
+
+      <View>
+        <SectionTitle>Wallet</SectionTitle>
+        <Panel>
+          <Pressable onPress={() => router.push("/view")}>
+            <Row icon={LayoutGrid} title="Layout and order" detail={`${cap(s.layout)} · ${s.sort === "recent" ? "Recently used" : "A–Z"}`} />
+          </Pressable>
+        </Panel>
+      </View>
+
+      <View>
+        <SectionTitle>Home screen widgets</SectionTitle>
+        <Panel>
+          <T size={14} color={t.muted}>
+            {Platform.OS === "android"
+              ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Favourites” lists your favourite cards. Both work with no connection."
+              : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Favourites” lists your favourites."}
+          </T>
+          {Platform.OS === "android" && (
+            <Button
+              title="Add the Card widget"
+              variant="outline"
+              style={{ marginTop: 14 }}
+              onPress={() => {
+                const { requestPinWidget } = require("react-native-android-widget") as typeof import("react-native-android-widget");
+                void requestPinWidget({ widgetName: "Card" }).catch(() => Alert.alert("Your launcher doesn't support adding widgets from apps. Add it from the home screen instead."));
+              }}
+            />
+          )}
+        </Panel>
+      </View>
+
+      <View>
+        <SectionTitle>Backup</SectionTitle>
+        <Panel>
+          <T size={14} color={t.muted} style={{ marginBottom: 14 }}>
+            {s.server ? "Your server keeps a copy. You can also save a file." : "Without a server this phone holds the only copy. Save a backup file now and then."}
+          </T>
+          <View style={{ gap: 10 }}>
+            <Button title="Export backup" icon={Upload} variant="outline" onPress={() => void exportBackup().catch((e) => Alert.alert("Export failed", errorMessage(e)))} />
+            <Button
+              title="Import backup"
+              icon={Download}
+              variant="ghost"
+              onPress={() =>
+                void importBackup()
+                  .then((n) => n !== null && Alert.alert("Backup imported", `${n} card${n === 1 ? "" : "s"} added.`))
+                  .catch((e) => Alert.alert("Import failed", errorMessage(e)))
+              }
+            />
+          </View>
+        </Panel>
+      </View>
+
+      <View style={{ alignItems: "center", gap: 8, marginTop: 8 }}>
+        <StampMark size={44} color={t.text} />
+        <T weight="black" size={18} tight>
+          Stamp Card {Constants.expoConfig?.version}
+        </T>
+        <Pressable onPress={() => void Linking.openURL("https://github.com/Taaqif/stampcard")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <T size={13} color={t.muted}>
+            Open source (AGPL-3.0) · GitHub
+          </T>
+          <ExternalLink size={12} color={t.muted} />
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function Panel({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  return <View style={{ backgroundColor: t.surface, borderRadius: RADIUS.sheet - 8, borderWidth: 1, borderColor: t.border, padding: 16 }}>{children}</View>;
+}
+
+function Row({ icon: Icon, title, detail }: { icon: typeof Cloud; title: string; detail?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.subtle, alignItems: "center", justifyContent: "center" }}>
+        <Icon size={20} color={t.text} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T weight="bold" size={16}>
+          {title}
+        </T>
+        {detail && (
+          <T size={13} color={t.muted} numberOfLines={1}>
+            {detail}
+          </T>
+        )}
+      </View>
+    </View>
+  );
+}

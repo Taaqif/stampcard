@@ -1,0 +1,48 @@
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
+import { useEffect } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { bootstrap } from "@/lib/bootstrap";
+import { useTheme } from "@/lib/theme";
+
+void SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 200 });
+bootstrap();
+
+export default function RootLayout() {
+  const t = useTheme();
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(t.bg);
+  }, [t.bg]);
+  useEffect(() => {
+    // Everything is local (SQLite, embedded fonts): the first frame is ready immediately.
+    void SplashScreen.hideAsync();
+  }, []);
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
+      <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: "slide_from_right" }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+        {/* The card screen draws its own grow-out-of-the-tile animation over the wallet. */}
+        <Stack.Screen
+          name="card/[id]/index"
+          options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" }, gestureEnabled: false }}
+        />
+        <Stack.Screen name="card/[id]/edit" />
+        <Stack.Screen name="new" />
+        <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
+        <Stack.Screen
+          name="view"
+          options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }}
+        />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="connect" />
+        <Stack.Screen name="pair" options={{ animation: "fade" }} />
+      </Stack>
+    </GestureHandlerRootView>
+  );
+}
