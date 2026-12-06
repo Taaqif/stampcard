@@ -57,10 +57,6 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: "/login", element: <LoginPage /> },
-      // Dev-only: live stamp-logo tuning (not in production builds).
-      ...(import.meta.env.DEV
-        ? [{ path: "/brand-lab", lazy: async () => ({ Component: (await import("@/routes/brand-lab")).BrandLabPage }) }]
-        : []),
       {
         element: <RequireAuth />,
         children: [

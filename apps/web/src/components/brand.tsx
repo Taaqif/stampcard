@@ -1,8 +1,7 @@
-import { useMemo } from "react";
-import { stampPaths, type StampGeometry } from "@/lib/stamp.mjs";
+import { stampPaths } from "@/lib/stamp.mjs";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_PATHS = stampPaths();
+const STAMP = stampPaths();
 
 /** Brand palette. Geometry: lib/stamp.mjs (shared with scripts/brand.mjs, which renders the static icons). */
 export const BRAND = { charcoal: "#0F1115", coral: "#F27655", light: "#F5F5F5" } as const;
@@ -18,7 +17,6 @@ export function StampMark({
   paper,
   outline,
   outlineWidth = 3,
-  geometry,
 }: {
   className?: string;
   style?: React.CSSProperties;
@@ -29,10 +27,7 @@ export function StampMark({
   outline?: string;
   /** How far the outline extends past the edge, in the mark's 64-unit box. */
   outlineWidth?: number;
-  /** Override the geometry (brand lab); defaults to the shipped mark. */
-  geometry?: StampGeometry;
 }) {
-  const STAMP = useMemo(() => (geometry ? stampPaths(geometry) : DEFAULT_PATHS), [geometry]);
   const star = mono ? "currentColor" : BRAND.coral;
   return (
     <svg viewBox="0 0 64 64" className={className} style={style} overflow="visible" aria-hidden>
