@@ -1,8 +1,9 @@
 import { isBarcodeFormat, type BarcodeFormat } from "@stampcard/shared";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat as ZxingFormat, DecodeHintType } from "@zxing/library";
-import { ImageUp, X } from "lucide-react";
+import { ImageUp, Keyboard, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 
 export type ScanResult = { value: string; format: BarcodeFormat | null };
@@ -37,7 +38,16 @@ function toResult(text: string, zxingFormat: number): ScanResult {
 }
 
 /** Full-screen camera scanner. Needs HTTPS (or localhost) for camera access. */
-export function Scanner({ onResult, onClose }: { onResult: (r: ScanResult) => void; onClose: () => void }) {
+export function Scanner({
+  onResult,
+  onClose,
+  onManual,
+}: {
+  onResult: (r: ScanResult) => void;
+  onClose: () => void;
+  /** Close the scanner and let the user type the number instead. */
+  onManual?: () => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(
     window.isSecureContext ? null : "Camera needs HTTPS. Upload a photo or type the number instead.",
@@ -91,7 +101,8 @@ export function Scanner({ onResult, onClose }: { onResult: (r: ScanResult) => vo
     }
   }
 
-  return (
+  // Portal: keeps the overlay clear of parent layout styles (e.g. space-y margins).
+  return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
       <video ref={videoRef} className="absolute inset-0 size-full object-cover" muted playsInline />
       {/* Viewfinder */}
@@ -104,7 +115,7 @@ export function Scanner({ onResult, onClose }: { onResult: (r: ScanResult) => vo
           <X />
         </Button>
       </div>
-      <div className="relative mt-auto space-y-3 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
+      <div className="relative mt-auto flex flex-col items-center gap-3 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
         {error ? (
           <p className="rounded-xl bg-white/10 p-3 text-sm font-medium backdrop-blur">{error}</p>
         ) : (
@@ -119,7 +130,17 @@ export function Scanner({ onResult, onClose }: { onResult: (r: ScanResult) => vo
             onChange={(e) => e.target.files?.[0] && void fromImage(e.target.files[0])}
           />
         </label>
+        {onManual && (
+          <button
+            type="button"
+            onClick={onManual}
+            className="mx-auto flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white underline-offset-4 hover:underline"
+          >
+            <Keyboard className="size-4" /> Enter the number manually
+          </button>
+        )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

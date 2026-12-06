@@ -1,7 +1,7 @@
 import { ArrowLeft, Trash2 } from "lucide-react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { FullPageSpinner } from "@/components/app-shell";
+import { FullPageSpinner, Page, PageHeader } from "@/components/app-shell";
 import { CardForm, type CardFormValues } from "@/components/card-form";
 import {
   AlertDialog,
@@ -20,35 +20,27 @@ import { useCard, useCreateCard, useDeleteCard, useUpdateCard } from "@/hooks/us
 import { api, errorMessage } from "@/lib/api";
 import { useState } from "react";
 
-function Header({ title, back }: { title: string; back: string }) {
-  return (
-    <div className="flex items-center gap-3 pt-6 pb-6">
-      <Button asChild variant="ghost" size="icon" className="rounded-full" aria-label="Back">
-        <Link to={back}>
-          <ArrowLeft />
-        </Link>
-      </Button>
-      <h1 className="text-3xl font-black tracking-tighter">{title}</h1>
-    </div>
-  );
-}
-
 async function saveLogo(id: string, logo: CardFormValues["logo"]) {
   if (!logo.changed) return;
-  if (logo.file) await api(`/cards/${id}/logo`, { method: "PUT", body: logo.file, headers: { "content-type": logo.file.type } });
+  if (logo.file)
+    await api(`/cards/${id}/logo`, { method: "PUT", body: logo.file, headers: { "content-type": logo.file.type } });
   else await api(`/cards/${id}/logo`, { method: "DELETE" });
 }
 
 export function NewCardPage() {
   const me = useMe().data!;
+  const location = useLocation();
   const create = useCreateCard();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [busy, setBusy] = useState(false);
 
   return (
-    <div className="mx-auto max-w-xl px-4">
-      <Header title="Add card" back="/" />
+    <Page>
+      <PageHeader
+        title="Add card"
+        back={() => (location.key !== "default" ? navigate(-1) : navigate("/", { replace: true }))}
+      />
       <CardForm
         canShare={!!me.householdId}
         submitLabel="Add to wallet"
@@ -60,7 +52,8 @@ export function NewCardPage() {
             const card = await create.mutateAsync(values);
             await saveLogo(card.id, logo).catch((e) => toast.error(`Card saved, but logo failed: ${errorMessage(e)}`));
             toast.success(`${card.name} added`);
-            navigate(`/cards/${card.id}`, { replace: true });
+            // Replaces /cards/new, so the entry below is the wallet: back pops straight to it.
+            navigate(`/cards/${card.id}`, { replace: true, state: { fromWallet: true } });
           } catch (e) {
             toast.error(errorMessage(e));
           } finally {
@@ -68,7 +61,7 @@ export function NewCardPage() {
           }
         }}
       />
-    </div>
+    </Page>
   );
 }
 
@@ -79,14 +72,20 @@ export function EditCardPage() {
   const update = useUpdateCard(id!);
   const del = useDeleteCard();
   const navigate = useNavigate();
+  const location = useLocation();
+  const editState = location.state as { fromCard?: boolean; cardFromWallet?: boolean } | null;
   const [busy, setBusy] = useState(false);
 
   if (isPending) return <FullPageSpinner />;
   if (!card) return <p className="p-8 text-center font-bold">Card not found.</p>;
 
   return (
-    <div className="mx-auto max-w-xl px-4">
-      <Header title="Edit card" back={`/cards/${card.id}`} />
+    <Page>
+      <PageHeader
+        title="Edit card"
+        // Back goes to the wallet. If we came wallet → card → edit, pop both instead of pushing (no loops).
+        back={() => (editState?.cardFromWallet ? navigate(-2) : navigate("/", { replace: true }))}
+      />
       <CardForm
         initial={card}
         canShare={!!me.householdId}
@@ -98,7 +97,9 @@ export function EditCardPage() {
             await update.mutateAsync(values);
             await saveLogo(card.id, logo);
             toast.success("Saved");
-            navigate(`/cards/${card.id}`, { replace: true });
+            // Opened from the card screen: pop back to it instead of stacking another copy (avoids back-button loops).
+            if (editState?.fromCard) navigate(-1);
+            else navigate(`/cards/${card.id}`, { replace: true });
           } catch (e) {
             toast.error(errorMessage(e));
           } finally {
@@ -108,7 +109,10 @@ export function EditCardPage() {
       />
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="ghost" className="mt-4 h-12 w-full rounded-2xl font-bold text-destructive hover:bg-destructive/10 hover:text-destructive">
+          <Button
+            variant="ghost"
+            className="mt-4 h-12 w-full rounded-2xl lg:ml-auto lg:flex lg:w-[calc(50%-1.25rem)] font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
             <Trash2 /> Delete card
           </Button>
         </AlertDialogTrigger>
@@ -120,9 +124,9 @@ export function EditCardPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="h-11 rounded-xl font-bold">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="h-11 rounded-xl bg-red-600 font-bold text-white hover:bg-red-700"
               onClick={async () => {
                 await del.mutateAsync(card.id);
                 toast.success(`${card.name} deleted`);
@@ -134,6 +138,6 @@ export function EditCardPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Page>
   );
 }
