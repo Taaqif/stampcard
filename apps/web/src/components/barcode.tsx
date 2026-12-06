@@ -29,9 +29,9 @@ export function Barcode({ format, value, className, stretch, tint, retailText }:
         bcid: BWIP_ID[format],
         text: encoderText(format, value),
         scale: 3,
-        ...(is2d
-          ? {}
-          : { height: format === "PDF_417" ? undefined : format === "EAN_8" || format === "UPC_E" ? 14 : 22 }),
+        // Bar height for 1D codes. 2D codes and PDF417 size themselves, and bwip-js rejects an explicit
+        // `height: undefined`, so leave the key out entirely for them.
+        ...(is2d || format === "PDF_417" ? {} : { height: format === "EAN_8" || format === "UPC_E" ? 14 : 22 }),
         // Text is drawn as paths too, and turns on BWIPP's extended start/centre/end guard bars.
         includetext: withText,
         ...(withText ? { textsize: 9, textgaps: 2 } : {}),
