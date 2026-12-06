@@ -1,78 +1,53 @@
-import { useId } from "react";
+import { useMemo } from "react";
+import { stampPaths, type StampGeometry } from "@/lib/stamp.mjs";
 import { cn } from "@/lib/utils";
 
-/** Brand palette (see scripts/brand.mjs, which renders the same mark to the static icon files). */
+const DEFAULT_PATHS = stampPaths();
+
+/** Brand palette. Geometry: lib/stamp.mjs (shared with scripts/brand.mjs, which renders the static icons). */
 export const BRAND = { charcoal: "#0F1115", coral: "#F27655", light: "#F5F5F5" } as const;
 
-// Geometry in a 64×64 box: a tilted postage stamp (perforated frame) with a rounded star. Keep in sync with
-// scripts/brand.mjs.
-const LO = 9;
-const HI = 55;
-const HOLES = 6;
-const HOLE_R = 2.3;
-const INSET = 6.6;
-const holes = Array.from({ length: HOLES }, (_, i) => LO + ((HI - LO) * (i + 0.5)) / HOLES).flatMap((t) => [
-  [t, LO],
-  [t, HI],
-  [LO, t],
-  [HI, t],
-]);
-const starPoints = Array.from({ length: 10 }, (_, i) => {
-  const a = -Math.PI / 2 + (i * Math.PI) / 5;
-  const r = i % 2 ? 4.9 : 10.6;
-  return `${(32 + r * Math.cos(a)).toFixed(2)},${(32.8 + r * Math.sin(a)).toFixed(2)}`;
-}).join(" ");
-
 /**
- * The stamp mark. The stamp uses currentColor (so it follows text colour / theme); the star is coral unless
- * `mono`, in which case it matches the stamp.
+ * The stamp mark: tilted postage stamp with a wavy perforated edge and a rounded star. The stamp uses
+ * currentColor (follows text colour / theme); the star is coral unless `mono`.
  */
 export function StampMark({
   className,
+  style,
   mono = false,
   paper,
+  outline,
+  outlineWidth = 3,
+  geometry,
 }: {
   className?: string;
+  style?: React.CSSProperties;
   mono?: boolean;
   /** Fill the stamp's window (CSS colour), so it reads as a solid stamp on top of other things. */
   paper?: string;
+  /** Border tracing the perforated edge (CSS colour): a stroke of the outer edge, drawn behind the stamp. */
+  outline?: string;
+  /** How far the outline extends past the edge, in the mark's 64-unit box. */
+  outlineWidth?: number;
+  /** Override the geometry (brand lab); defaults to the shipped mark. */
+  geometry?: StampGeometry;
 }) {
-  const id = useId();
+  const STAMP = useMemo(() => (geometry ? stampPaths(geometry) : DEFAULT_PATHS), [geometry]);
+  const star = mono ? "currentColor" : BRAND.coral;
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-        <rect x={LO} y={LO} width={HI - LO} height={HI - LO} rx="1.2" fill="#fff" />
-        {holes.map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r={HOLE_R} fill="#000" />
-        ))}
-        <rect
-          x={LO + INSET}
-          y={LO + INSET}
-          width={HI - LO - 2 * INSET}
-          height={HI - LO - 2 * INSET}
-          rx="1"
-          fill="#000"
-        />
-      </mask>
-      <g transform="rotate(-12 32 32)">
-        {paper && (
-          // Window only (not under the frame), so the perforations stay see-through.
-          <rect
-            x={LO + INSET - 0.5}
-            y={LO + INSET - 0.5}
-            width={HI - LO - 2 * INSET + 1}
-            height={HI - LO - 2 * INSET + 1}
-            style={{ fill: paper }}
+    <svg viewBox="0 0 64 64" className={className} style={style} overflow="visible" aria-hidden>
+      <g transform={`rotate(${STAMP.tilt} 32 32)`}>
+        {outline && (
+          <path
+            d={STAMP.outer}
+            style={{ fill: outline, stroke: outline }}
+            strokeWidth={outlineWidth * 2}
+            strokeLinejoin="round"
           />
         )}
-        <rect width="64" height="64" fill="currentColor" mask={`url(#${id})`} />
-        <polygon
-          points={starPoints}
-          fill={mono ? "currentColor" : BRAND.coral}
-          stroke={mono ? "currentColor" : BRAND.coral}
-          strokeWidth="2.4"
-          strokeLinejoin="round"
-        />
+        {paper && <path d={STAMP.window} style={{ fill: paper }} />}
+        <path d={STAMP.outer + STAMP.window} fill="currentColor" fillRule="evenodd" />
+        <polygon points={STAMP.star} fill={star} stroke={star} strokeWidth={STAMP.starRound} strokeLinejoin="round" />
       </g>
     </svg>
   );

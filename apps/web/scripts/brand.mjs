@@ -12,36 +12,24 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 // Stamp mark geometry, in a 64×64 box. Tilted postage stamp: perforated frame + rounded star.
 export const C = { charcoal: "#0F1115", coral: "#F27655", light: "#F5F5F5", white: "#FFFFFF" };
-const r = (n) => Math.round(n * 100) / 100;
+import { STAMP_DEFAULTS, stampPaths } from "../src/lib/stamp.mjs";
 
-function star(cx, cy, R, ri) {
-  const pts = [];
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rad = i % 2 ? ri : R;
-    pts.push(`${r(cx + rad * Math.cos(a))},${r(cy + rad * Math.sin(a))}`);
-  }
-  return pts.join(" ");
-}
+const f = (n) => Math.round(n * 1000) / 1000;
+/** Live geometry (mutable, for previews); defaults live in src/lib/stamp.mjs and are tuned at /brand-lab. */
+export const GEOMETRY = { ...STAMP_DEFAULTS };
 
-/** Stamp mark. id must be unique per document (mask id). */
-export function mark({ stamp, star: starFill, id = "s", tilt = -12, size = 64, x = 0, y = 0 }) {
-  const lo = 9, hi = 55, n = 6, hole = 2.3, inset = 6.6;
-  const holes = [];
-  for (let i = 0; i < n; i++) {
-    const t = lo + ((hi - lo) * (i + 0.5)) / n;
-    holes.push([t, lo], [t, hi], [lo, t], [hi, t]);
-  }
-  const s = size / 64;
-  return `<g transform="translate(${x} ${y}) scale(${r(s)})">
-  <mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-    <rect x="${lo}" y="${lo}" width="${hi - lo}" height="${hi - lo}" rx="1.2" fill="#fff"/>
-    ${holes.map(([hx, hy]) => `<circle cx="${r(hx)}" cy="${r(hy)}" r="${hole}" fill="#000"/>`).join("")}
-    <rect x="${lo + inset}" y="${lo + inset}" width="${hi - lo - 2 * inset}" height="${hi - lo - 2 * inset}" rx="1" fill="#000"/>
-  </mask>
+/**
+ * Stamp mark: frame (outer edge minus window, even-odd) + star, tilted. `paper` fills the window; `outline` adds a
+ * border that follows the perforated edge (a stroke of the same outer path, behind).
+ */
+export function mark({ stamp, star: starFill, paper, outline, outlineWidth = 3, size = 64, x = 0, y = 0 }) {
+  const { outer, window: win, star: starPts, starRound, tilt } = stampPaths(GEOMETRY);
+  return `<g transform="translate(${f(x)} ${f(y)}) scale(${f(size / 64)})">
   <g transform="rotate(${tilt} 32 32)">
-    <rect width="64" height="64" fill="${stamp}" mask="url(#${id})"/>
-    <polygon points="${star(32, 32.8, 10.6, 4.9)}" fill="${starFill}" stroke="${starFill}" stroke-width="2.4" stroke-linejoin="round"/>
+    ${outline ? `<path d="${outer}" fill="${outline}" stroke="${outline}" stroke-width="${outlineWidth * 2}" stroke-linejoin="round"/>` : ""}
+    ${paper ? `<path d="${win}" fill="${paper}"/>` : ""}
+    <path d="${outer}${win}" fill="${stamp}" fill-rule="evenodd"/>
+    <polygon points="${starPts}" fill="${starFill}" stroke="${starFill}" stroke-width="${starRound}" stroke-linejoin="round"/>
   </g>
 </g>`;
 }
