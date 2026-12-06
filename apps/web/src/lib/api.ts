@@ -7,6 +7,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Called when the server says the session is gone (expired, revoked, signed out elsewhere). */
+let onUnauthorized: (() => void) | undefined;
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
 type Options = Omit<RequestInit, "body"> & { body?: unknown; raw?: boolean };
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
@@ -29,6 +35,8 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
     } catch {
       /* not JSON */
     }
+    // Login attempts legitimately return 401; anything else means our session is dead.
+    if (res.status === 401 && !path.startsWith("/auth/login")) onUnauthorized?.();
     throw new ApiError(res.status, message);
   }
   if (raw) return res as unknown as T;

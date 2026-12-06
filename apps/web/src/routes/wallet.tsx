@@ -1,67 +1,168 @@
-import type { Card } from "@stampcard/shared";
-import { Plus, Search, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import type { Card, WalletLayout, WalletSort } from "@stampcard/shared";
+import {
+  ArrowDownUp,
+  CalendarClock,
+  CalendarX,
+  Check,
+  Keyboard,
+  LayoutGrid,
+  LayoutList,
+  Plus,
+  ScanLine,
+  Search,
+  SquareUser,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { PageHeader } from "@/components/app-shell";
-import { CardStack } from "@/components/card-stack";
+import { Page, PageHeader, ProfileMenu } from "@/components/app-shell";
+import { CardGrid } from "@/components/card-grid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCards } from "@/hooks/use-cards";
-
-type Sort = "name" | "recent";
+import { matchesFilter, matchesQuery, type QuickFilter } from "@/lib/search";
+import { cn } from "@/lib/utils";
+import { useMe, useServerInfo, useUpdatePreferences } from "@/hooks/use-auth";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function WalletPage() {
   const { data: cards, isPending, error } = useCards();
-  const [q, setQ] = useState("");
-  const [sort, setSort] = useState<Sort>(() => (localStorage.getItem("wallet-sort") as Sort) ?? "name");
+  const prefs = useMe().data?.preferences;
+  const instanceName = useServerInfo().data?.instanceName ?? "Stamp Card";
+  const layout = prefs?.walletLayout ?? "centered";
+  const sort = prefs?.walletSort ?? "name";
+  // Search + filter survive opening a card and coming back (the wallet unmounts in between); a reload clears them.
+  const [q, setQState] = useState(searchMemory.q);
+  const [filter, setFilterState] = useState<QuickFilter | null>(searchMemory.filter);
+  const setQ = (v: string) => setQState((searchMemory.q = v));
+  const setFilter = (v: QuickFilter | null) => setFilterState((searchMemory.filter = v));
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // "/" jumps to search (unless already typing somewhere).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) && !t.isContentEditable) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const { favorites, rest } = useMemo(() => {
-    const needle = q.trim().toLowerCase();
     const list = (cards ?? [])
-      .filter((c) => !needle || c.name.toLowerCase().includes(needle) || c.notes.toLowerCase().includes(needle))
+      .filter((c) => matchesFilter(c, filter) && matchesQuery(c, q))
       .sort(sort === "recent" ? byRecent : byName);
     return { favorites: list.filter((c) => c.favorite), rest: list.filter((c) => !c.favorite) };
-  }, [cards, q, sort]);
+  }, [cards, q, filter, sort]);
 
-  const changeSort = (s: Sort) => {
-    setSort(s);
-    localStorage.setItem("wallet-sort", s);
-  };
+  const searching = q.trim() !== "" || filter !== null;
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        QUICK_FILTERS.map((f) => [f.value, (cards ?? []).filter((c) => matchesFilter(c, f.value)).length]),
+      ) as Record<QuickFilter, number>,
+    [cards],
+  );
+  const activeFilter = QUICK_FILTERS.find((f) => f.value === filter);
 
   return (
-    <div className="mx-auto max-w-xl px-4">
-      <PageHeader title="Wallet">
-        <div className="flex rounded-full bg-background p-1 text-sm font-bold shadow-sm ring-1 ring-border">
-          {(["name", "recent"] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() => changeSort(s)}
-              className={`rounded-full px-3 py-1.5 transition ${sort === s ? "bg-foreground text-background" : "text-muted-foreground"}`}
-            >
-              {s === "name" ? "A–Z" : "Recent"}
-            </button>
-          ))}
+    <Page>
+      <PageHeader title={instanceName} leading={<ProfileMenu />}>
+        <div className="flex items-center gap-2">
+          <ViewMenu layout={layout} sort={sort} />
+          <Button asChild className="h-10 rounded-full px-3 font-bold sm:px-4">
+            <Link to="/cards/new" aria-label="Add card">
+              <Plus className="size-5" strokeWidth={3} />
+              <span className="hidden sm:inline">Add card</span>
+            </Link>
+          </Button>
         </div>
       </PageHeader>
 
-      {cards && cards.length > 5 && (
-        <div className="relative mb-6">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search cards"
-            className="h-12 rounded-2xl bg-background pl-12 text-base shadow-sm"
-            type="search"
-          />
+      {cards && cards.length > 0 && (
+        <div className="mb-6 flex flex-col gap-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              ref={searchRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
+              placeholder="Search name, number, notes, details…"
+              aria-label="Search cards"
+              // Hide the browser's own clear "×" (ignores padding, looks like an emoji); ours is below.
+              className="h-12 rounded-2xl bg-background pr-12 pl-12 text-base shadow-sm [&::-webkit-search-cancel-button]:appearance-none"
+              type="search"
+              enterKeyHint="search"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  searchRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-5" />
+              </button>
+            )}
+            {!q && (
+              <kbd className="pointer-events-none absolute top-1/2 right-4 hidden -translate-y-1/2 rounded-md border bg-muted px-1.5 font-mono text-xs text-muted-foreground sm:block">
+                /
+              </kbd>
+            )}
+          </div>
+          {/* Filters get their own row (phone and desktop); only ones with matches show. */}
+          {QUICK_FILTERS.some((f) => counts[f.value] > 0) && (
+            // One row always. Chips scroll sideways on narrow screens; Clear stays pinned on the right, outside
+            // the scroller, so it's never off-screen. Padding keeps chip rings/shadows from being clipped.
+            <div className="-ml-4 flex items-center gap-2 sm:-ml-6">
+              <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 pr-6 pl-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none] sm:pl-6 [&::-webkit-scrollbar]:hidden">
+                {QUICK_FILTERS.filter((f) => counts[f.value] > 0 || filter === f.value).map(
+                  ({ value, label, icon: Icon }) => (
+                    <FilterChip
+                      key={value}
+                      active={filter === value}
+                      onClick={() => setFilter(filter === value ? null : value)}
+                    >
+                      <Icon /> {label} <span className="opacity-60">{counts[value]}</span>
+                    </FilterChip>
+                  ),
+                )}
+              </div>
+              {filter && (
+                <button
+                  type="button"
+                  onClick={() => setFilter(null)}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold whitespace-nowrap text-muted-foreground transition hover:bg-muted hover:text-foreground [&_svg]:size-4"
+                >
+                  <X /> Clear
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       {isPending && (
-        <div className="overflow-hidden rounded-[1.75rem]">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-20 rounded-none border-b border-background" />
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-36 rounded-2xl" />
           ))}
         </div>
       )}
@@ -69,57 +170,174 @@ export function WalletPage() {
 
       {cards && cards.length === 0 && <EmptyState />}
 
-      {favorites.length > 0 && (
-        <section className="mb-8">
-          <SectionTitle>Favourites</SectionTitle>
-          <CardStack cards={favorites} />
-        </section>
+      {filter ? (
+        // Quick filter on: one flat section, titled so it's clear what's being shown.
+        favorites.length + rest.length > 0 && (
+          <section>
+            <SectionTitle>{activeFilter?.heading}</SectionTitle>
+            <CardGrid cards={[...favorites, ...rest]} layout={layout} />
+          </section>
+        )
+      ) : (
+        <>
+          {favorites.length > 0 && (
+            <section className="mb-8">
+              <SectionTitle>Favourites</SectionTitle>
+              <CardGrid cards={favorites} layout={layout} />
+            </section>
+          )}
+          {rest.length > 0 && (
+            <section>
+              {favorites.length > 0 && <SectionTitle>All cards</SectionTitle>}
+              <CardGrid cards={rest} layout={layout} />
+            </section>
+          )}
+        </>
       )}
-      {rest.length > 0 && (
-        <section>
-          {favorites.length > 0 && <SectionTitle>All cards</SectionTitle>}
-          <CardStack cards={rest} />
-        </section>
+      {cards && cards.length > 0 && searching && favorites.length + rest.length === 0 && (
+        <div className="py-12 text-center">
+          <p className="font-medium text-muted-foreground">
+            No cards match{q.trim() ? ` “${q.trim()}”` : ""}
+            {activeFilter ? ` in ${activeFilter.label.toLowerCase()} cards` : ""}.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-4 rounded-full font-bold"
+            onClick={() => {
+              setQ("");
+              setFilter(null);
+            }}
+          >
+            Clear search
+          </Button>
+        </div>
       )}
-      {cards && cards.length > 0 && favorites.length + rest.length === 0 && (
-        <p className="py-12 text-center font-medium text-muted-foreground">No cards match “{q}”.</p>
-      )}
+    </Page>
+  );
+}
 
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="mb-3 px-1 text-xs font-extrabold tracking-[0.2em] text-muted-foreground uppercase">{children}</h2>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="mx-auto max-w-xl rounded-[1.75rem] border-2 border-dashed bg-background p-10 text-center">
+      <p className="text-2xl font-black tracking-tight">No cards yet.</p>
+      <p className="mt-2 text-muted-foreground">
+        Scan a loyalty card's barcode, type its number, or bring your cards over from Catima.
+      </p>
+      <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+        <Button asChild size="lg" className="h-12 rounded-xl font-bold">
+          <Link to="/cards/new?scan=1">
+            <ScanLine /> Scan a card
+          </Link>
+        </Button>
+        <Button asChild size="lg" variant="outline" className="h-12 rounded-xl font-bold">
+          <Link to="/cards/new">
+            <Keyboard /> Type the number
+          </Link>
+        </Button>
+      </div>
       <Link
-        to="/cards/new"
-        aria-label="Add card"
-        className="fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-20 grid size-16 place-items-center rounded-2xl bg-foreground text-background shadow-2xl shadow-black/30 transition hover:scale-105 active:scale-95"
+        to="/settings#import"
+        className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold underline-offset-4 hover:underline"
       >
-        <Plus className="size-8" strokeWidth={3} />
+        <Upload className="size-4" /> Import from Catima
       </Link>
     </div>
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-3 px-1 text-xs font-extrabold tracking-[0.2em] text-muted-foreground uppercase">{children}</h2>;
-}
+const QUICK_FILTERS: { value: QuickFilter; label: string; heading: string; icon: typeof Users }[] = [
+  { value: "expiring", label: "Expiring", heading: "Expiring soon", icon: CalendarClock },
+  { value: "expired", label: "Expired", heading: "Expired", icon: CalendarX },
+  { value: "shared", label: "Shared", heading: "Shared with household", icon: Users },
+];
 
-function EmptyState() {
+const searchMemory: { q: string; filter: QuickFilter | null } = { q: "", filter: null };
+
+const byName = (a: Card, b: Card) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+/*
+ * "Recently used" order is frozen per page load: opening a card marks it used, and re-sorting on the way
+ * back would make it jump under your finger. Each card's last-used time is remembered the first time this
+ * page load sees it; a reload picks up fresh usage.
+ */
+const usedAtAtLoad = new Map<string, string>();
+const usedAt = (c: Card) => {
+  if (!usedAtAtLoad.has(c.id)) usedAtAtLoad.set(c.id, c.lastUsedAt ?? "");
+  return usedAtAtLoad.get(c.id)!;
+};
+const byRecent = (a: Card, b: Card) => usedAt(b).localeCompare(usedAt(a)) || byName(a, b);
+
+const LAYOUTS: { value: WalletLayout; label: string; icon: typeof LayoutGrid }[] = [
+  { value: "centered", label: "Centered", icon: LayoutGrid },
+  { value: "card", label: "Card", icon: SquareUser },
+  { value: "list", label: "List", icon: LayoutList },
+];
+
+const SORTS: { value: WalletSort; label: string }[] = [
+  { value: "name", label: "A–Z" },
+  { value: "recent", label: "Recently used" },
+];
+
+/** Layout + sort in one menu; saved to the account so they follow you across devices. */
+function ViewMenu({ layout, sort }: { layout: WalletLayout; sort: WalletSort }) {
+  const update = useUpdatePreferences();
+  const current = LAYOUTS.find((l) => l.value === layout) ?? LAYOUTS[0]!;
+  const Icon = current.icon;
   return (
-    <div className="rounded-[1.75rem] border-2 border-dashed bg-background p-10 text-center">
-      <p className="text-2xl font-black tracking-tight">No cards yet.</p>
-      <p className="mt-2 text-muted-foreground">Scan the barcode on a loyalty card to add it, or bring your cards over from Catima.</p>
-      <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-        <Button asChild size="lg" className="h-12 rounded-xl font-bold">
-          <Link to="/cards/new?scan=1">
-            <Plus /> Add a card
-          </Link>
-        </Button>
-        <Button asChild size="lg" variant="outline" className="h-12 rounded-xl font-bold">
-          <Link to="/settings#import">
-            <Upload /> Import from Catima
-          </Link>
-        </Button>
-      </div>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="View options"
+        className="flex h-10 items-center gap-2 rounded-full bg-background px-3 text-sm font-bold shadow-sm ring-1 ring-border outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:px-4"
+      >
+        <Icon className="size-4" />
+        <span className="hidden sm:inline">View</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuLabel>Layout</DropdownMenuLabel>
+        {LAYOUTS.map((l) => (
+          <DropdownMenuItem key={l.value} onSelect={() => update.mutate({ walletLayout: l.value })}>
+            <l.icon /> {l.label}
+            {l.value === layout && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Sort</DropdownMenuLabel>
+        {SORTS.map((o) => (
+          <DropdownMenuItem key={o.value} onSelect={() => update.mutate({ walletSort: o.value })}>
+            <ArrowDownUp /> {o.label}
+            {o.value === sort && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-const byName = (a: Card, b: Card) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-const byRecent = (a: Card, b: Card) => (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? "") || byName(a, b);
+function FilterChip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold whitespace-nowrap shadow-sm ring-1 transition [&_svg]:size-4",
+        active ? "bg-foreground text-background ring-foreground" : "bg-background ring-border hover:bg-accent",
+      )}
+    >
+      {children}
+    </button>
+  );
+}

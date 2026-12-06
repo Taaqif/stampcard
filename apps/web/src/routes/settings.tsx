@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Home, KeyRound, LogOut, Smartphone } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/app-shell";
+import { Page, PageHeader } from "@/components/app-shell";
 import { Barcode } from "@/components/barcode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,10 +32,10 @@ export function SettingsPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 px-4">
-      <PageHeader title="Settings" />
-
-      <div className="rounded-[1.5rem] bg-foreground p-6 text-background">
+    <Page>
+      <PageHeader title="Settings" back />
+      <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="rounded-[1.5rem] bg-foreground p-6 text-background md:col-span-2">
         <p className="text-2xl font-black tracking-tight">{me.name}</p>
         <p className="opacity-70">{me.email}</p>
         <p className="mt-3 inline-block rounded-full bg-background/15 px-3 py-1 text-xs font-bold tracking-widest uppercase">{me.role}</p>
@@ -46,11 +46,14 @@ export function SettingsPage() {
       <ImportSection />
       {info?.auth.local && <PasswordSection hasPassword={me.hasPassword} />}
 
-      <Button variant="outline" className="h-12 w-full rounded-2xl font-bold" onClick={() => void logout()}>
-        <LogOut /> Sign out
-      </Button>
-      <p className="pb-4 text-center text-xs text-muted-foreground">Stamp Card {info?.version}</p>
-    </div>
+      </div>
+      <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+        <p className="text-xs text-muted-foreground">Stamp Card {info?.version}</p>
+        <Button variant="outline" className="h-12 w-full rounded-2xl font-bold sm:w-auto sm:px-8" onClick={() => void logout()}>
+          <LogOut /> Sign out
+        </Button>
+      </div>
+    </Page>
   );
 }
 

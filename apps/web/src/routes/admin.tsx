@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/app-shell";
+import { Page, PageHeader } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -43,8 +43,8 @@ function useAdminMutation<T>(fn: (v: T) => Promise<unknown>, success?: string) {
 
 export function AdminPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4">
-      <PageHeader title="Admin" />
+    <Page>
+      <PageHeader title="Admin" back />
       <Tabs defaultValue="users">
         <TabsList className="mb-6">
           <TabsTrigger value="users" className="font-bold">Users</TabsTrigger>
@@ -55,7 +55,7 @@ export function AdminPage() {
         <TabsContent value="households"><HouseholdsTab /></TabsContent>
         <TabsContent value="server"><ServerTab /></TabsContent>
       </Tabs>
-    </div>
+    </Page>
   );
 }
 

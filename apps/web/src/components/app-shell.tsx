@@ -1,6 +1,7 @@
-import { LogOut, Settings, Shield, Wallet } from "lucide-react";
-import { Link, Navigate, Outlet, useLocation } from "react-router";
+import { ArrowLeft, LogOut, Settings, Shield, Wallet } from "lucide-react";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLogout, useMe } from "@/hooks/use-auth";
-import { BrandMark } from "./brand";
+import { cn } from "@/lib/utils";
+import { LogoGlyph } from "./brand";
 
 export function RequireAuth() {
   const me = useMe();
@@ -26,7 +28,19 @@ export function RequireAdmin() {
   return <Outlet />;
 }
 
+/** No top bar: each page's own header carries navigation (profile menu on home, back arrow elsewhere). */
 export function AppShell() {
+  return (
+    <div className="min-h-dvh bg-muted/50">
+      <main className="pb-[calc(4rem+env(safe-area-inset-bottom))]">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+/** Profile avatar (with a small app-logo badge) that opens the account menu. */
+export function ProfileMenu() {
   const me = useMe().data!;
   const logout = useLogout();
   const initials = me.name
@@ -37,53 +51,47 @@ export function AppShell() {
     .toUpperCase();
 
   return (
-    <div className="min-h-dvh bg-muted/50">
-      <header className="sticky top-0 z-30 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
-          <Link to="/" aria-label="Wallet">
-            <BrandMark />
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Account menu"
+      >
+        <Avatar className="size-11">
+          <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
+        </Avatar>
+        <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-md bg-background text-foreground ring-2 ring-muted">
+          <LogoGlyph className="size-3.5" />
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuLabel>
+          <p className="font-bold">{me.name}</p>
+          <p className="truncate text-xs font-normal text-muted-foreground">{me.email}</p>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/">
+            <Wallet /> Wallet
           </Link>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">
-              <Avatar className="size-10">
-                <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
-              </Avatar>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>
-                <p className="font-bold">{me.name}</p>
-                <p className="truncate text-xs font-normal text-muted-foreground">{me.email}</p>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link to="/">
-                  <Wallet /> Wallet
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to="/settings">
-                  <Settings /> Settings
-                </Link>
-              </DropdownMenuItem>
-              {me.role === "admin" && (
-                <DropdownMenuItem asChild>
-                  <Link to="/admin">
-                    <Shield /> Admin
-                  </Link>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void logout()}>
-                <LogOut /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-      <main className="pb-[calc(6rem+env(safe-area-inset-bottom))]">
-        <Outlet />
-      </main>
-    </div>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/settings">
+            <Settings /> Settings
+          </Link>
+        </DropdownMenuItem>
+        {me.role === "admin" && (
+          <DropdownMenuItem asChild>
+            <Link to="/admin">
+              <Shield /> Admin
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void logout()}>
+          <LogOut /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -95,11 +103,45 @@ export function FullPageSpinner() {
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
+type PageHeaderProps = {
+  title: string;
+  /** Show a back arrow: `true` goes back in history (or home), or pass a handler. */
+  back?: boolean | (() => void);
+  /** Element before the title (e.g. the profile menu on the home screen). */
+  leading?: React.ReactNode;
+  children?: React.ReactNode;
+};
+
+export function PageHeader({ title, back, leading, children }: PageHeaderProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const goBack =
+    typeof back === "function"
+      ? back
+      : () => (location.key !== "default" ? navigate(-1) : navigate("/", { replace: true }));
   return (
-    <div className="flex items-end justify-between gap-4 pt-8 pb-6">
-      <h1 className="text-4xl font-black tracking-tighter sm:text-5xl">{title}</h1>
-      {children}
+    <div className="flex items-center justify-between gap-3 pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] pb-6">
+      <div className="flex min-w-0 items-center gap-3">
+        {back && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 rounded-full"
+            aria-label="Back"
+            onClick={goBack}
+          >
+            <ArrowLeft className="size-5" strokeWidth={2.5} />
+          </Button>
+        )}
+        {leading}
+        <h1 className="truncate text-3xl font-black tracking-tighter sm:text-5xl">{title}</h1>
+      </div>
+      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
   );
+}
+
+/** Standard page width for everything inside the shell — keep pages aligned. */
+export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("mx-auto max-w-5xl px-4 sm:px-6", className)}>{children}</div>;
 }

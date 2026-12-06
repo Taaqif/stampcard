@@ -133,3 +133,106 @@
     @apply font-sans;
     }
 }
+/* react-colorful, restyled to match the UI */
+.sc-color-picker.react-colorful {
+  width: 100%;
+  height: 11rem;
+  gap: 0.75rem;
+}
+.sc-color-picker .react-colorful__saturation {
+  border-radius: 0.75rem;
+  border-bottom: 0;
+}
+.sc-color-picker .react-colorful__hue {
+  height: 1rem;
+  flex: none;
+  border-radius: 9999px;
+}
+.sc-color-picker .react-colorful__pointer {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-width: 3px;
+}
+
+/* ---------- Wallet tile ⇄ open card shared-element transition ---------- */
+::view-transition-group(*) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/*
+ * Card surface: only the coloured box morphs. Snapshots stay at their natural size, pinned top-left and
+ * clipped by the growing box, so tile contents (number, barcode preview) and the open card's buttons
+ * don't get stretched toward the screen edges. Name + logo morph separately on top.
+ */
+::view-transition-group(.card) {
+  overflow: clip;
+  /* Solid card colour + tile radius (set by primeCardTransition) so it reads as one shape, not two fading boxes. */
+  background-color: var(--vt-card, transparent);
+  border-radius: var(--vt-radius, 1rem);
+  /* Above the fading barcode panel on the way back (it never overlaps the header on the way in). */
+  z-index: 1;
+}
+/* Logo + name ride on top of the card box. */
+::view-transition-group(.card-part) {
+  z-index: 2;
+}
+/* Open-card controls: fade up once the box has mostly grown; get out of the way fast on the way back. */
+::view-transition-group(.card-fade) {
+  z-index: 2;
+}
+::view-transition-new(.card-fade) {
+  animation: sc-fade-up 280ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-old(.card-fade) {
+  animation: sc-fade-out 120ms ease-out both;
+}
+@keyframes sc-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+::view-transition-old(.card),
+::view-transition-new(.card) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(.card) {
+  animation: sc-fade-out 150ms ease-out both;
+}
+::view-transition-new(.card) {
+  animation: sc-fade-in 150ms ease-out both;
+}
+@keyframes sc-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* White barcode panel rises in, and drops away on the way back. */
+::view-transition-new(card-panel) {
+  animation: sc-panel-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* On the way back, get the panel out of the way fast so it doesn't sit over the shrinking tile. */
+::view-transition-old(card-panel) {
+  animation: sc-fade-out 140ms ease-out both;
+}
+@keyframes sc-panel-in {
+  from {
+    transform: translateY(35%);
+    opacity: 0;
+  }
+}
+@keyframes sc-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
