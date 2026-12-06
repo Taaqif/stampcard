@@ -1,4 +1,4 @@
-import { isBarcodeFormat, type BarcodeFormat } from "@stampcard/shared";
+import { isBarcodeFormat, type BarcodeFormat, type CardField } from "@stampcard/shared";
 import { unzipSync } from "fflate";
 import { parseCsv } from "./csv";
 import { sniffImage } from "./image";
@@ -11,6 +11,8 @@ export type ImportedCard = {
   color: string;
   notes: string;
   favorite: boolean;
+  expiresOn: string | null;
+  fields: CardField[];
   logo?: { data: Buffer; mime: string };
 };
 
@@ -21,6 +23,28 @@ function argbToHex(v: string): string {
   const n = Number.parseInt(v, 10);
   if (!Number.isFinite(n)) return "#1f2937";
   return `#${((n >>> 0) & 0xffffff).toString(16).padStart(6, "0")}`;
+}
+
+/** Catima stores dates as epoch milliseconds. */
+function msToDate(v: string | undefined): string | null {
+  const n = Number(v);
+  if (!v || !Number.isFinite(n) || n <= 0) return null;
+  return new Date(n).toISOString().slice(0, 10);
+}
+
+/** Catima balance is a decimal string; balancetype is an ISO currency code, or empty for points. */
+function balanceField(balance: string | undefined, type: string | undefined): CardField | null {
+  const amount = Number(balance);
+  if (!balance || !Number.isFinite(amount) || amount === 0) return null;
+  const currency = type?.trim();
+  if (currency) {
+    try {
+      return { label: "Balance", value: new Intl.NumberFormat("en", { style: "currency", currency }).format(amount), secret: false };
+    } catch {
+      return { label: "Balance", value: `${balance} ${currency}`, secret: false };
+    }
+  }
+  return { label: "Points", value: balance, secret: false };
 }
 
 /** Split records into tables separated by blank lines (Catima v2 multi-section format). */
@@ -75,6 +99,11 @@ export function parseCatimaCsv(text: string): ImportedCard[] {
       color: r.headercolor ? argbToHex(r.headercolor) : "#1f2937",
       notes,
       favorite: r.starstatus === "1",
+      expiresOn: msToDate(r.expiry),
+      fields: [
+        balanceField(r.balance, r.balancetype),
+        msToDate(r.validfrom) ? { label: "Valid from", value: msToDate(r.validfrom)!, secret: false } : null,
+      ].filter((f): f is CardField => f !== null),
     };
   });
 }

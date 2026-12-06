@@ -1,0 +1,1 @@
+ALTER TABLE "cards" ADD COLUMN "website" text DEFAULT '' NOT NULL;

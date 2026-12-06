@@ -3,18 +3,58 @@ import { BARCODE_FORMATS } from "./barcode";
 
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Must be a #RRGGBB colour");
 
-export const cardInput = z.object({
+/** Extra label/value pairs on a card (PIN, balance, member number…). `secret` values are masked until revealed. */
+export const cardField = z.object({
+  label: z.string().trim().min(1).max(40),
+  value: z.string().trim().max(500),
+  secret: z.boolean().default(false),
+});
+export type CardField = z.infer<typeof cardField>;
+
+/** Common extra fields offered as one-tap presets. */
+export const FIELD_PRESETS: { label: string; secret?: boolean; placeholder: string }[] = [
+  { label: "PIN", secret: true, placeholder: "1234" },
+  { label: "Balance", placeholder: "$25.00" },
+  { label: "Points", placeholder: "1,250" },
+  { label: "Member no.", placeholder: "A-12345" },
+  { label: "Tier", placeholder: "Gold" },
+];
+
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+/** Card columns with no defaults: the base for partial updates. */
+const cardShape = {
   name: z.string().trim().min(1).max(120),
   number: z.string().trim().min(1).max(512),
   barcodeFormat: z.enum(BARCODE_FORMATS).nullable(),
   color: hexColor,
-  notes: z.string().max(4000).default(""),
-  favorite: z.boolean().default(false),
-  sharedWithHousehold: z.boolean().default(false),
+  notes: z.string().max(4000),
+  /** Merchant website (optional). Used to look up a logo; shown as a link on the card. */
+  website: z.string().trim().max(2048),
+  /** Expiry date (YYYY-MM-DD), if the card has one. */
+  expiresOn: isoDate.nullable(),
+  fields: z.array(cardField).max(20),
+  favorite: z.boolean(),
+  sharedWithHousehold: z.boolean(),
+};
+
+/** Creating a card: optional columns get defaults. */
+export const cardInput = z.object({
+  ...cardShape,
+  notes: cardShape.notes.default(""),
+  website: cardShape.website.default(""),
+  expiresOn: cardShape.expiresOn.default(null),
+  fields: cardShape.fields.default([]),
+  favorite: cardShape.favorite.default(false),
+  sharedWithHousehold: cardShape.sharedWithHousehold.default(false),
 });
 export type CardInput = z.infer<typeof cardInput>;
 
-export const cardPatch = cardInput.partial();
+/**
+ * Updating a card: only the keys sent. Built from the default-free shape on purpose: zod v4's .partial() keeps
+ * .default()s, so cardInput.partial() would reset every unsent column (a favourite toggle wiping notes/fields).
+ */
+export const cardPatch = z.object(cardShape).partial();
 export type CardPatch = z.infer<typeof cardPatch>;
 
 export type Card = {
@@ -27,6 +67,9 @@ export type Card = {
   barcodeFormat: (typeof BARCODE_FORMATS)[number] | null;
   color: string;
   notes: string;
+  website: string;
+  expiresOn: string | null;
+  fields: CardField[];
   favorite: boolean;
   sharedWithHousehold: boolean;
   hasLogo: boolean;
@@ -53,6 +96,26 @@ export const changePasswordInput = z.object({
 
 export type Role = "admin" | "user";
 
+// ---------- User preferences (saved per account, shared by web + mobile) ----------
+export const WALLET_LAYOUTS = ["centered", "card", "list"] as const;
+export type WalletLayout = (typeof WALLET_LAYOUTS)[number];
+
+export const WALLET_SORTS = ["name", "recent"] as const;
+export type WalletSort = (typeof WALLET_SORTS)[number];
+
+export const userPreferences = z.object({
+  // "compact" was merged into "list".
+  walletLayout: z.preprocess((v) => (v === "compact" ? "list" : v), z.enum(WALLET_LAYOUTS).catch("centered")).default(
+    "centered",
+  ),
+  walletSort: z.enum(WALLET_SORTS).catch("name").default("name"),
+});
+export type UserPreferences = z.infer<typeof userPreferences>;
+export const userPreferencesPatch = z.object({
+  walletLayout: z.enum(WALLET_LAYOUTS).optional(),
+  walletSort: z.enum(WALLET_SORTS).optional(),
+});
+
 export type User = {
   id: string;
   email: string;
@@ -61,6 +124,7 @@ export type User = {
   householdId: string | null;
   hasPassword: boolean;
   oidcLinked: boolean;
+  preferences: UserPreferences;
   createdAt: string;
 };
 
@@ -78,6 +142,7 @@ export type ServerInfo = {
     setupRequired: boolean;
     oidc: { enabled: boolean; buttonLabel: string };
   };
+  features: { logoLookup: boolean };
 };
 
 export const adminUserPatch = z.object({
@@ -99,7 +164,7 @@ export type ImportResult = { imported: number; skipped: number; errors: string[]
  * keep their identity. Last write wins per card, using the device's `updatedAt`.
  * Deletions are tombstones (`deleted: true`) and stay deleted.
  */
-export const syncChange = cardInput.partial().extend({
+export const syncChange = cardPatch.extend({
   id: z.string().uuid(),
   updatedAt: z.string().datetime({ offset: true }),
   deleted: z.boolean().default(false),
@@ -123,3 +188,20 @@ export type SyncResponse = {
 };
 
 export type PairingCode = { code: string; expiresAt: string; server: string };
+
+// ---------- Logo lookup ----------
+export type LogoCandidate = {
+  /** data: URL of the image (PNG/JPEG/WebP/GIF/ICO). */
+  dataUrl: string;
+  mime: string;
+  width: number;
+  height: number;
+  /** "icon" = the site's own icons; "social" = og:image-style share pictures. */
+  kind: "icon" | "social";
+  source: string;
+};
+export type LogoLookupResult = {
+  themeColor: string | null;
+  /** Best first; the first one is the recommendation. */
+  candidates: LogoCandidate[];
+};

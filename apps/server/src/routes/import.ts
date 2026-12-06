@@ -48,6 +48,8 @@ export const importRoutes = new Hono<AppEnv>().use(requireAuth).post("/catima", 
           barcodeFormat: card.barcodeFormat,
           color: card.color,
           notes: card.notes.slice(0, 4000),
+          expiresOn: card.expiresOn,
+          fields: card.fields,
           logo: card.logo?.data ?? null,
           logoMime: card.logo?.mime ?? null,
         })

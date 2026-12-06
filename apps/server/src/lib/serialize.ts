@@ -1,4 +1,4 @@
-import type { User } from "@stampcard/shared";
+import { userPreferences, type User } from "@stampcard/shared";
 import type { UserRow } from "../auth/session";
 
 export function toUser(u: UserRow): User {
@@ -10,6 +10,7 @@ export function toUser(u: UserRow): User {
     householdId: u.householdId,
     hasPassword: !!u.passwordHash,
     oidcLinked: !!u.oidcSubject,
+    preferences: userPreferences.parse(u.preferences ?? {}),
     createdAt: u.createdAt.toISOString(),
   };
 }

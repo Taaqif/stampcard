@@ -1,8 +1,11 @@
 import { sql } from "drizzle-orm";
+import type { CardField } from "@stampcard/shared";
 import {
   boolean,
   customType,
+  date,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -32,6 +35,8 @@ export const users = pgTable(
     householdId: uuid("household_id").references(() => households.id, { onDelete: "set null" }),
     /** `${issuer}|${sub}` — stable OIDC identity */
     oidcSubject: text("oidc_subject"),
+    /** UI preferences (wallet layout…); validated/defaulted by `userPreferences` on read. */
+    preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
@@ -82,6 +87,9 @@ export const cards = pgTable(
     barcodeFormat: text("barcode_format"),
     color: text("color").notNull().default("#111111"),
     notes: text("notes").notNull().default(""),
+    website: text("website").notNull().default(""),
+    expiresOn: date("expires_on", { mode: "string" }),
+    fields: jsonb("fields").$type<CardField[]>().notNull().default([]),
     sharedWithHousehold: boolean("shared_with_household").notNull().default(false),
     logo: bytea("logo"),
     logoMime: text("logo_mime"),

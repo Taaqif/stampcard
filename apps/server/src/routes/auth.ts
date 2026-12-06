@@ -1,4 +1,11 @@
-import { changePasswordInput, loginInput, registerInput, type PairingCode } from "@stampcard/shared";
+import {
+  changePasswordInput,
+  loginInput,
+  registerInput,
+  userPreferences,
+  userPreferencesPatch,
+  type PairingCode,
+} from "@stampcard/shared";
 import { randomInt } from "node:crypto";
 import { and, count, eq, gt, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
@@ -90,6 +97,18 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   .get("/me", requireAuth, (c) => c.json({ user: toUser(c.get("user")) }))
+
+  .patch("/me/preferences", requireAuth, async (c) => {
+    const user = c.get("user");
+    const patch = userPreferencesPatch.parse(await c.req.json());
+    const preferences = { ...userPreferences.parse(user.preferences ?? {}), ...patch };
+    const [updated] = await db
+      .update(schema.users)
+      .set({ preferences, updatedAt: new Date() })
+      .where(eq(schema.users.id, user.id))
+      .returning();
+    return c.json({ user: toUser(updated!) });
+  })
 
   .post("/password", requireAuth, async (c) => {
     if (!env.AUTH_LOCAL_ENABLED) throw new HTTPException(403, { message: "Password login is disabled" });
