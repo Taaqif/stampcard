@@ -42,10 +42,20 @@ export function useUpdateCard(id: string) {
       // Optimistic favourite toggles feel much snappier.
       await qc.cancelQueries({ queryKey: ["cards"] });
       const prev = qc.getQueryData<Card[]>(["cards"]);
-      if (prev) qc.setQueryData<Card[]>(["cards"], prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-      return { prev };
+      const prevOne = qc.getQueryData<Card>(["cards", id]);
+      if (prev)
+        qc.setQueryData<Card[]>(
+          ["cards"],
+          prev.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+        );
+      // The open card reads its own query; patch it too so edits made there show instantly.
+      if (prevOne) qc.setQueryData<Card>(["cards", id], { ...prevOne, ...patch } as Card);
+      return { prev, prevOne };
     },
-    onError: (_e, _p, ctx) => ctx?.prev && qc.setQueryData(["cards"], ctx.prev),
+    onError: (_e, _p, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["cards"], ctx.prev);
+      if (ctx?.prevOne) qc.setQueryData(["cards", id], ctx.prevOne);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: ["cards"] }),
   });
 }
