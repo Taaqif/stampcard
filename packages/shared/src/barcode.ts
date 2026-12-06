@@ -41,3 +41,46 @@ export const BARCODE_2D: ReadonlySet<BarcodeFormat> = new Set(["QR_CODE", "AZTEC
 export function isBarcodeFormat(v: unknown): v is BarcodeFormat {
   return typeof v === "string" && (BARCODE_FORMATS as readonly string[]).includes(v);
 }
+
+/** GS1 mod-10 check digit validation (EAN-8, EAN-13, UPC-A). */
+function validGs1(digits: string): boolean {
+  const nums = [...digits].map(Number);
+  const check = nums.pop()!;
+  const sum = nums.reverse().reduce((acc, d, i) => acc + d * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check;
+}
+
+/**
+ * Best guess at the barcode format for a manually typed card number.
+ * Retail-style numbers with a valid check digit get their EAN/UPC format; everything else
+ * gets Code 128, which encodes any printable ASCII and is what most loyalty cards use.
+ */
+export function guessBarcodeFormat(value: string): BarcodeFormat {
+  const v = value.replace(/\s+/g, "");
+  if (/^\d+$/.test(v)) {
+    if (v.length === 13 && validGs1(v)) return "EAN_13";
+    if (v.length === 12 && validGs1(v)) return "UPC_A";
+    if (v.length === 8 && validGs1(v)) return "EAN_8";
+  }
+  if (v.length > 48) return "QR_CODE"; // long payloads don't fit a 1D code on a phone screen
+  return "CODE_128";
+}
+
+/**
+ * Human-readable card number, grouped like it's printed on the card:
+ * retail codes use their standard groups (EAN-13 "5 012345 678900"), other long numbers go in fours (or threes).
+ * Display only — copy/encode the raw value.
+ */
+export function formatCardNumber(value: string, format?: BarcodeFormat | null): string {
+  const raw = value.trim();
+  const d = raw.replace(/\s+/g, "");
+  if (!/^\d+$/.test(d)) return raw;
+  if (format === "EAN_13" && d.length === 13) return `${d[0]} ${d.slice(1, 7)} ${d.slice(7)}`;
+  if (format === "EAN_8" && d.length === 8) return `${d.slice(0, 4)} ${d.slice(4)}`;
+  if (format === "UPC_A" && d.length === 12) return `${d[0]} ${d.slice(1, 6)} ${d.slice(6, 11)} ${d[11]}`;
+  if (format === "UPC_E" && d.length === 8) return `${d[0]} ${d.slice(1, 7)} ${d[7]}`;
+  if (d.length < 8) return d;
+  // Fours like a bank card; threes when that splits evenly and fours wouldn't (9 → "123 456 789", not "1234 5678 9").
+  const size = d.length % 4 !== 0 && d.length % 3 === 0 ? 3 : 4;
+  return d.match(new RegExp(`.{1,${size}}`, "g"))!.join(" ");
+}
