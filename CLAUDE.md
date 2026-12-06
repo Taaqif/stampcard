@@ -1,6 +1,6 @@
 # Stamp Card
 
-Self-hosted loyalty card wallet. pnpm monorepo: `apps/server` (Hono + Drizzle + Postgres), `apps/web` (Vite React, Tailwind v4, shadcn/ui radix-nova), `packages/shared` (zod schemas/types, consumed as TS source), `apps/mobile` (Expo, planned).
+Self-hosted loyalty card wallet. pnpm monorepo: `apps/server` (Hono + Drizzle + Postgres), `apps/web` (Vite React, Tailwind v4, shadcn/ui radix-nova), `packages/shared` (zod schemas/types, consumed as TS source), `apps/mobile` (Expo SDK 58, local-first, home-screen widgets; needs Node ≥22.13).
 
 - Config is env-only (`apps/server/src/env.ts`); document new vars in `.env.example` and the admin settings view.
 - Dev DB: `pnpm db:up` (port 5433). Migrations: `pnpm db:generate` after schema edits; applied automatically on server start.
@@ -11,4 +11,4 @@ Self-hosted loyalty card wallet. pnpm monorepo: `apps/server` (Hono + Drizzle + 
 - UI: bold, clean — heavy (font-black, tracking-tighter) headings, full-bleed card colours, large rounded radii. Text colour on cards from `readableOn()`.
 - Checks: `pnpm typecheck`, `pnpm build`, `docker build .`.
 - Offline (web PWA): service worker precaches the shell + caches logos/API GETs (`vite.config.ts`); React Query's `me`/`server-info`/`cards` are persisted to localStorage (`lib/offline.ts`). Keep `gcTime: Infinity` (finite values >24.8 days overflow setTimeout and GC everything). Clear offline data on sign-out/401. Writes fail fast offline via `api()` (`ApiError` status 0).
-- Brand: stamp geometry lives in `apps/web/src/lib/stamp.mjs` (`STAMP_DEFAULTS`), shared by `StampMark` (`components/brand.tsx`) and `apps/web/scripts/brand.mjs`. `node apps/web/scripts/brand.mjs` writes `public/brand/*.svg` and the favicon. `assets/brand/` holds the distributable SVG/PNG set. Palette charcoal #0F1115, coral #F27655, light #F5F5F5.
+- Brand: stamp geometry lives in `packages/shared/src/stamp.mjs` (`STAMP_DEFAULTS`), shared by web `StampMark` (`components/brand.tsx`), the mobile app and `apps/web/scripts/brand.mjs`. `node apps/web/scripts/brand.mjs` writes `public/brand/*.svg` and the favicon. `assets/brand/` holds the distributable SVG/PNG set. Palette charcoal #0F1115, coral #F27655, light #F5F5F5.

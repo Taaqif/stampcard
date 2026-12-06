@@ -35,7 +35,7 @@
 - Local accounts and/or OpenID Connect (Authentik, Keycloak, Authelia, Pocket ID, Zitadel…)
 - Import from Catima exports (`.zip` with logos, or `catima.csv`)
 - Admin area: users, households, effective server configuration
-- Mobile app (planned) works fully offline with no server, and can connect to one later — see [apps/mobile](apps/mobile/README.md)
+- Android/iOS app with home-screen widgets: works fully offline with no server, and can connect to one later — see [apps/mobile](apps/mobile/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/desktop-dark.png">
@@ -49,7 +49,7 @@
 ```
 apps/server     Hono API on Node, Drizzle ORM + Postgres; serves the built web app in production
 apps/web        React + Vite + Tailwind v4 + shadcn/ui, installable PWA
-apps/mobile     Expo app with home-screen widgets (planned — see apps/mobile/README.md)
+apps/mobile     Expo app (local-first) with home-screen widgets — see apps/mobile/README.md
 packages/shared Zod schemas, API types, barcode formats shared by all apps
 docker/         Caddyfile
 ```
