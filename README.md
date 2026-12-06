@@ -80,3 +80,8 @@ Camera scanning needs a secure context: `localhost` works; on a phone over the L
   (`POST /api/auth/exchange`), or log in with `X-Stampcard-Client: app`.
 - `POST /api/cards/sync` — local-first sync (device-generated ids, last write wins, tombstones). Full contract in
   [apps/mobile/README.md](apps/mobile/README.md).
+
+## License
+
+[AGPL-3.0-or-later](LICENSE). You're free to self-host, modify and share Stamp Card. If you run a **modified**
+version as a service for other people, you must offer them its source code (AGPL §13).
