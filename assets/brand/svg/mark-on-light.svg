@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<g transform="translate(0 0) scale(1)">
+  <mask id="s" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <rect x="9" y="9" width="46" height="46" rx="1.2" fill="#fff"/>
+    <circle cx="12.83" cy="9" r="2.3" fill="#000"/><circle cx="12.83" cy="55" r="2.3" fill="#000"/><circle cx="9" cy="12.83" r="2.3" fill="#000"/><circle cx="55" cy="12.83" r="2.3" fill="#000"/><circle cx="20.5" cy="9" r="2.3" fill="#000"/><circle cx="20.5" cy="55" r="2.3" fill="#000"/><circle cx="9" cy="20.5" r="2.3" fill="#000"/><circle cx="55" cy="20.5" r="2.3" fill="#000"/><circle cx="28.17" cy="9" r="2.3" fill="#000"/><circle cx="28.17" cy="55" r="2.3" fill="#000"/><circle cx="9" cy="28.17" r="2.3" fill="#000"/><circle cx="55" cy="28.17" r="2.3" fill="#000"/><circle cx="35.83" cy="9" r="2.3" fill="#000"/><circle cx="35.83" cy="55" r="2.3" fill="#000"/><circle cx="9" cy="35.83" r="2.3" fill="#000"/><circle cx="55" cy="35.83" r="2.3" fill="#000"/><circle cx="43.5" cy="9" r="2.3" fill="#000"/><circle cx="43.5" cy="55" r="2.3" fill="#000"/><circle cx="9" cy="43.5" r="2.3" fill="#000"/><circle cx="55" cy="43.5" r="2.3" fill="#000"/><circle cx="51.17" cy="9" r="2.3" fill="#000"/><circle cx="51.17" cy="55" r="2.3" fill="#000"/><circle cx="9" cy="51.17" r="2.3" fill="#000"/><circle cx="55" cy="51.17" r="2.3" fill="#000"/>
+    <rect x="15.6" y="15.6" width="32.8" height="32.8" rx="1" fill="#000"/>
+  </mask>
+  <g transform="rotate(-12 32 32)">
+    <rect width="64" height="64" fill="#0F1115" mask="url(#s)"/>
+    <polygon points="32,22.2 34.88,28.84 42.08,29.52 36.66,34.31 38.23,41.38 32,37.7 25.77,41.38 27.34,34.31 21.92,29.52 29.12,28.84" fill="#F27655" stroke="#F27655" stroke-width="2.4" stroke-linejoin="round"/>
+  </g>
+</g>
+</svg>

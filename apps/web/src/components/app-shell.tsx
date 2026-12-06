@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLogout, useMe } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
-import { LogoGlyph } from "./brand";
+import { StampMark } from "./brand";
 
 export function RequireAuth() {
   const me = useMe();
@@ -59,9 +59,11 @@ export function ProfileMenu() {
         <Avatar className="size-11">
           <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
         </Avatar>
-        <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-md bg-background text-foreground ring-2 ring-muted">
-          <LogoGlyph className="size-3.5" />
-        </span>
+        {/* The stamp itself, stuck on the corner like a postage stamp. */}
+        <StampMark
+          paper="var(--background)"
+          className="absolute -right-2.5 -bottom-2.5 size-8 text-foreground drop-shadow-[0_1px_2px_rgb(0_0_0/0.35)]"
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel>
