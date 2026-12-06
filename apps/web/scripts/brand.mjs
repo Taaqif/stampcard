@@ -12,10 +12,10 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 // Stamp mark geometry, in a 64×64 box. Tilted postage stamp: perforated frame + rounded star.
 export const C = { charcoal: "#0F1115", coral: "#F27655", light: "#F5F5F5", white: "#FFFFFF" };
-import { STAMP_DEFAULTS, stampPaths } from "../src/lib/stamp.mjs";
+import { STAMP_DEFAULTS, stampPaths } from "../../../packages/shared/src/stamp.mjs";
 
 const f = (n) => Math.round(n * 1000) / 1000;
-/** Live geometry (mutable, for previews); defaults live in src/lib/stamp.mjs and are tuned at /brand-lab. */
+/** Live geometry (mutable, for previews); defaults live in packages/shared/src/stamp.mjs. */
 export const GEOMETRY = { ...STAMP_DEFAULTS };
 
 /**

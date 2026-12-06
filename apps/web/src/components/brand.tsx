@@ -1,9 +1,9 @@
-import { stampPaths } from "@/lib/stamp.mjs";
+import { stampPaths } from "@stampcard/shared";
 import { cn } from "@/lib/utils";
 
 const STAMP = stampPaths();
 
-/** Brand palette. Geometry: lib/stamp.mjs (shared with scripts/brand.mjs, which renders the static icons). */
+/** Brand palette. Geometry: packages/shared/src/stamp.mjs (shared with scripts/brand.mjs and the mobile app, which renders the static icons). */
 export const BRAND = { charcoal: "#0F1115", coral: "#F27655", light: "#F5F5F5" } as const;
 
 /**
