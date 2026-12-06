@@ -1,7 +1,27 @@
-# Stamp Card
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/wordmark-on-dark@2x.png">
+    <img alt="Stamp Card" src="assets/brand/png/wordmark-on-light@2x.png" width="360">
+  </picture>
+</h1>
 
-Self-hosted, open-source loyalty card wallet. Keep every store card on your own server, show the barcode at the till,
-share cards with your household, and sign in with your own identity provider.
+<p align="center">
+  <b>Self-hosted, open-source loyalty card wallet.</b><br>
+  Keep every store card on your own server, show the barcode at the till, share cards with your household,<br>
+  and sign in with your own identity provider. Installable, and works offline.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-F27655"></a>
+  <a href="https://github.com/Taaqif/stampcard/pkgs/container/stampcard"><img alt="Docker image" src="https://img.shields.io/badge/docker-ghcr.io-0F1115?logo=docker"></a>
+  <a href="https://github.com/Taaqif/stampcard/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Taaqif/stampcard/actions/workflows/ci.yml/badge.svg"></a>
+</p>
+
+<p align="center">
+  <img alt="Stamp Card on a phone: the wallet, a grocery barcode and a coffee shop QR code" src="assets/screenshots/hero.png" width="900">
+</p>
+
+## Features
 
 - Store cards: name, number, barcode type, colour, logo, notes
 - Add by scanning with the camera (or a photo) or typing the number; barcode type is detected automatically
@@ -16,6 +36,13 @@ share cards with your household, and sign in with your own identity provider.
 - Import from Catima exports (`.zip` with logos, or `catima.csv`)
 - Admin area: users, households, effective server configuration
 - Mobile app (planned) works fully offline with no server, and can connect to one later — see [apps/mobile](apps/mobile/README.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/desktop-dark.png">
+  <img alt="The Stamp Card wallet on desktop: favourites, all cards, and an expiring-soon filter" src="assets/screenshots/desktop-light.png">
+</picture>
+
+<sub>Screenshots use made-up stores.</sub>
 
 ## Layout
 
