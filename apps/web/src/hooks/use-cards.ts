@@ -67,3 +67,24 @@ export function useDeleteCard() {
     onSuccess: invalidate,
   });
 }
+
+/**
+ * Upload or remove a card's logo, then put the returned card straight into the caches. The logo URL is versioned
+ * by updatedAt (and browser-cached), so the card page must see the post-upload updatedAt or it keeps the old image.
+ */
+export function useSaveLogo() {
+  const qc = useQueryClient();
+  return async (id: string, logo: { file: File | null; changed: boolean }) => {
+    if (!logo.changed) return;
+    const { card } = logo.file
+      ? await api<{ card: Card }>(`/cards/${id}/logo`, {
+          method: "PUT",
+          body: logo.file,
+          headers: { "content-type": logo.file.type },
+        })
+      : await api<{ card: Card }>(`/cards/${id}/logo`, { method: "DELETE" });
+    qc.setQueryData<Card>(["cards", id], card);
+    qc.setQueryData<Card[]>(["cards"], (list) => list?.map((c) => (c.id === id ? card : c)));
+    await qc.invalidateQueries({ queryKey: ["cards"] });
+  };
+}

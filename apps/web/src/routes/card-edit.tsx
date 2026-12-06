@@ -2,7 +2,7 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { FullPageSpinner, Page, PageHeader } from "@/components/app-shell";
-import { CardForm, type CardFormValues } from "@/components/card-form";
+import { CardForm } from "@/components/card-form";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,21 +16,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-auth";
-import { useCard, useCreateCard, useDeleteCard, useUpdateCard } from "@/hooks/use-cards";
-import { api, errorMessage } from "@/lib/api";
+import { useCard, useCreateCard, useDeleteCard, useSaveLogo, useUpdateCard } from "@/hooks/use-cards";
+import { errorMessage } from "@/lib/api";
 import { useState } from "react";
-
-async function saveLogo(id: string, logo: CardFormValues["logo"]) {
-  if (!logo.changed) return;
-  if (logo.file)
-    await api(`/cards/${id}/logo`, { method: "PUT", body: logo.file, headers: { "content-type": logo.file.type } });
-  else await api(`/cards/${id}/logo`, { method: "DELETE" });
-}
 
 export function NewCardPage() {
   const me = useMe().data!;
   const location = useLocation();
   const create = useCreateCard();
+  const saveLogo = useSaveLogo();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [busy, setBusy] = useState(false);
@@ -70,6 +64,7 @@ export function EditCardPage() {
   const me = useMe().data!;
   const { data: card, isPending } = useCard(id);
   const update = useUpdateCard(id!);
+  const saveLogo = useSaveLogo();
   const del = useDeleteCard();
   const navigate = useNavigate();
   const location = useLocation();
