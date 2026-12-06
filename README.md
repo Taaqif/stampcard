@@ -7,7 +7,10 @@ share cards with your household, and sign in with your own identity provider.
 - Add by scanning with the camera (or a photo) or typing the number; barcode type is detected automatically
 - Optional merchant website: the server reads the site's own icons/manifest to fill in the logo and brand colour
 - Formats: QR, EAN-13/8, UPC-A/E, Code 128/39/93, Codabar, ITF, PDF417, Aztec, Data Matrix
-- Full-screen checkout view, screen kept awake, works offline once loaded (installable PWA)
+- Full-screen checkout view, screen kept awake
+- Installable PWA ("Add to Home Screen"). After one online sign-in every card works fully offline, even after
+  closing the app: the app shell, card data and logos are cached on the device. Edits need a connection and say so.
+  Signing out removes the device's offline copy.
 - Multi-user, households for sharing, per-user favourites
 - Local accounts and/or OpenID Connect (Authentik, Keycloak, Authelia, Pocket ID, Zitadel…)
 - Import from Catima exports (`.zip` with logos, or `catima.csv`)

@@ -166,7 +166,10 @@ export function WalletPage() {
           ))}
         </div>
       )}
-      {error && <p className="rounded-xl bg-destructive/10 p-4 font-medium text-destructive">{error.message}</p>}
+      {/* With saved cards (offline, server down) keep showing them; only an empty wallet shows the error. */}
+      {error && !cards && (
+        <p className="rounded-xl bg-destructive/10 p-4 font-medium text-destructive">{error.message}</p>
+      )}
 
       {cards && cards.length === 0 && <EmptyState />}
 

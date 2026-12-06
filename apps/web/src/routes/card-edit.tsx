@@ -123,9 +123,13 @@ export function EditCardPage() {
             <AlertDialogAction
               className="h-11 rounded-xl bg-red-600 font-bold text-white hover:bg-red-700"
               onClick={async () => {
-                await del.mutateAsync(card.id);
-                toast.success(`${card.name} deleted`);
-                navigate("/", { replace: true });
+                try {
+                  await del.mutateAsync(card.id);
+                  toast.success(`${card.name} deleted`);
+                  navigate("/", { replace: true });
+                } catch (e) {
+                  toast.error(errorMessage(e));
+                }
               }}
             >
               Delete

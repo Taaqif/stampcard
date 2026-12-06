@@ -2,6 +2,7 @@ import { BARCODE_LABELS, formatCardNumber, guessBarcodeFormat } from "@stampcard
 import { ArrowLeft, Copy, Expand, Globe, Pencil, Share, Star, Sun, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
 import { Barcode, RETAIL } from "@/components/barcode";
 import { CardDetails } from "@/components/card-details";
@@ -11,7 +12,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { useCard, useUpdateCard } from "@/hooks/use-cards";
 import { useWakeLock } from "@/hooks/use-wake-lock";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { readableOn } from "@/lib/color";
 import { cardTransition, cardViewFades, panelTransition, primeCardTransition, setActiveCard } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,9 @@ export function CardViewPage() {
               <Share className="size-5" style={{ color: fg }} strokeWidth={2.5} />
             </button>
             <button
-              onClick={() => update.mutate({ favorite: !card.favorite })}
+              onClick={() =>
+                update.mutate({ favorite: !card.favorite }, { onError: (e) => toast.error(errorMessage(e)) })
+              }
               className="grid size-11 place-items-center rounded-full bg-current/15 transition hover:bg-current/25"
               aria-label={card.favorite ? "Unfavourite" : "Favourite"}
               aria-pressed={card.favorite}

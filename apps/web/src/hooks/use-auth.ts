@@ -1,6 +1,8 @@
 import type { ServerInfo, User, UserPreferences } from "@stampcard/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError } from "@/lib/api";
+import { toast } from "sonner";
+import { api, ApiError, errorMessage } from "@/lib/api";
+import { clearOfflineData } from "@/lib/offline";
 
 export function useServerInfo() {
   return useQuery({ queryKey: ["server-info"], queryFn: () => api<ServerInfo>("/server-info"), staleTime: 60_000 });
@@ -26,6 +28,7 @@ export function useLogout() {
   return async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     qc.clear();
+    await clearOfflineData(); // don't leave cards (PINs…) cached on this device
     window.location.assign("/login");
   };
 }
@@ -41,7 +44,10 @@ export function useUpdatePreferences() {
       if (prev) qc.setQueryData<User>(["me"], { ...prev, preferences: { ...prev.preferences, ...patch } });
       return { prev };
     },
-    onError: (_e, _p, ctx) => ctx?.prev && qc.setQueryData(["me"], ctx.prev),
+    onError: (e, _p, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["me"], ctx.prev);
+      toast.error(errorMessage(e));
+    },
     onSuccess: (user) => qc.setQueryData(["me"], user),
   });
 }

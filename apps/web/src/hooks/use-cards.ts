@@ -2,22 +2,38 @@ import type { Card, CardInput, CardPatch } from "@stampcard/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
+const fetchCards = async () => (await api<{ cards: Card[] }>("/cards")).cards;
+
 export function useCards() {
   return useQuery({
     queryKey: ["cards"],
-    queryFn: async () => (await api<{ cards: Card[] }>("/cards")).cards,
+    queryFn: fetchCards,
   });
 }
 
+/**
+ * One card. Prefers its own (fresh) query but falls back to the card from the list: that renders instantly, and
+ * keeps working offline, where the list is restored from the device cache but a never-fetched card isn't.
+ */
 export function useCard(id: string | undefined) {
-  const qc = useQueryClient();
-  return useQuery({
+  const one = useQuery({
     queryKey: ["cards", id],
     enabled: !!id,
     queryFn: async () => (await api<{ card: Card }>(`/cards/${id}`)).card,
-    // Render instantly from the list cache when we have it.
-    initialData: () => qc.getQueryData<Card[]>(["cards"])?.find((c) => c.id === id),
   });
+  const fromList = useQuery({
+    queryKey: ["cards"],
+    queryFn: fetchCards,
+    enabled: false, // read-only view of the list cache; the wallet owns fetching it
+    select: (cards) => cards.find((c) => c.id === id),
+  });
+  const data = one.data ?? fromList.data;
+  return {
+    data,
+    isPending: !data && one.isPending,
+    // An error only matters when there's nothing to show (offline refetches fail but the card is still known).
+    error: data ? null : one.error,
+  };
 }
 
 function useInvalidate() {

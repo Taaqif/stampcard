@@ -1,11 +1,14 @@
 import "./index.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from "react-router";
 import { AppShell, RequireAdmin, RequireAuth } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/sonner";
-import { setUnauthorizedHandler } from "@/lib/api";
+import { isOfflineError, setUnauthorizedHandler } from "@/lib/api";
+import { CACHE_BUSTER, clearOfflineData, OFFLINE_MAX_AGE, persister, shouldPersistQuery } from "@/lib/offline";
+import { OfflineIndicator } from "@/components/offline-indicator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { EditCardPage, NewCardPage } from "@/routes/card-edit";
 import { CardViewPage } from "@/routes/card-view";
@@ -14,7 +17,21 @@ import { SettingsPage } from "@/routes/settings";
 import { WalletPage } from "@/routes/wallet";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15_000 } },
+  defaultOptions: {
+    queries: {
+      // Offline: one quick failure is enough; cached data keeps showing.
+      retry: (count, e) => !isOfflineError(e) && count < 1,
+      refetchOnWindowFocus: true,
+      staleTime: 15_000,
+      // Never garbage-collect: anything dropped from memory also drops out of the offline copy. (Not
+      // OFFLINE_MAX_AGE: 30 days overflows setTimeout's ~24.8-day limit and fires immediately.) Old data still
+      // expires via the persister's maxAge.
+      gcTime: Infinity,
+    },
+    // Run writes even when offline: api() then fails fast with a clear message instead of the mutation
+    // silently pausing (and a save button spinning) until the connection returns.
+    mutations: { networkMode: "always" },
+  },
 });
 
 // Session ended server-side: forget cached data; RequireAuth then sends the user to /login.
@@ -22,6 +39,7 @@ setUnauthorizedHandler(() => {
   if (queryClient.getQueryData(["me"]) === null) return;
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" && q.queryKey[0] !== "server-info" });
   queryClient.setQueryData(["me"], null);
+  void clearOfflineData();
 });
 
 // New pages open at the top (an opened card is fully in view); back/forward restores where you were.
@@ -66,11 +84,20 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister,
+        maxAge: OFFLINE_MAX_AGE,
+        buster: CACHE_BUSTER,
+        dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
+      }}
+    >
       <TooltipProvider>
         <RouterProvider router={router} />
+        <OfflineIndicator />
         <Toaster position="top-center" richColors />
       </TooltipProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 );

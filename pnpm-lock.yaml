@@ -62,9 +62,15 @@ importers:
       '@stampcard/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@tanstack/query-sync-storage-persister':
+        specifier: ~5.108.5
+        version: 5.108.5
       '@tanstack/react-query':
         specifier: ^5.90.0
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      '@tanstack/react-query-persist-client':
+        specifier: ~5.108.5
+        version: 5.108.5(@tanstack/react-query@5.108.5)(@types/react@19.3.3)(react@19.3.1)
       '@zxing/browser':
         specifier: ^0.1.5
         version: 0.1.5(@zxing/library@0.21.3)
@@ -4185,6 +4191,35 @@ packages:
 
   /@tanstack/query-core@5.108.5:
     resolution: {integrity: sha512-jdRxvdXnM+BnmwRtKUjeSeML/Tqi/Nwe4tzMe9OtnQAZNGDe3fi2W2OeC3Tj1v77o5BtOEJQgjMKXVz+OOxKFQ==}
+    dev: false
+
+  /@tanstack/query-persist-client-core@5.108.5:
+    resolution: {integrity: sha512-9XxjTpgZJRlE2+eeW3OX9c7Dq51bW0Ak2KXGvVjj20q1V6juSJzwloW4E6g4hz8NInwf1CD5caXPDxI3/H/Cjw==}
+    dependencies:
+      '@tanstack/query-core': 5.108.5
+    dev: false
+
+  /@tanstack/query-sync-storage-persister@5.108.5:
+    resolution: {integrity: sha512-YnokOtvOU5k/c7aHt9zXNymcq7s7o1AQOZYOt6lyV7kK14z6vN0OaqDOICF6vIYiglSi4kiHULM432/k8tntkA==}
+    dependencies:
+      '@tanstack/query-core': 5.108.5
+      '@tanstack/query-persist-client-core': 5.108.5
+    dev: false
+
+  /@tanstack/react-query-persist-client@5.108.5(@tanstack/react-query@5.108.5)(@types/react@19.3.3)(react@19.3.1):
+    resolution: {integrity: sha512-6H6JTqKD0H8nSV7aSOgXHM/72ce5JA8farMjrJSTmWM2S895ocubD6tI8mL7+ZMR22OxZTH/Zy41ol1Zl1FhbA==}
+    peerDependencies:
+      '@tanstack/react-query': ^5.108.5
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+    dependencies:
+      '@tanstack/query-persist-client-core': 5.108.5
+      '@tanstack/react-query': 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      '@types/react': 19.3.3
+      react: 19.3.1
     dev: false
 
   /@tanstack/react-query@5.108.5(@types/react@19.3.3)(react@19.3.1):

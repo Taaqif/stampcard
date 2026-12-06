@@ -10,3 +10,5 @@ Self-hosted loyalty card wallet. pnpm monorepo: `apps/server` (Hono + Drizzle + 
 - Barcode format names follow ZXing/Catima (`QR_CODE`, `EAN_13`, …). Rendering: bwip-js SVG; scanning: @zxing/browser (lazy-loaded).
 - UI: bold, clean — heavy (font-black, tracking-tighter) headings, full-bleed card colours, large rounded radii. Text colour on cards from `readableOn()`.
 - Checks: `pnpm typecheck`, `pnpm build`, `docker build .`.
+- Offline (web PWA): service worker precaches the shell + caches logos/API GETs (`vite.config.ts`); React Query's `me`/`server-info`/`cards` are persisted to localStorage (`lib/offline.ts`). Keep `gcTime: Infinity` (finite values >24.8 days overflow setTimeout and GC everything). Clear offline data on sign-out/401. Writes fail fast offline via `api()` (`ApiError` status 0).
+- Brand: stamp mark in `components/brand.tsx` (`StampMark`), static icons from `apps/web/scripts/brand.mjs` → `public/brand/*.svg`; palette charcoal #0F1115, coral #F27655, light #F5F5F5.
