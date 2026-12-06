@@ -59,10 +59,13 @@ export function ProfileMenu() {
         <Avatar className="size-11">
           <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
         </Avatar>
-        {/* The stamp itself, stuck on the corner like a postage stamp. */}
+        {/* The stamp on the avatar's corner: charcoal stamp, white window, and a white border that traces the
+            perforated edge so it stands out on any background. Same in both themes. */}
         <StampMark
-          paper="var(--background)"
-          className="absolute -right-2.5 -bottom-2.5 size-8 text-foreground drop-shadow-[0_1px_2px_rgb(0_0_0/0.35)]"
+          paper="#fff"
+          outline="#fff"
+          outlineWidth={1.6}
+          className="absolute -right-2 -bottom-2.5 size-8 text-[#0F1115] drop-shadow-[0_1px_2px_rgb(0_0_0/0.3)] dark:drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
