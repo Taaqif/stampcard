@@ -57,6 +57,10 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: "/login", element: <LoginPage /> },
+      // Dev-only: the mobile app's home-screen widgets, rendered for styling (not in production builds).
+      ...(import.meta.env.DEV
+        ? [{ path: "/widget-lab", lazy: async () => ({ Component: (await import("@/routes/widget-lab")).WidgetLabPage }) }]
+        : []),
       {
         element: <RequireAuth />,
         children: [

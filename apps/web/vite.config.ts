@@ -1,11 +1,34 @@
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+const MOBILE_SRC = path.resolve(__dirname, "../mobile/src");
+const LAB = path.resolve(__dirname, "./src/widget-lab");
+
+/**
+ * Dev-only /widget-lab: load the mobile app's real widget module, swapping the native widget primitives and the
+ * SQLite-backed data module for web stand-ins.
+ */
+function widgetLab(): Plugin {
+  return {
+    name: "stampcard-widget-lab",
+    apply: "serve",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (source === "virtual:mobile-widgets") return path.join(MOBILE_SRC, "widgets/android/widgets.tsx");
+      if (!importer?.startsWith(MOBILE_SRC)) return null;
+      if (source === "react-native-android-widget") return path.join(LAB, "android-widget-shim.tsx");
+      if (source === "../data" && importer.endsWith("widgets/android/widgets.tsx")) return path.join(LAB, "data-shim.ts");
+      return null;
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
+    widgetLab(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -72,7 +95,20 @@ export default defineConfig({
     }),
   ],
   build: { chunkSizeWarningLimit: 2000 },
-  resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
+  resolve: {
+    alias: [
+      {
+        // "@/…" means the importing app's own src: the widget lab (dev) pulls in mobile files that use it too.
+        find: /^@\/(.*)$/,
+        replacement: "$1",
+        customResolver(source, importer) {
+          const base = importer?.startsWith(MOBILE_SRC) ? MOBILE_SRC : path.resolve(__dirname, "./src");
+          return this.resolve(path.join(base, source), importer, { skipSelf: true });
+        },
+      },
+    ],
+    dedupe: ["react", "react-dom"],
+  },
   server: {
     port: 5173,
     proxy: { "/api": { target: "http://localhost:3000" } },
