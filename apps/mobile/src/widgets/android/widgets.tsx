@@ -1,196 +1,582 @@
 import { BARCODE_2D, formatCardNumber, readableOn } from "@stampcard/shared";
-import { FlexWidget, ImageWidget, SvgWidget, TextWidget } from "react-native-android-widget";
-import type { HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
+import { FlexWidget, ImageWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
+import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
 import { digitsInBarcode, renderBarcode } from "@/lib/barcode";
 import type { LocalCard } from "@/lib/cards";
 import { logoDataUri, stampSvg } from "../data";
 
+/*
+ * Home-screen widgets, drawn by react-native-android-widget. Also rendered on the web at /widget-lab (dev only),
+ * with web stand-ins for the widget primitives, to tune WIDGET_STYLE live: paste the lab's copied values below.
+ */
+
 /** Widgets use the same Geist files as the app (copied into the APK by the widget config plugin). */
 const F = { bold: "Geist-Bold", black: "Geist-Black", mono: "GeistMono-Bold" };
+
+export const WIDGET_STYLE = {
+  /** Widget background: the shown card's own colour, or a neutral dark / light frame. */
+  background: "card" as "card" | "dark" | "light",
+  /**
+   * Wallet: where the shown card's colour goes. "bleed" = the top of the widget, out to its edges, around the
+   * barcode; "frame" = a border around the barcode only; "background" = the whole widget. The rest stays neutral.
+   */
+  colour: "bleed" as "bleed" | "frame" | "background",
+  frameWidth: 6,
+  /** Bleed corners: the coloured area's top (at the widget edge) and bottom (where it meets the list). */
+  bleedTopRadius: 27,
+  bleedRadius: 20,
+  /** Bleed: the barcode panel's own corners, top and bottom. */
+  bleedPanelTopRadius: 20,
+  bleedPanelBottomRadius: 20,
+  /** Bleed: derive the panel corners from the coloured area's minus the frame width (parallel curves). */
+  bleedConcentric: true,
+  radius: 23,
+  pad: 7,
+  /** Space between the barcode panel and the card list. */
+  gap: 20,
+  panelRadius: 20,
+  /** Card list (Wallet widget). */
+  columns: 2,
+  maxRows: 3,
+  rowHeight: 41,
+  rowGap: 5,
+  rowRadius: 28,
+  /** Every logo sits in a slot this wide, so names line up. */
+  logoSlot: 40,
+  logoSize: 29,
+  /** The shown card in the list: filled with its own colour, or just outlined. */
+  selected: "fill" as "fill" | "outline",
+  /** Small stamp mark in the barcode panel's corner. */
+  stamp: true,
+  stampSize: 32,
+  /** Wallet: the stamp sits in the panel's bottom-right corner, this far in from the edges. */
+  stampInset: 4,
+  /** Card widget (one card). "same" = the background setting above. */
+  cardBackground: "same" as "same" | "card" | "dark" | "light",
+  cardRadius: 27,
+  cardPad: 7,
+  cardPanelRadius: 21,
+  /** Logo and name: under or over the barcode, or not shown. */
+  cardLabel: "above" as "below" | "above" | "none",
+  cardLabelAlign: "left" as "left" | "center",
+  cardNameSize: 16,
+  /** Name row padding: from the sides, between it and the barcode, and from the widget's top/bottom edge. */
+  cardLabelPadX: 7,
+  cardLabelGap: 6,
+  cardLabelPadEdge: 4,
+  cardLogoSize: 21,
+  /** Stamp mark: in the barcode panel's corner, at the end of the name row, or not shown. */
+  cardStamp: "panel" as "panel" | "label" | "none",
+  cardStampCorner: "bottom-right" as Corner,
+  cardStampInset: 2,
+  /** Number under linear (1D) codes that don't print their own digits. Never under 2D codes. */
+  numberUnder1d: false,
+};
+export type WidgetStyle = typeof WIDGET_STYLE;
+type Corner = "top-right" | "top-left" | "bottom-right" | "bottom-left";
+
 const hex = (c: string) => c as HexColor;
-const open = (id: string) => ({ clickAction: "OPEN_URI" as const, clickActionData: { uri: `stampcard://card/${id}` } });
+const rgba = (c: string, a: number) => {
+  const n = Number.parseInt(c.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})` as ColorProp;
+};
+const open = (id: string) => ({
+  clickAction: "OPEN_URI" as const,
+  clickActionData: { uri: `stampcard://card/${id}` },
+});
 /** Handled in the task handler: show this card's barcode in the widget (no app launch). */
 export const SELECT = "SELECT_CARD";
-
-const PAD = 14;
-const HEADER = 34;
-const GAP = 10;
-const ROW = 42;
-const ROW_GAP = 8;
 const MIN_CODE = 84;
 
-type Palette = { bg: string; fg: string; muted: string; chip: string; chipFg: string; chipOn: string; chipOnFg: string };
-const DARK: Palette = { bg: "#0F1115", fg: "#ffffff", muted: "#a1a1aa", chip: "#1d1f26", chipFg: "#f4f4f5", chipOn: "#f5f3f0", chipOnFg: "#0F1115" };
-const LIGHT: Palette = { bg: "#ffffff", fg: "#0F1115", muted: "#71717a", chip: "#f1f1f3", chipFg: "#0F1115", chipOn: "#0F1115", chipOnFg: "#ffffff" };
+const corners = (r: number | { top: number; bottom: number }) => {
+  const { top, bottom } = typeof r === "number" ? { top: r, bottom: r } : r;
+  return {
+    borderTopLeftRadius: top,
+    borderTopRightRadius: top,
+    borderBottomLeftRadius: bottom,
+    borderBottomRightRadius: bottom,
+  };
+};
 
-function Logo({ card, size }: { card: LocalCard; size: number }) {
+/** `on` / `onFg`: the shown card in the list (null = use that card's own colour). */
+type Palette = {
+  bg: string;
+  fg: string;
+  row: ColorProp;
+  rowFg: string;
+  on: string | null;
+  onFg: string | null;
+};
+function palette(s: WidgetStyle, shown: LocalCard | null, dark: boolean): Palette {
+  const mode = s.background === "card" && !shown ? (dark ? "dark" : "light") : s.background;
+  if (mode === "card" && shown) {
+    const fg = readableOn(shown.color);
+    // On its own colour the shown card can't be filled with it: invert instead.
+    return {
+      bg: shown.color,
+      fg,
+      row: rgba(fg, 0.14),
+      rowFg: fg,
+      on: fg,
+      onFg: shown.color,
+    };
+  }
+  return mode === "dark" || (mode !== "light" && dark)
+    ? {
+        bg: "#0F1115",
+        fg: "#ffffff",
+        row: hex("#1d1f26"),
+        rowFg: "#f4f4f5",
+        on: null,
+        onFg: null,
+      }
+    : {
+        bg: "#ffffff",
+        fg: "#0F1115",
+        row: hex("#f1f1f3"),
+        rowFg: "#0F1115",
+        on: null,
+        onFg: null,
+      };
+}
+
+function Logo({ card, size, ring }: { card: LocalCard; size: number; ring?: string }) {
   const uri = logoDataUri(card);
+  const border = ring ? { borderWidth: 1.5, borderColor: hex(ring) } : {};
   if (uri) {
     return (
-      <FlexWidget style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#ffffff", overflow: "hidden" }}>
+      <FlexWidget
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: "#ffffff",
+          overflow: "hidden",
+          ...border,
+        }}
+      >
         <ImageWidget image={uri} imageWidth={size} imageHeight={size} radius={size / 2} resizeMode="cover" />
       </FlexWidget>
     );
   }
-  const fg = readableOn(card.color);
   return (
-    <FlexWidget style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: hex(card.color), alignItems: "center", justifyContent: "center" }}>
-      <TextWidget text={card.name.trim().charAt(0).toUpperCase() || "?"} style={{ fontSize: size * 0.45, fontFamily: F.black, color: hex(fg) }} />
+    <FlexWidget
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: hex(card.color),
+        alignItems: "center",
+        justifyContent: "center",
+        ...border,
+      }}
+    >
+      <TextWidget
+        text={card.name.trim().charAt(0).toUpperCase() || "?"}
+        style={{
+          fontSize: size * 0.46,
+          fontFamily: F.black,
+          color: hex(readableOn(card.color)),
+        }}
+      />
     </FlexWidget>
   );
 }
 
-/** The barcode on white, sized to the space left (number underneath when the code doesn't print it). */
-function CodePanel({ card, width, height }: { card: LocalCard; width: number; height: number }) {
-  const number = formatCardNumber(card.number, card.barcodeFormat);
-  const printsDigits = !!card.barcodeFormat && (digitsInBarcode(card.barcodeFormat, card.number) || BARCODE_2D.has(card.barcodeFormat));
+/** The barcode on white, sized to the space it gets. Number only for linear codes that don't print it. */
+function CodePanel({
+  card,
+  width,
+  height,
+  s,
+  radius = s.panelRadius,
+  stamp = s.stamp,
+  corner = "bottom-right",
+  inset = s.stampInset,
+  frame,
+}: {
+  card: LocalCard;
+  width: number;
+  height: number;
+  s: WidgetStyle;
+  /** One radius, or separate top / bottom corners. */
+  radius?: number | { top: number; bottom: number };
+  stamp?: boolean;
+  corner?: Corner;
+  inset?: number;
+  /** Coloured border around the white panel (Wallet: the shown card's colour). */
+  frame?: { color: string; width: number };
+}) {
+  if (frame && frame.width > 0) {
+    const w = frame.width;
+    return (
+      <FlexWidget
+        style={{
+          width: "match_parent",
+          height,
+          backgroundColor: hex(frame.color),
+          borderRadius: (typeof radius === "number" ? radius : radius.top) + w,
+          padding: w,
+        }}
+      >
+        <CodePanel card={card} width={width - w * 2} height={height - w * 2} s={s} radius={radius} stamp={stamp} corner={corner} inset={inset} />
+      </FlexWidget>
+    );
+  }
+  const f = card.barcodeFormat;
+  const is2d = !!f && (BARCODE_2D.has(f) || f === "PDF_417");
+  const showNumber = !f || (s.numberUnder1d && !is2d && !digitsInBarcode(f, card.number));
   let code: { svg: string; w: number; h: number } | null = null;
-  if (card.barcodeFormat) {
-    const r = renderBarcode(card.barcodeFormat, card.number, { retailText: true });
+  if (f) {
+    const r = renderBarcode(f, card.number, { retailText: true });
     if (!("error" in r)) {
-      const maxW = width - 40;
-      const maxH = height - 24 - (printsDigits ? 0 : 20);
+      const maxW = width - 32;
+      const maxH = height - 24 - (showNumber ? 18 : 0);
       let w = r.is2d ? Math.min(maxW, maxH) : maxW;
       let h = (w * r.height) / r.width;
       if (h > maxH) {
         h = maxH;
         w = (h * r.width) / r.height;
       }
-      code = { svg: r.svg, w: Math.round(w), h: Math.round(h) };
+      code = {
+        svg: r.svg,
+        w: Math.max(1, Math.round(w)),
+        h: Math.max(1, Math.round(h)),
+      };
     }
   }
   return (
-    <FlexWidget
+    <OverlapWidget
       {...open(card.id)}
       accessibilityLabel={`${card.name} barcode`}
-      style={{ width: "match_parent", height, backgroundColor: "#ffffff", borderRadius: 22, alignItems: "center", justifyContent: "center", padding: 10 }}
+      style={{
+        width: "match_parent",
+        height,
+        backgroundColor: "#ffffff",
+        ...corners(radius),
+      }}
     >
-      {code && <SvgWidget svg={code.svg} style={{ width: code.w, height: code.h }} />}
-      {(!code || !printsDigits) && (
-        <TextWidget
-          text={number}
-          maxLines={1}
-          truncate="END"
-          style={{ fontSize: code ? 13 : 22, fontFamily: F.mono, color: "#0a0a0a", marginTop: code ? 4 : 0, letterSpacing: 0.08 }}
-        />
+      <FlexWidget
+        style={{
+          width: "match_parent",
+          height: "match_parent",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {code && <SvgWidget svg={code.svg} style={{ width: code.w, height: code.h }} />}
+        {(showNumber || !code) && (
+          <TextWidget
+            text={formatCardNumber(card.number, f)}
+            maxLines={1}
+            truncate="END"
+            style={{
+              fontSize: code ? 12 : 20,
+              fontFamily: F.mono,
+              color: "#0a0a0a",
+              marginTop: code ? 4 : 0,
+              letterSpacing: 0.06,
+            }}
+          />
+        )}
+      </FlexWidget>
+      {stamp && (
+        <FlexWidget
+          style={{
+            width: "match_parent",
+            height: "match_parent",
+            alignItems: corner.endsWith("right") ? "flex-end" : "flex-start",
+            justifyContent: corner.startsWith("bottom") ? "flex-end" : "flex-start",
+            padding: inset,
+          }}
+        >
+          <SvgWidget svg={stampSvg("#0F1115")} style={{ width: s.stampSize, height: s.stampSize }} />
+        </FlexWidget>
       )}
-    </FlexWidget>
+    </OverlapWidget>
   );
 }
 
-/** One card in the switcher grid: its colour block with the logo, then the name. The shown card is highlighted. */
-function Chip({ card, on, p }: { card: LocalCard; on: boolean; p: Palette }) {
-  const uri = logoDataUri(card);
+/** A card in the list: fixed logo slot, then the name. The shown card is filled with its colour (or outlined). */
+function Row({ card, on, p, s }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle }) {
+  const fill = on && s.selected === "fill";
+  const bg = fill ? hex(p.on ?? card.color) : p.row;
+  const fg = fill ? (p.onFg ?? readableOn(card.color)) : p.rowFg;
   return (
     <FlexWidget
       clickAction={SELECT}
       clickActionData={{ id: card.id }}
       accessibilityLabel={`Show ${card.name}`}
-      style={{ flex: 1, height: ROW, borderRadius: 14, backgroundColor: hex(on ? p.chipOn : p.chip), flexDirection: "row", alignItems: "center" }}
+      style={{
+        flex: 1,
+        height: s.rowHeight,
+        borderRadius: s.rowRadius,
+        backgroundColor: bg,
+        flexDirection: "row",
+        alignItems: "center",
+        ...(on && s.selected === "outline" ? { borderWidth: 2, borderColor: hex(p.fg) } : {}),
+      }}
     >
       <FlexWidget
         style={{
-          width: 52,
-          height: ROW,
-          backgroundColor: hex(card.color),
-          borderTopLeftRadius: 14,
-          borderBottomLeftRadius: 14,
+          width: s.logoSlot,
+          height: s.rowHeight,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        {uri ? (
-          <ImageWidget image={uri} imageWidth={28} imageHeight={28} radius={14} resizeMode="cover" />
-        ) : (
-          <TextWidget text={card.name.trim().charAt(0).toUpperCase() || "?"} style={{ fontSize: 18, fontFamily: F.black, color: hex(readableOn(card.color)) }} />
-        )}
+        <Logo card={card} size={s.logoSize} ring={fill ? fg : undefined} />
       </FlexWidget>
+      <FlexWidget style={{ flex: 1, paddingRight: 10 }}>
+        <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 13, fontFamily: F.bold, color: hex(fg) }} />
+      </FlexWidget>
+    </FlexWidget>
+  );
+}
+
+function Empty({ title, hint, p, s, uri }: { title: string; hint: string; p: Palette; s: WidgetStyle; uri?: string }) {
+  return (
+    <FlexWidget
+      {...(uri ? { clickAction: "OPEN_URI", clickActionData: { uri } } : { clickAction: "OPEN_APP" })}
+      style={{
+        width: "match_parent",
+        height: "match_parent",
+        backgroundColor: hex(p.bg),
+        borderRadius: s.radius,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 16,
+      }}
+    >
+      <SvgWidget svg={stampSvg(p.fg)} style={{ width: 40, height: 40 }} />
       <TextWidget
-        text={card.name}
-        maxLines={1}
-        truncate="END"
-        style={{ fontSize: 14, fontFamily: F.bold, color: hex(on ? p.chipOnFg : p.chipFg), marginLeft: 10, marginRight: 10 }}
+        text={title}
+        style={{
+          fontSize: 15,
+          fontFamily: F.bold,
+          color: hex(p.fg),
+          marginTop: 8,
+        }}
+      />
+      <TextWidget
+        text={hint}
+        style={{
+          fontSize: 12,
+          fontFamily: F.bold,
+          color: hex(p.fg),
+          marginTop: 2,
+          textAlign: "center",
+        }}
       />
     </FlexWidget>
   );
 }
 
-function Header({ card, p, width }: { card: LocalCard; p: Palette; width: number }) {
-  return (
-    <FlexWidget style={{ flexDirection: "row", alignItems: "center", width: "match_parent", height: HEADER }}>
-      <FlexWidget {...open(card.id)} style={{ flex: 1, flexDirection: "row", alignItems: "center", height: HEADER }}>
-        <Logo card={card} size={30} />
-        <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 15, fontFamily: F.bold, color: hex(p.fg), marginLeft: 10, marginRight: 8 }} />
+type Props = {
+  width: number;
+  height: number;
+  dark: boolean;
+  style?: Partial<WidgetStyle>;
+};
+
+/** One chosen card, ready to scan, with its logo and name over or under it. Tap opens it in the app (brightness up). */
+export function CardWidget({ card, width, height, dark, style }: Props & { card: LocalCard | null }) {
+  const s = { ...WIDGET_STYLE, ...style };
+  const p = palette(s.cardBackground === "same" ? s : { ...s, background: s.cardBackground }, card, dark);
+  if (!card) return <Empty title="No card chosen" hint="Hold the widget, then tap Settings to pick one" p={p} s={{ ...s, radius: s.cardRadius }} />;
+  const contentH = Math.max(s.cardLogoSize, s.cardNameSize * 1.4);
+  const rowH = contentH + s.cardLabelGap + s.cardLabelPadEdge;
+  // The label gives way to the barcode on small widgets.
+  const label = s.cardLabel !== "none" && height - s.cardPad * 2 - rowH >= MIN_CODE ? s.cardLabel : null;
+  const center = s.cardLabelAlign === "center";
+  const labelRow = label && (
+    <FlexWidget
+      style={{
+        width: "match_parent",
+        height: rowH,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: center ? "center" : "flex-start",
+        paddingHorizontal: s.cardLabelPadX,
+        // Gap on the barcode side, edge padding on the outside.
+        paddingTop: label === "above" ? s.cardLabelPadEdge : s.cardLabelGap,
+        paddingBottom: label === "above" ? s.cardLabelGap : s.cardLabelPadEdge,
+      }}
+    >
+      {s.cardLogoSize > 0 && <Logo card={card} size={s.cardLogoSize} />}
+      <FlexWidget style={center ? {} : { flex: 1 }}>
+        <TextWidget
+          text={card.name}
+          maxLines={1}
+          truncate="END"
+          style={{
+            fontSize: s.cardNameSize,
+            fontFamily: F.bold,
+            color: hex(p.fg),
+            marginLeft: s.cardLogoSize > 0 ? 8 : 0,
+          }}
+        />
       </FlexWidget>
-      {width >= 240 && (
-        <FlexWidget
-          clickAction="OPEN_APP"
-          accessibilityLabel="Open Stamp Card"
-          style={{ height: 30, borderRadius: 10, backgroundColor: "#F27655", flexDirection: "row", alignItems: "center", paddingHorizontal: 10 }}
-        >
-          <SvgWidget svg={stampSvg("#0F1115", "#ffffff")} style={{ width: 18, height: 18 }} />
-          <TextWidget text="Stamp Card" style={{ fontSize: 13, fontFamily: F.black, color: "#0F1115", marginLeft: 5, letterSpacing: -0.02 }} />
-        </FlexWidget>
+      {s.cardStamp === "label" && (
+        <SvgWidget
+          svg={stampSvg(p.fg)}
+          style={{
+            width: s.stampSize * 0.75,
+            height: s.stampSize * 0.75,
+            marginLeft: 8,
+          }}
+        />
       )}
     </FlexWidget>
   );
-}
-
-function Empty({ title, hint, p, uri }: { title: string; hint: string; p: Palette; uri?: string }) {
   return (
     <FlexWidget
-      {...(uri ? { clickAction: "OPEN_URI", clickActionData: { uri } } : { clickAction: "OPEN_APP" })}
-      style={{ width: "match_parent", height: "match_parent", backgroundColor: hex(p.bg), borderRadius: 28, alignItems: "center", justifyContent: "center", padding: 16 }}
+      {...open(card.id)}
+      style={{
+        width: "match_parent",
+        height: "match_parent",
+        backgroundColor: hex(p.bg),
+        borderRadius: s.cardRadius,
+        padding: s.cardPad,
+      }}
     >
-      <SvgWidget svg={stampSvg(p.fg)} style={{ width: 40, height: 40 }} />
-      <TextWidget text={title} style={{ fontSize: 15, fontFamily: F.bold, color: hex(p.fg), marginTop: 8 }} />
-      <TextWidget text={hint} style={{ fontSize: 12, fontFamily: F.bold, color: hex(p.muted), marginTop: 2, textAlign: "center" }} />
+      {label === "above" && labelRow}
+      <CodePanel
+        card={card}
+        width={width - s.cardPad * 2}
+        height={height - s.cardPad * 2 - (label ? rowH : 0)}
+        s={s}
+        radius={s.cardPanelRadius}
+        stamp={s.cardStamp === "panel"}
+        corner={s.cardStampCorner}
+        inset={s.cardStampInset}
+      />
+      {label === "below" && labelRow}
     </FlexWidget>
   );
 }
 
-/**
- * Header (logo + name, Stamp Card badge), the shown card's barcode on white, and — when `cards` are given —
- * a grid of cards underneath to switch which barcode is shown, right on the home screen.
- */
-function Wallet({ shown, cards, width, height, dark }: { shown: LocalCard; cards: LocalCard[]; width: number; height: number; dark: boolean }) {
-  const p = dark ? DARK : LIGHT;
-  const cols = width >= 250 ? 2 : 1;
-  const inner = height - PAD * 2 - HEADER - GAP;
-  let rows = Math.min(2, Math.ceil(cards.length / cols));
-  const gridH = (r: number) => (r ? r * ROW + (r - 1) * ROW_GAP + GAP : 0);
-  while (rows > 0 && inner - gridH(rows) < MIN_CODE) rows--;
-  const chips = cards.slice(0, rows * cols);
+/** Favourites (or every card) with the shown card's barcode on top: tap a card underneath to switch. */
+export function FavouritesWidget({ shown, cards, width, height, dark, style }: Props & { shown: LocalCard | null; cards: LocalCard[] }) {
+  const s = { ...WIDGET_STYLE, ...style };
+  const neutral = s.colour !== "background";
+  // Frame / bleed: the widget itself stays neutral (dark/light, or the background setting if that isn't "card").
+  const p = palette(neutral && s.background === "card" ? { ...s, background: dark ? "dark" : "light" } : s, shown, dark);
+  if (!shown) return <Empty title="No cards yet" hint="Tap to add your first card" p={p} s={s} uri="stampcard://new" />;
+  const bleed = s.colour === "bleed";
+  const fw = s.frameWidth;
+  const cols = width >= 250 ? Math.max(1, s.columns) : 1;
+  const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
+  // Room for the barcode panel once the list (and padding, or the coloured bleed around it) is taken out.
+  const codeH = (r: number) => (bleed ? height - fw * 2 - (r ? listH(r) + s.pad : 0) : height - s.pad * 2 - listH(r));
+  let rows = Math.min(s.maxRows, Math.ceil(cards.length / cols));
+  while (rows > 0 && codeH(rows) < MIN_CODE) rows--;
+  const shownCards = cards.slice(0, rows * cols);
   const grid: LocalCard[][] = [];
-  for (let i = 0; i < chips.length; i += cols) grid.push(chips.slice(i, i + cols));
-  return (
-    <FlexWidget style={{ width: "match_parent", height: "match_parent", backgroundColor: hex(p.bg), borderRadius: 28, padding: PAD, flexDirection: "column" }}>
-      <Header card={shown} p={p} width={width} />
-      <FlexWidget style={{ width: "match_parent", height: GAP }} />
-      <CodePanel card={shown} width={width - PAD * 2} height={inner - gridH(rows)} />
-      {grid.map((row, i) => (
-        <FlexWidget key={i} style={{ width: "match_parent", flexDirection: "row", marginTop: i === 0 ? GAP : ROW_GAP }}>
-          {row.map((c, j) => (
-            <FlexWidget key={c.id} style={{ flex: 1, flexDirection: "row", marginLeft: j === 0 ? 0 : ROW_GAP }}>
-              <Chip card={c} on={c.id === shown.id} p={p} />
-            </FlexWidget>
-          ))}
-          {/* Odd count: keep the last chip half width. */}
-          {row.length < cols && <FlexWidget style={{ flex: 1, marginLeft: ROW_GAP }} />}
+  for (let i = 0; i < shownCards.length; i += cols) grid.push(shownCards.slice(i, i + cols));
+  const list = grid.map((row, i) => (
+    <FlexWidget
+      key={i}
+      style={{
+        width: "match_parent",
+        flexDirection: "row",
+        marginTop: i === 0 ? s.gap : s.rowGap,
+      }}
+    >
+      {row.map((c, j) => (
+        <FlexWidget
+          key={c.id}
+          style={{
+            flex: 1,
+            flexDirection: "row",
+            marginLeft: j === 0 ? 0 : s.rowGap,
+          }}
+        >
+          <Row card={c} on={c.id === shown.id} p={p} s={s} />
         </FlexWidget>
       ))}
+      {/* Short last row: keep every card the same width. */}
+      {Array.from({ length: cols - row.length }, (_, k) => (
+        <FlexWidget key={`pad${k}`} style={{ flex: 1, marginLeft: s.rowGap }} />
+      ))}
+    </FlexWidget>
+  ));
+
+  if (bleed) {
+    // The card's colour runs to the widget's edges around the barcode; the list sits on the neutral part below.
+    const top = s.bleedTopRadius;
+    const bottom = rows ? s.bleedRadius : top;
+    const panel = s.bleedConcentric
+      ? { top: Math.max(0, top - fw), bottom: Math.max(0, bottom - fw) }
+      : { top: s.bleedPanelTopRadius, bottom: s.bleedPanelBottomRadius };
+    const bleedH = codeH(rows) + fw * 2;
+    // The neutral background starts below the coloured area's top corners: drawn under them with the same
+    // curve, its edge pixels would show through as a dark rim around the colour.
+    const under = Math.min(bleedH / 2, Math.max(top, s.radius));
+    return (
+      <OverlapWidget style={{ width: "match_parent", height: "match_parent" }}>
+        <FlexWidget
+          style={{
+            width: "match_parent",
+            height: "match_parent",
+            paddingTop: under,
+          }}
+        >
+          <FlexWidget
+            style={{
+              width: "match_parent",
+              height: "match_parent",
+              backgroundColor: hex(p.bg),
+              ...corners({ top: 0, bottom: s.radius }),
+            }}
+          />
+        </FlexWidget>
+        <FlexWidget style={{ width: "match_parent", height: "match_parent" }}>
+          <FlexWidget
+            {...open(shown.id)}
+            style={{
+              width: "match_parent",
+              height: bleedH,
+              backgroundColor: hex(shown.color),
+              ...corners({ top, bottom }),
+              padding: fw,
+            }}
+          >
+            <CodePanel card={shown} width={width - fw * 2} height={codeH(rows)} s={s} radius={panel} />
+          </FlexWidget>
+          {rows > 0 && (
+            <FlexWidget
+              style={{
+                width: "match_parent",
+                paddingHorizontal: s.pad,
+                paddingBottom: s.pad,
+              }}
+            >
+              {list}
+            </FlexWidget>
+          )}
+        </FlexWidget>
+      </OverlapWidget>
+    );
+  }
+  return (
+    <FlexWidget
+      style={{
+        width: "match_parent",
+        height: "match_parent",
+        backgroundColor: hex(p.bg),
+        borderRadius: s.radius,
+        padding: s.pad,
+      }}
+    >
+      <CodePanel
+        card={shown}
+        width={width - s.pad * 2}
+        height={codeH(rows)}
+        s={s}
+        frame={s.colour === "frame" ? { color: shown.color, width: fw } : undefined}
+      />
+      {list}
     </FlexWidget>
   );
-}
-
-/** One chosen card, ready to scan. Tap opens it in the app (brightness up). */
-export function CardWidget({ card, width, height, dark }: { card: LocalCard | null; width: number; height: number; dark: boolean }) {
-  if (!card) return <Empty title="No card chosen" hint="Hold the widget, then tap Settings to pick one" p={dark ? DARK : LIGHT} />;
-  return <Wallet shown={card} cards={[]} width={width} height={height} dark={dark} />;
-}
-
-/** Favourites (or every card) as a switcher: tap a card underneath to show its barcode. */
-export function FavouritesWidget({ shown, cards, width, height, dark }: { shown: LocalCard | null; cards: LocalCard[]; width: number; height: number; dark: boolean }) {
-  if (!shown) return <Empty title="No cards yet" hint="Tap to add your first card" p={dark ? DARK : LIGHT} uri="stampcard://new" />;
-  return <Wallet shown={shown} cards={cards} width={width} height={height} dark={dark} />;
 }

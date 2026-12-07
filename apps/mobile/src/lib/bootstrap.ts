@@ -15,8 +15,14 @@ export function bootstrap() {
     if (reason === "local") scheduleSync();
     refreshWidgets();
   });
+  // Redraw widgets on launch and when the app comes forward too: picks up new widget code or styles after an
+  // update (or a dev reload), and keeps them current even if a change happened while the app was closed.
   AppState.addEventListener("change", (s) => {
-    if (s === "active") void syncNow();
+    if (s === "active") {
+      void syncNow();
+      refreshWidgets();
+    }
   });
   void syncNow();
+  refreshWidgets();
 }
