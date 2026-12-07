@@ -18,9 +18,9 @@ npx expo run:android              # dev build on a device/emulator (or: npx expo
 Standalone APK to install on a phone (bundled JS, works offline; signed with the debug key):
 
 ```sh
-npx expo prebuild -p android
-cd android && ./gradlew assembleRelease
+pnpm build:android                # local build, no Expo account or device needed (prebuild + gradle)
 # → android/app/build/outputs/apk/release/app-release.apk
+pnpm android:release              # build release and install on a connected device (expo run:android)
 ```
 
 `android/` and `ios/` are generated (Continuous Native Generation) and git-ignored: change native behaviour in
@@ -42,11 +42,12 @@ Shared logic (barcode formats, search, expiry, colours, the stamp logo geometry,
 
 ## Home-screen widgets
 
-- **Card** — one card's colour, logo, name and its barcode on white when there's room (resizable). Android asks
-  which card when you add it (long-press → reconfigure to change); iOS: long-press → Edit Widget.
-- **Favourites** — your favourite cards (or all cards if none are favourites) as coloured rows, plus a quick
-  "add card" button on Android.
-- Tapping a card opens `stampcard://card/<id>`: the full checkout view with the screen brightened.
+- **Card** — one card: logo and name on top, its barcode on a big white panel (resizable). Android asks which
+  card when you add it (long-press → reconfigure to change); iOS: long-press → Edit Widget.
+- **Wallet** (`Favourites` internally) — the same barcode panel plus a grid of your favourite cards (or all cards
+  if none are favourites) underneath. Tap one and the widget shows its barcode, without opening the app (Android;
+  on iOS the cards open in the app).
+- Tapping the barcode or name opens `stampcard://card/<id>`: the full checkout view with the screen brightened.
 - Widgets read the same local data as the app and redraw whenever cards change (including after a sync), so they
   work offline and with the app closed.
 - iOS widgets draw QR, Code 128, PDF417 and Aztec natively (Core Image); other formats show the number.

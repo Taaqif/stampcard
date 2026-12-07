@@ -108,8 +108,8 @@ export default function Settings() {
         <Panel>
           <T size={14} color={t.muted}>
             {Platform.OS === "android"
-              ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Favourites” lists your favourite cards. Both work with no connection."
-              : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Favourites” lists your favourites."}
+              ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Wallet” shows your favourites — tap one to switch its barcode. Both work with no connection."
+              : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Wallet” shows your favourites."}
           </T>
           {Platform.OS === "android" && (
             <Button
