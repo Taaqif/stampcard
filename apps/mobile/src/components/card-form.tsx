@@ -6,6 +6,8 @@ import {
   FIELD_PRESETS,
   colorFor,
   formatDay,
+  isUsableCardColor,
+  similarColor,
   guessBarcodeFormat,
   parseDate,
   readableOn,
@@ -16,13 +18,15 @@ import {
 } from "@stampcard/shared";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
-import { CalendarClock, Check, Eye, EyeOff, ImagePlus, Plus, ScanLine, Star, Trash2, X } from "lucide-react-native";
+import { CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { type LogoCandidate, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
 import { takeScan } from "@/lib/scan";
 import { RADIUS, useTheme } from "@/lib/theme";
+import { Image } from "expo-image";
 import { Barcode } from "./barcode";
 import { Button, Chip, CircleButton, hexA } from "./buttons";
 import { CardLogo } from "./card-logo";
@@ -52,7 +56,15 @@ export function CardForm({
   // null = no barcode; "auto" = follow what the number looks like.
   const [format, setFormat] = useState<BarcodeFormat | null | "auto">(initial ? (initial.barcodeFormat ?? null) : "auto");
   const [color, setColor] = useState(initial?.color ?? "");
+  /** Where the colour came from. A new card gets one from its name once (on blur), never while typing. */
+  const [colorSource, setColorSource] = useState<"default" | "auto" | "brand" | "user">(initial?.color ? "user" : "default");
   const [hexText, setHexText] = useState(initial?.color ?? "");
+  /** Colours found on the merchant's website, offered as extra swatches. */
+  const [brandColors, setBrandColors] = useState<string[]>([]);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<LogoCandidate[]>([]);
+  const [advanced, setAdvanced] = useState(false);
   const [logo, setLogo] = useState<{ uri: string } | null>(initial?.logo ?? null);
   const [expiresOn, setExpiresOn] = useState<string | null>(initial?.expiresOn ?? null);
   const [fields, setFields] = useState<CardField[]>(initial?.fields ?? []);
@@ -64,7 +76,7 @@ export function CardForm({
   const [error, setError] = useState<string | null>(null);
 
   const effectiveFormat: BarcodeFormat | null = format === "auto" ? (number.trim() ? guessBarcodeFormat(number) : "CODE_128") : format;
-  const cardColor = color || (name.trim() ? colorFor(name.trim()) : "#171717");
+  const cardColor = color || "#171717";
   const fg = readableOn(cardColor);
 
   // Coming back from the scanner: take what it read.
@@ -84,8 +96,57 @@ export function CardForm({
   );
 
   const pickLogo = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
-    if (!res.canceled && res.assets[0]) setLogo({ uri: res.assets[0].uri });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.9 });
+    if (!res.canceled && res.assets[0]) setLogo({ uri: await shrinkLogo(res.assets[0].uri) });
+  };
+
+  const pickColor = (c: string) => {
+    setColor(c);
+    setHexText(c);
+    setColorSource("user");
+  };
+
+  /** Pick a colour once, after the name is entered — never on every keystroke. */
+  const autoColor = () => {
+    if (colorSource === "default" && name.trim()) {
+      const c = colorFor(name.trim());
+      setColor(c);
+      setHexText(c);
+      setColorSource("auto");
+    }
+  };
+
+  const applyHex = () => {
+    const v = hexText.trim();
+    const hex = (v.startsWith("#") ? v : `#${v}`).toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(hex)) {
+      if (hex !== color) pickColor(hex);
+    } else setHexText(color);
+  };
+
+  /** Read the merchant's website for logos (and its brand colour). Quiet = the automatic try on blur. */
+  const findLogo = async (quiet = false) => {
+    if (!website.trim() || lookingUp) return;
+    setLookingUp(true);
+    setLookupNote(null);
+    try {
+      const r = await lookupLogos(website);
+      setCandidates(r.candidates);
+      setLogo({ uri: r.candidates[0]!.uri });
+      if (r.themeColor && isUsableCardColor(r.themeColor)) {
+        const c = r.themeColor.toLowerCase();
+        setBrandColors((prev) => (prev.some((p) => similarColor(p, c)) ? prev : [c, ...prev]));
+        if (colorSource === "default" || colorSource === "auto") {
+          setColor(c);
+          setHexText(c);
+          setColorSource("brand");
+        }
+      }
+    } catch (e) {
+      if (!quiet) setLookupNote(e instanceof Error ? e.message : "Couldn't find a logo.");
+    } finally {
+      setLookingUp(false);
+    }
   };
 
   const save = () => {
@@ -95,7 +156,8 @@ export function CardForm({
       name: name.trim(),
       number: number.trim(),
       barcodeFormat: effectiveFormat,
-      color: cardColor,
+      // Saved before the name field ever lost focus: still give it the name's colour, not the placeholder grey.
+      color: color || colorFor(name.trim()),
       notes,
       website: website.trim(),
       expiresOn,
@@ -146,11 +208,19 @@ export function CardForm({
           )}
 
           <Field label="Name">
-            <Input value={name} onChangeText={(v) => (setName(v), setError(null))} placeholder="e.g. Bean & Bloom Coffee" autoCapitalize="words" returnKeyType="next" />
+            <Input
+              value={name}
+              onChangeText={(v) => (setName(v), setError(null))}
+              onEndEditing={autoColor}
+              placeholder="e.g. Bean & Bloom Coffee"
+              autoCapitalize="words"
+              returnKeyType="next"
+            />
           </Field>
 
           <Field
             label="Card number"
+            hint={number.trim() ? `${effectiveFormat ? BARCODE_LABELS[effectiveFormat] : "No barcode"}${format === "auto" ? " · detected from the number" : ""} — change under Advanced` : undefined}
             right={
               <Pressable onPress={() => router.push("/scan")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} hitSlop={8}>
                 <ScanLine size={16} color={t.text} />
@@ -163,36 +233,99 @@ export function CardForm({
             <Input value={number} onChangeText={(v) => (setNumber(v), setError(null))} placeholder="Type or scan the number" mono autoCapitalize="characters" autoCorrect={false} />
           </Field>
 
-          <Field label="Barcode" hint={format === "auto" ? `Detected from the number: ${effectiveFormat ? BARCODE_LABELS[effectiveFormat] : "none"}.` : undefined}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-              <Chip label="Auto" active={format === "auto"} onPress={() => setFormat("auto")} />
-              {BARCODE_FORMATS.map((f) => (
-                <Chip key={f} label={BARCODE_LABELS[f]} active={format === f} onPress={() => setFormat(f)} />
-              ))}
-              <Chip label="None" active={format === null} onPress={() => setFormat(null)} />
-            </ScrollView>
+          <Field label="Website" hint="Optional. Finds the logo and brand colour on the site; shown as a link on the card.">
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1, justifyContent: "center" }}>
+                <Input
+                  value={website}
+                  onChangeText={(v) => (setWebsite(v), setLookupNote(null))}
+                  // First time only: fill the logo automatically if there isn't one yet.
+                  onEndEditing={() => !logo && void findLogo(true)}
+                  placeholder="coffeeclub.com"
+                  autoCapitalize="none"
+                  keyboardType="url"
+                  autoCorrect={false}
+                  style={{ paddingLeft: 42 }}
+                />
+                <View pointerEvents="none" style={{ position: "absolute", left: 14 }}>
+                  <Globe size={18} color={t.muted} />
+                </View>
+              </View>
+              <Pressable
+                onPress={() => void findLogo()}
+                disabled={!website.trim() || lookingUp}
+                style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6, opacity: website.trim() ? 1 : 0.5 }}
+              >
+                {lookingUp ? <ActivityIndicator size="small" color={t.text} /> : <Sparkles size={18} color={t.text} />}
+                <T weight="bold" size={14}>
+                  Find logo
+                </T>
+              </Pressable>
+            </View>
+            {lookupNote && (
+              <T size={13} color={t.danger}>
+                {lookupNote}
+              </T>
+            )}
+            {candidates.length > 0 && (
+              <Animated.View entering={FadeIn} style={{ gap: 8 }}>
+                <T weight="semibold" size={12} color={t.muted}>
+                  {candidates.length > 1 ? "Found on the website — tap to choose" : "Found on the website"}
+                </T>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 8 }}>
+                  {candidates.map((c, i) => {
+                    const active = logo?.uri === c.uri;
+                    return (
+                      <Pressable
+                        key={c.uri}
+                        onPress={() => setLogo({ uri: c.uri })}
+                        accessibilityLabel={`Use logo ${i + 1} (${c.width}×${c.height})`}
+                        style={{ width: 80, alignItems: "center", gap: 6, padding: 8, borderRadius: 18, borderWidth: active ? 2 : 1, borderColor: active ? t.text : t.border }}
+                      >
+                        <View style={{ width: 56, height: 56, borderRadius: c.kind === "social" ? 10 : 28, backgroundColor: "#fff", overflow: "hidden" }}>
+                          <Image source={{ uri: c.uri }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
+                        </View>
+                        <T weight="semibold" size={11} color={t.muted}>
+                          {c.width}×{c.height}
+                        </T>
+                        {i === 0 && (
+                          <View style={{ position: "absolute", top: -8, backgroundColor: t.text, borderRadius: 99, paddingHorizontal: 6, paddingVertical: 1 }}>
+                            <T weight="bold" size={10} color={t.bg}>
+                              Best
+                            </T>
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </Animated.View>
+            )}
           </Field>
 
           <Field label="Colour">
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-              {CARD_COLORS.map((c) => (
+              {[...brandColors, ...CARD_COLORS.filter((c) => !brandColors.includes(c))].map((c) => (
                 <Pressable
                   key={c}
-                  onPress={() => (setColor(c), setHexText(c))}
-                  accessibilityLabel={`Colour ${c}`}
+                  onPress={() => pickColor(c)}
+                  accessibilityLabel={brandColors.includes(c) ? `Brand colour ${c}` : `Colour ${c}`}
                   style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border }}
                 >
-                  {cardColor.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
+                  {color.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
+                  {brandColors.includes(c) && (
+                    <View style={{ position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
+                      <Sparkles size={11} color={t.text} strokeWidth={2.5} />
+                    </View>
+                  )}
                 </Pressable>
               ))}
             </View>
             <Input
               value={hexText}
-              onChangeText={(v) => {
-                const hex = v.startsWith("#") ? v : `#${v}`;
-                setHexText(v);
-                if (/^#[0-9a-f]{6}$/i.test(hex)) setColor(hex.toLowerCase());
-              }}
+              onChangeText={setHexText}
+              onEndEditing={applyHex}
+              returnKeyType="done"
               placeholder="Custom colour, e.g. #3949ab"
               mono
               autoCapitalize="none"
@@ -201,14 +334,12 @@ export function CardForm({
             />
           </Field>
 
-          {logo && (
-            <Pressable onPress={() => setLogo(null)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Trash2 size={16} color={t.danger} />
-              <T weight="bold" size={14} color={t.danger}>
-                Remove logo
-              </T>
-            </Pressable>
-          )}
+          <Field label="Logo">
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button title={logo ? "Replace" : "Upload"} icon={ImagePlus} variant="outline" onPress={() => void pickLogo()} style={{ flex: 1 }} />
+              {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => setLogo(null)} style={{ flex: 1 }} />}
+            </View>
+          </Field>
 
           <Field label="Expiry date">
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -262,10 +393,6 @@ export function CardForm({
             </ScrollView>
           </Field>
 
-          <Field label="Website" hint="Shown as a link on the card.">
-            <Input value={website} onChangeText={setWebsite} placeholder="example.com" autoCapitalize="none" keyboardType="url" autoCorrect={false} />
-          </Field>
-
           <Field label="Notes">
             <Input value={notes} onChangeText={setNotes} placeholder="Anything else" multiline style={{ minHeight: 100, textAlignVertical: "top" }} />
           </Field>
@@ -278,6 +405,29 @@ export function CardForm({
               </T>
             </View>
             <Switch value={favorite} onValueChange={setFavorite} />
+          </View>
+
+          <View style={{ borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, overflow: "hidden" }}>
+            <Pressable onPress={() => setAdvanced((a) => !a)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, height: 54 }}>
+              <T weight="bold" size={16}>
+                Advanced
+              </T>
+              <ChevronDown size={20} color={t.muted} style={{ transform: [{ rotate: advanced ? "180deg" : "0deg" }] }} />
+            </Pressable>
+            {advanced && (
+              <Animated.View entering={FadeIn} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+          <Field label="Barcode type" hint="Picked automatically from a scan or the number you type. Change it only if the till can't read the barcode.">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+              <Chip label="Auto" active={format === "auto"} onPress={() => setFormat("auto")} />
+              {BARCODE_FORMATS.map((f) => (
+                <Chip key={f} label={BARCODE_LABELS[f]} active={format === f} onPress={() => setFormat(f)} />
+              ))}
+              <Chip label="No barcode" active={format === null} onPress={() => setFormat(null)} />
+            </ScrollView>
+          </Field>
+
+              </Animated.View>
+            )}
           </View>
 
           <Button title="Save card" icon={Check} onPress={save} />
