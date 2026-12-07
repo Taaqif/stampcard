@@ -1,15 +1,23 @@
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { ActivityIndicator, Pressable, View, type PressableProps, type ViewStyle } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { T } from "./text";
 
 const APressable = Animated.createAnimatedComponent(Pressable);
 
 /** Pressable that dips slightly when touched (web: active:scale-[0.98]). */
-export function PressScale({ style, scaleTo = 0.97, onPressIn, onPressOut, ...props }: PressableProps & { style?: ViewStyle | ViewStyle[]; scaleTo?: number }) {
-  const s = useSharedValue(1);
+export function PressScale({
+  style,
+  scaleTo = 0.97,
+  onPressIn,
+  onPressOut,
+  scale,
+  ...props
+}: PressableProps & { style?: ViewStyle | ViewStyle[]; scaleTo?: number; scale?: SharedValue<number> }) {
+  const own = useSharedValue(1);
+  const s = scale ?? own;
   const a = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <APressable

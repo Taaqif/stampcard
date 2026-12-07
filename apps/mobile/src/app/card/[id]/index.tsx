@@ -5,13 +5,12 @@ import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, ChevronDown, Copy, Expand, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
+import { ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Linking, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
-  FadeOut,
   interpolate,
   runOnJS,
   useAnimatedStyle,
@@ -28,7 +27,7 @@ import { T } from "@/components/text";
 import { digitsInBarcode } from "@/lib/barcode";
 import { markUsed, toggleFavorite, useCard } from "@/lib/cards";
 import { RADIUS } from "@/lib/theme";
-import { measure, peekOrigin, type Rect, type ViewRef } from "@/lib/transition";
+import { measure, peekOrigin, type Rect, setOpenCard, type ViewRef } from "@/lib/transition";
 
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 const OPEN_MS = 420;
@@ -51,7 +50,6 @@ export default function CardScreen() {
   const logoRef = useRef<ViewRef>(null);
   const nameRef = useRef<ViewRef>(null);
   const closing = useRef(false);
-  const [fullscreen, setFullscreen] = useState(false);
 
   // Brightness up while the card is open (Android: this screen only; restored when it closes).
   useEffect(() => {
@@ -92,21 +90,31 @@ export default function CardScreen() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (fullscreen) setFullscreen(false);
-      else close();
+      close();
       return true;
     });
     return () => sub.remove();
-  }, [close, fullscreen]);
+  }, [close]);
 
   // ---- animated pieces ----
   const box = origin?.box ?? { x: 0, y: H, width: W, height: H };
+  const corners = origin?.radius ?? { tl: 0, tr: 0, bl: 0, br: 0 };
+  // Hide the wallet tile underneath while this copy of it is on screen.
+  useEffect(() => {
+    if (!origin) return;
+    setOpenCard(id);
+    return () => setOpenCard(null);
+  }, [id, origin]);
   const surface = useAnimatedStyle(() => ({
     left: interpolate(p.value, [0, 1], [box.x, 0]),
     top: interpolate(p.value, [0, 1], [box.y, 0]),
     width: interpolate(p.value, [0, 1], [box.width, W]),
     height: interpolate(p.value, [0, 1], [box.height, H]),
-    borderRadius: interpolate(p.value, [0, 1], [origin?.radius ?? 0, 0]),
+    // Corners stay the tile's own until the card has nearly filled the screen, then square off.
+    borderTopLeftRadius: interpolate(p.value, [0, 0.75, 1], [corners.tl, corners.tl, 0], "clamp"),
+    borderTopRightRadius: interpolate(p.value, [0, 0.75, 1], [corners.tr, corners.tr, 0], "clamp"),
+    borderBottomLeftRadius: interpolate(p.value, [0, 0.75, 1], [corners.bl, corners.bl, 0], "clamp"),
+    borderBottomRightRadius: interpolate(p.value, [0, 0.75, 1], [corners.br, corners.br, 0], "clamp"),
     opacity: origin ? 1 : interpolate(p.value, [0, 0.4], [0, 1], "clamp"),
   }));
   // `ratio` = start size / end size (logo: diameters; title: font sizes, since the title may wrap onto two lines).
@@ -215,9 +223,9 @@ export default function CardScreen() {
 
         <Animated.View style={[{ flex: 1, backgroundColor: "#fff", borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 28, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, minHeight: H * 0.6 }, panel]}>
           {card.barcodeFormat ? (
-            <Pressable onPress={() => setFullscreen(true)} style={{ alignItems: "center" }} accessibilityLabel="Show barcode full screen">
+            <View style={{ alignItems: "center" }}>
               <Barcode format={card.barcodeFormat} value={card.number} retailText width={codeWidth} maxHeight={H * 0.42} />
-            </Pressable>
+            </View>
           ) : (
             <T weight="semibold" size={14} color="#737373" style={{ textAlign: "center", paddingVertical: 24 }}>
               No barcode — show this number at the till
@@ -233,10 +241,11 @@ export default function CardScreen() {
             </Pressable>
           )}
 
-          <View style={{ marginTop: 24, flexDirection: "row", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
-            {card.barcodeFormat && <PillButton icon={Expand} title="Full screen" onPress={() => setFullscreen(true)} />}
-            {!showDigits && <PillButton icon={Copy} title="Copy number" onPress={() => void copy()} />}
-          </View>
+          {!showDigits && (
+            <View style={{ marginTop: 24, flexDirection: "row", justifyContent: "center" }}>
+              <PillButton icon={Copy} title="Copy number" onPress={() => void copy()} />
+            </View>
+          )}
           <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <Sun size={14} color="#a3a3a3" />
             <T weight="medium" size={12} color="#a3a3a3">
@@ -261,44 +270,6 @@ export default function CardScreen() {
         </Animated.View>
       </ScrollView>
 
-      {fullscreen && card.barcodeFormat && (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(150)} style={{ position: "absolute", inset: 0, backgroundColor: "#fff" }}>
-          <Pressable onPress={() => setFullscreen(false)} style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 16 }} accessibilityLabel="Close full screen">
-            {/* Linear codes turn sideways to use the long edge, like holding a card up to the scanner. */}
-            <FullCode format={card.barcodeFormat} value={card.number} pretty={showDigits ? pretty : null} W={W} H={H} />
-            <T weight="semibold" size={13} color="#a3a3a3" style={{ position: "absolute", bottom: insets.bottom + 24 }}>
-              Tap to close
-            </T>
-          </Pressable>
-        </Animated.View>
-      )}
-    </View>
-  );
-}
-
-function FullCode({ format, value, pretty, W, H }: { format: NonNullable<ReturnType<typeof useCard>>["barcodeFormat"] & string; value: string; pretty: string | null; W: number; H: number }) {
-  const square = format === "QR_CODE" || format === "AZTEC" || format === "DATA_MATRIX";
-  if (square) {
-    return (
-      <View style={{ alignItems: "center", gap: 20 }}>
-        <Barcode format={format} value={value} width={Math.min(W, H) - 48} retailText />
-        {pretty && (
-          <T weight="monoBold" size={26} color="#0a0a0a" style={{ letterSpacing: 2 }}>
-            {pretty}
-          </T>
-        )}
-      </View>
-    );
-  }
-  const long = H - 160;
-  return (
-    <View style={{ width: long, alignItems: "center", gap: 16, transform: [{ rotate: "90deg" }] }}>
-      <Barcode format={format} value={value} width={long} maxHeight={W - 120} retailText />
-      {pretty && (
-        <T weight="monoBold" size={28} color="#0a0a0a" style={{ letterSpacing: 3 }}>
-          {pretty}
-        </T>
-      )}
     </View>
   );
 }

@@ -126,7 +126,6 @@ export default function Wallet() {
       {cards.length > 0 && (
         <View style={{ gap: 12, marginBottom: 24 }}>
           <View style={{ justifyContent: "center" }}>
-            <Search size={20} color={t.muted} style={{ position: "absolute", left: 16 }} />
             <TextInput
               ref={search}
               value={q}
@@ -148,6 +147,10 @@ export default function Wallet() {
                 color: t.text,
               }}
             />
+            {/* After the input: drawn on top of its background (it was hidden underneath). */}
+            <View pointerEvents="none" style={{ position: "absolute", left: 16 }}>
+              <Search size={20} color={t.muted} />
+            </View>
             {q !== "" && (
               <Pressable onPress={() => setQ("")} accessibilityLabel="Clear search" hitSlop={8} style={{ position: "absolute", right: 8, width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" }}>
                 <X size={20} color={t.muted} />

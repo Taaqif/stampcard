@@ -3,9 +3,10 @@ import { router } from "expo-router";
 import { CalendarClock, Users } from "lucide-react-native";
 import { useRef } from "react";
 import { View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import type { LocalCard } from "@/lib/cards";
 import { RADIUS, useTheme } from "@/lib/theme";
-import { measure, setOrigin, type ViewRef } from "@/lib/transition";
+import { type Corners, measure, setOrigin, unscale, useOpenCard, type ViewRef } from "@/lib/transition";
 import { Barcode } from "./barcode";
 import { hexA, PressScale } from "./buttons";
 import { CardLogo } from "./card-logo";
@@ -23,33 +24,54 @@ function subtitle(card: LocalCard) {
   return null;
 }
 
-/** Opens the card, recording where its pieces are so the card screen can grow out of them. */
-function useOpen(card: LocalCard, layout: WalletLayout) {
+/**
+ * Opens the card, recording where its pieces are so the card screen can grow out of them.
+ * `inset` = the tile's border (the measured box sits inside it); `corners` = the tile's own corner radii.
+ */
+function useOpen(card: LocalCard, corners: Corners, inset: number) {
   const box = useRef<ViewRef>(null);
   const logo = useRef<ViewRef>(null);
   const name = useRef<ViewRef>(null);
+  const scale = useSharedValue(1);
   const open = async () => {
     const [b, l, n] = await Promise.all([measure(box), measure(logo), measure(name)]);
-    setOrigin(
-      b
-        ? { id: card.id, box: b, radius: layout === "list" ? 0 : RADIUS.tile, logo: l, name: n, nameSize: layout === "list" ? 18 : 18 }
-        : null,
-    );
+    if (!b) {
+      setOrigin(null);
+    } else {
+      // Measured mid press-spring: map everything back to the tile's resting size.
+      const s = scale.value;
+      const rest = unscale(b, b, s)!;
+      setOrigin({
+        id: card.id,
+        box: { x: rest.x - inset, y: rest.y - inset, width: rest.width + inset * 2, height: rest.height + inset * 2 },
+        radius: corners,
+        logo: unscale(l, b, s),
+        name: unscale(n, b, s),
+        nameSize: 18,
+      });
+    }
     router.push(`/card/${card.id}`);
   };
-  return { box, logo, name, open };
+  return { box, logo, name, scale, open };
 }
 
 export function CardTile({ card, layout, first, last }: { card: LocalCard; layout: WalletLayout; first?: boolean; last?: boolean }) {
   const t = useTheme();
   const fg = readableOn(card.color);
-  const { box, logo, name, open } = useOpen(card, layout);
+  const ring = layout !== "list" && t.scheme === "dark" ? 1 : 0;
+  const R = layout === "list" ? 28 : RADIUS.tile;
+  const corners: Corners =
+    layout === "list" ? { tl: first ? R : 0, tr: first ? R : 0, bl: last ? R : 0, br: last ? R : 0 } : { tl: R, tr: R, bl: R, br: R };
+  const { box, logo, name, scale, open } = useOpen(card, corners, ring);
+  // While this card is open its copy is on top; hide the tile so its ring/shadow can't peek out around it.
+  const hidden = useOpenCard() === card.id;
   const sub = subtitle(card);
 
   if (layout === "list") {
     return (
       <PressScale
         scaleTo={0.985}
+        scale={scale}
         onPress={() => void open()}
         accessibilityRole="button"
         accessibilityLabel={card.name}
@@ -61,6 +83,7 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
           borderBottomRightRadius: last ? 28 : 0,
           borderBottomWidth: last ? 0 : t.scheme === "dark" ? 1 : 0,
           borderColor: "rgba(255,255,255,0.06)",
+          opacity: hidden ? 0 : 1,
         }}
       >
         <View ref={box} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 20, paddingVertical: 16 }}>
@@ -92,7 +115,8 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
     shadowOpacity: 0.12,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    elevation: hidden ? 0 : 3,
+    opacity: hidden ? 0 : 1,
   };
 
   if (layout === "card") {
@@ -101,7 +125,7 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
     const chips = card.fields.filter((f) => !f.secret && f.value && GLANCE.includes(f.label)).slice(0, alert ? 1 : 2);
     const is2d = !!card.barcodeFormat && BARCODE_2D.has(card.barcodeFormat);
     return (
-      <PressScale onPress={() => void open()} accessibilityRole="button" accessibilityLabel={card.name} style={tileStyle}>
+      <PressScale scale={scale} onPress={() => void open()} accessibilityRole="button" accessibilityLabel={card.name} style={tileStyle}>
         <View ref={box} collapsable={false} style={{ flex: 1, padding: 14, gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View ref={logo} collapsable={false}>
@@ -159,7 +183,7 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
 
   // Centered (default): app-icon style, big logo in the middle and the name underneath.
   return (
-    <PressScale onPress={() => void open()} accessibilityRole="button" accessibilityLabel={card.name} style={tileStyle}>
+    <PressScale scale={scale} onPress={() => void open()} accessibilityRole="button" accessibilityLabel={card.name} style={tileStyle}>
       <View ref={box} collapsable={false} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 14 }}>
         <View ref={logo} collapsable={false}>
           <CardLogo card={card} size={56} />

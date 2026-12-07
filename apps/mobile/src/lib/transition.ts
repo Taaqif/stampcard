@@ -1,9 +1,10 @@
-import type { ComponentRef } from "react";
+import { type ComponentRef, useSyncExternalStore } from "react";
 import type { View } from "react-native";
 
 export type ViewRef = ComponentRef<typeof View>;
 
 export type Rect = { x: number; y: number; width: number; height: number };
+export type Corners = { tl: number; tr: number; bl: number; br: number };
 
 /**
  * Where an opened card came from, so the card screen can grow out of the tile (the web's shared-element view
@@ -12,7 +13,8 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type Origin = {
   id: string;
   box: Rect;
-  radius: number;
+  /** The tile's corner radii (list rows only round the first/last row's outer corners). */
+  radius: Corners;
   logo: Rect | null;
   name: Rect | null;
   nameSize: number;
@@ -34,3 +36,27 @@ export function measure(ref: React.RefObject<ViewRef | null>): Promise<Rect | nu
     node.measureInWindow((x, y, width, height) => resolve(width ? { x, y, width, height } : null));
   });
 }
+
+/**
+ * Rects measured while the tile is still springing back from its press scale (`scale` < 1 around the tile's
+ * centre): map them back to where they are at rest, so the card grows from exactly where the tile settles.
+ */
+export function unscale(r: Rect | null, about: Rect, scale: number): Rect | null {
+  if (!r || scale === 1 || scale <= 0) return r;
+  const cx = about.x + about.width / 2;
+  const cy = about.y + about.height / 2;
+  return { x: cx + (r.x - cx) / scale, y: cy + (r.y - cy) / scale, width: r.width / scale, height: r.height / scale };
+}
+
+/** The card currently open over the wallet: its tile hides, so only the growing copy is seen (no double edges). */
+let openId: string | null = null;
+const listeners = new Set<() => void>();
+export function setOpenCard(id: string | null) {
+  openId = id;
+  for (const l of listeners) l();
+}
+export const useOpenCard = () =>
+  useSyncExternalStore(
+    (l) => (listeners.add(l), () => void listeners.delete(l)),
+    () => openId,
+  );
