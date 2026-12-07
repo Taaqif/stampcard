@@ -40,7 +40,8 @@ export const WIDGET_STYLE = {
   maxRows: 3,
   rowHeight: 41,
   rowGap: 5,
-  rowRadius: 28,
+  /** Capped at half the row height: the maximum (99) always gives a full pill. */
+  rowRadius: 99,
   /** Every logo sits in a slot this wide, so names line up. */
   logoSlot: 40,
   logoSize: 29,
@@ -70,7 +71,7 @@ export const WIDGET_STYLE = {
   cardStampCorner: "bottom-right" as Corner,
   cardStampInset: 2,
   /** Number under linear (1D) codes that don't print their own digits. Never under 2D codes. */
-  numberUnder1d: false,
+  numberUnder1d: true,
 };
 export type WidgetStyle = typeof WIDGET_STYLE;
 type Corner = "top-right" | "top-left" | "bottom-right" | "bottom-left";
@@ -298,7 +299,7 @@ function CodePanel({
 }
 
 /** A card in the list: fixed logo slot, then the name. The shown card is filled with its colour (or outlined). */
-function Row({ card, on, p, s }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle }) {
+function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle; width: number }) {
   const fill = on && s.selected === "fill";
   const bg = fill ? hex(p.on ?? card.color) : p.row;
   const fg = fill ? (p.onFg ?? readableOn(card.color)) : p.rowFg;
@@ -308,9 +309,9 @@ function Row({ card, on, p, s }: { card: LocalCard; on: boolean; p: Palette; s: 
       clickActionData={{ id: card.id }}
       accessibilityLabel={`Show ${card.name}`}
       style={{
-        flex: 1,
+        width,
         height: s.rowHeight,
-        borderRadius: s.rowRadius,
+        borderRadius: Math.min(s.rowRadius, s.rowHeight / 2),
         backgroundColor: bg,
         flexDirection: "row",
         alignItems: "center",
@@ -327,7 +328,7 @@ function Row({ card, on, p, s }: { card: LocalCard; on: boolean; p: Palette; s: 
       >
         <Logo card={card} size={s.logoSize} ring={fill ? fg : undefined} />
       </FlexWidget>
-      <FlexWidget style={{ flex: 1, paddingRight: 10 }}>
+      <FlexWidget style={{ width: Math.max(0, width - s.logoSlot), paddingRight: 10 }}>
         <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 13, fontFamily: F.bold, color: hex(fg) }} />
       </FlexWidget>
     </FlexWidget>
@@ -474,6 +475,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   const shownCards = cards.slice(0, rows * cols);
   const grid: LocalCard[][] = [];
   for (let i = 0; i < shownCards.length; i += cols) grid.push(shownCards.slice(i, i + cols));
+  // Explicit widths: Android shares flex space out *after* each child's content size, so with `flex` a card
+  // with a longer name came out wider than its neighbours (and rows didn't line up).
+  const colW = Math.floor((width - s.pad * 2 - (cols - 1) * s.rowGap) / cols);
   const list = grid.map((row, i) => (
     <FlexWidget
       key={i}
@@ -484,20 +488,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
       }}
     >
       {row.map((c, j) => (
-        <FlexWidget
-          key={c.id}
-          style={{
-            flex: 1,
-            flexDirection: "row",
-            marginLeft: j === 0 ? 0 : s.rowGap,
-          }}
-        >
-          <Row card={c} on={c.id === shown.id} p={p} s={s} />
+        <FlexWidget key={c.id} style={{ width: colW, flexDirection: "row", marginLeft: j === 0 ? 0 : s.rowGap }}>
+          <Row card={c} on={c.id === shown.id} p={p} s={s} width={colW} />
         </FlexWidget>
-      ))}
-      {/* Short last row: keep every card the same width. */}
-      {Array.from({ length: cols - row.length }, (_, k) => (
-        <FlexWidget key={`pad${k}`} style={{ flex: 1, marginLeft: s.rowGap }} />
       ))}
     </FlexWidget>
   ));

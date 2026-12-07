@@ -52,7 +52,7 @@ const RANGES: Record<string, [number, number, number]> = {
   maxRows: [0, 4, 1],
   rowHeight: [28, 56, 1],
   rowGap: [0, 14, 1],
-  rowRadius: [0, 28, 1],
+  rowRadius: [0, 99, 1],
   logoSlot: [24, 64, 1],
   logoSize: [14, 40, 1],
   stampSize: [10, 40, 1],
