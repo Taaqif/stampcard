@@ -37,7 +37,10 @@ export default function Wallet() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<QuickFilter | null>(null);
   const search = useRef<ComponentRef<typeof TextInput>>(null);
-  const cols = settings.layout === "list" ? 1 : width >= 700 ? 2 : 1;
+  // Two columns on phones, one on very narrow screens, three on tablets. Phone tiles are compact.
+  const cols = settings.layout === "list" ? 1 : width >= 1000 ? 3 : width >= 340 ? 2 : 1;
+  const compact = cols >= 2 && width < 700;
+  const gap = compact ? 10 : 12;
 
   const { items, count } = useMemo(() => {
     const list = cards.filter((c) => matchesFilter(c, filter) && matchesQuery(c, q)).sort(sortCards(settings.sort));
@@ -209,11 +212,11 @@ export default function Wallet() {
           <Animated.View
             entering={count < 40 ? FadeInDown.delay(Math.min(index, 10) * 25).duration(260) : undefined}
             layout={LinearTransition.duration(220)}
-            style={{ flexDirection: "row", gap: 12, marginBottom: list ? 0 : 12 }}
+            style={{ flexDirection: "row", gap, marginBottom: list ? 0 : gap }}
           >
             {item.cards.map((c) => (
               <View key={c.id} style={{ flex: 1 }}>
-                <CardTile card={c} layout={settings.layout} first={item.first} last={item.last} />
+                <CardTile card={c} layout={settings.layout} first={item.first} last={item.last} compact={compact} />
               </View>
             ))}
             {item.cards.length < cols && <View style={{ flex: cols - item.cards.length }} />}

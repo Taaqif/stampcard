@@ -2,6 +2,7 @@ import { BARCODE_2D, type Card, type WalletLayout } from "@stampcard/shared";
 import { CalendarClock, Users } from "lucide-react";
 import { Link } from "react-router";
 import { readableOn } from "@/lib/color";
+import { fieldIcon } from "@/lib/field-icons";
 import { startCardTransition, useTileTransition } from "@/lib/transitions";
 import { expiryStatus } from "@/lib/expiry";
 import { cn } from "@/lib/utils";
@@ -31,9 +32,9 @@ export function CardGrid({ cards, layout }: { cards: Card[]; layout: WalletLayou
   return (
     <ul
       className={cn(
-        "grid gap-3 sm:gap-4",
-        // Phones stack, larger phones 50/50, desktop 3-up — same for both tile styles so heights match.
-        "sm:grid-cols-2 lg:grid-cols-3",
+        "grid gap-2.5 sm:gap-4",
+        // Two columns on phones (compact tiles), one only on very narrow screens, three on desktop.
+        "grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-3",
       )}
     >
       {cards.map((card) => (
@@ -70,7 +71,8 @@ function Subtitle({ card, number, className }: { card: Card; number?: boolean; c
 }
 
 /** Shared tile shape: one fixed height for both tile styles, so rows line up and stay compact. */
-const TILE_SHAPE = "h-36 rounded-2xl";
+/** Compact on phones (two columns), full size from sm up. */
+const TILE_SHAPE = "h-28 sm:h-36 rounded-2xl";
 
 const tileBase =
   "overflow-hidden shadow-lg shadow-black/10 dark:ring-1 dark:ring-white/10 transition outline-none hover:-translate-y-0.5 hover:shadow-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]";
@@ -97,12 +99,12 @@ function CenteredTile({ card }: { card: Card }) {
   return (
     <TileLink
       card={card}
-      className={cn(TILE_SHAPE, "flex flex-col items-center justify-center gap-2 p-3.5 text-center")}
+      className={cn(TILE_SHAPE, "flex flex-col items-center justify-center gap-1.5 p-3 text-center sm:gap-2 sm:p-3.5")}
     >
-      <CardLogo card={card} className="size-14 text-2xl" style={vt.logo} />
+      <CardLogo card={card} className="size-11 text-xl sm:size-14 sm:text-2xl" style={vt.logo} />
       <div className="w-full min-w-0">
         <p
-          className="mx-auto w-fit max-w-full truncate text-lg leading-tight font-extrabold tracking-tight"
+          className="mx-auto w-fit max-w-full truncate text-[15px] leading-tight font-extrabold tracking-tight sm:text-lg"
           style={vt.name}
         >
           {card.name}
@@ -114,7 +116,7 @@ function CenteredTile({ card }: { card: Card }) {
 }
 
 /** Details worth a glance on the tile (never secret ones). */
-const GLANCE = ["Balance", "Points", "Tier"];
+const GLANCE = ["Balance", "Points", "Tier", "Stamps"];
 
 /** Looks like a physical loyalty card: logo + name, glanceable details, and a barcode strip. */
 function RealCardTile({ card }: { card: Card }) {
@@ -125,11 +127,14 @@ function RealCardTile({ card }: { card: Card }) {
   const chips = card.fields.filter((f) => !f.secret && f.value && GLANCE.includes(f.label)).slice(0, alert ? 1 : 2);
   const is2d = !!card.barcodeFormat && BARCODE_2D.has(card.barcodeFormat);
   return (
-    <TileLink card={card} className={cn(TILE_SHAPE, "flex flex-col gap-2 overflow-hidden p-3.5")}>
-      <div className="flex min-w-0 items-center gap-3">
-        <CardLogo card={card} className="size-10 text-lg" style={vt.logo} />
+    <TileLink card={card} className={cn(TILE_SHAPE, "flex flex-col gap-1.5 overflow-hidden p-3 sm:gap-2 sm:p-3.5")}>
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <CardLogo card={card} className="size-8 text-base sm:size-10 sm:text-lg" style={vt.logo} />
         <div className="min-w-0">
-          <p className="w-fit max-w-full truncate text-lg leading-tight font-extrabold tracking-tight" style={vt.name}>
+          <p
+            className="w-fit max-w-full truncate text-[15px] leading-tight font-extrabold tracking-tight sm:text-lg"
+            style={vt.name}
+          >
             {card.name}
           </p>
           {!card.isOwner && (
@@ -143,32 +148,43 @@ function RealCardTile({ card }: { card: Card }) {
       {(chips.length > 0 || alert) && (
         <div className="flex min-w-0 gap-1.5 overflow-hidden">
           {alert && (
-            <span className="inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full bg-black/25 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-white">
-              <CalendarClock className="size-3 shrink-0" /> {alert.label}
+            <span className="inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full bg-black/25 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-white max-sm:px-2">
+              <CalendarClock className="size-3 shrink-0" />
+              <span className="sm:hidden">{alert.short}</span>
+              <span className="max-sm:hidden">{alert.label}</span>
             </span>
           )}
-          {chips.map((f) => (
-            <span
-              key={f.label}
-              className="min-w-0 truncate rounded-full bg-current/15 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap"
-            >
-              <span className="opacity-70">{f.label}</span> {f.value}
-            </span>
-          ))}
+          {chips.map((f) => {
+            // On compact (phone) tiles the label becomes an icon, so the value fits.
+            const Icon = fieldIcon(f.label);
+            return (
+              <span
+                key={f.label}
+                title={f.label}
+                className="inline-flex min-w-0 items-center gap-1 rounded-full bg-current/15 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap max-sm:px-2"
+              >
+                {Icon && <Icon className="size-3 shrink-0 opacity-80 sm:hidden" aria-label={f.label} />}
+                <span className={cn("opacity-70", Icon && "max-sm:hidden")}>{f.label}</span>
+                <span className="truncate">{f.value}</span>
+              </span>
+            );
+          })}
         </div>
       )}
 
       {/* Masked number + barcode preview drawn in the tile's text colour, see-through on the card colour.
           Preview only; the open card shows the scannable one. */}
-      <div className="mt-auto flex items-end justify-between gap-4">
-        <span className="font-mono text-xs font-bold tracking-wider opacity-80">{maskNumber(card.number)}</span>
+      <div className="mt-auto flex items-end justify-between gap-2 sm:gap-4">
+        <span className="truncate font-mono text-[11px] font-bold tracking-wide opacity-80 sm:text-xs sm:tracking-wider">
+          {maskNumber(card.number)}
+        </span>
         {card.barcodeFormat &&
           (is2d ? (
             <Barcode
               format={card.barcodeFormat}
               value={card.number}
               tint
-              className="!mx-0 !size-8 shrink-0 opacity-40"
+              className="!mx-0 !size-7 shrink-0 opacity-40 sm:!size-8"
             />
           ) : (
             <Barcode
@@ -176,7 +192,7 @@ function RealCardTile({ card }: { card: Card }) {
               value={card.number}
               tint
               stretch
-              className="!h-7 !w-1/2 shrink-0 opacity-40 [&>svg]:!h-full"
+              className="!h-6 !w-1/2 shrink-0 opacity-40 sm:!h-7 [&>svg]:!h-full"
             />
           ))}
       </div>

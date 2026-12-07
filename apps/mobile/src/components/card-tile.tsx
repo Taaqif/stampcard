@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import type { LocalCard } from "@/lib/cards";
+import { fieldIcon } from "@/lib/field-icons";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { type Corners, measure, setOrigin, unscale, useOpenCard, type ViewRef } from "@/lib/transition";
 import { Barcode } from "./barcode";
@@ -13,6 +14,9 @@ import { CardLogo } from "./card-logo";
 import { T } from "./text";
 
 export const TILE_HEIGHT = 144;
+/** Phone grid (two columns): shorter tiles, smaller logo and name. */
+const COMPACT = { height: 116, pad: 12, logoCentered: 44, logoCard: 30, name: 15, gap: 6 };
+const REGULAR = { height: TILE_HEIGHT, pad: 14, logoCentered: 56, logoCard: 40, name: 18, gap: 8 };
 const GLANCE = ["Balance", "Points", "Tier", "Stamps"];
 const maskNumber = (n: string) => (n.length > 6 ? `•••• ${n.slice(-4)}` : n);
 
@@ -28,7 +32,7 @@ function subtitle(card: LocalCard) {
  * Opens the card, recording where its pieces are so the card screen can grow out of them.
  * `inset` = the tile's border (the measured box sits inside it); `corners` = the tile's own corner radii.
  */
-function useOpen(card: LocalCard, corners: Corners, inset: number) {
+function useOpen(card: LocalCard, corners: Corners, inset: number, nameSize: number) {
   const box = useRef<ViewRef>(null);
   const logo = useRef<ViewRef>(null);
   const name = useRef<ViewRef>(null);
@@ -47,7 +51,7 @@ function useOpen(card: LocalCard, corners: Corners, inset: number) {
         radius: corners,
         logo: unscale(l, b, s),
         name: unscale(n, b, s),
-        nameSize: 18,
+        nameSize,
       });
     }
     router.push(`/card/${card.id}`);
@@ -55,14 +59,27 @@ function useOpen(card: LocalCard, corners: Corners, inset: number) {
   return { box, logo, name, scale, open };
 }
 
-export function CardTile({ card, layout, first, last }: { card: LocalCard; layout: WalletLayout; first?: boolean; last?: boolean }) {
+export function CardTile({
+  card,
+  layout,
+  first,
+  last,
+  compact,
+}: {
+  card: LocalCard;
+  layout: WalletLayout;
+  first?: boolean;
+  last?: boolean;
+  compact?: boolean;
+}) {
+  const z = compact && layout !== "list" ? COMPACT : REGULAR;
   const t = useTheme();
   const fg = readableOn(card.color);
   const ring = layout !== "list" && t.scheme === "dark" ? 1 : 0;
   const R = layout === "list" ? 28 : RADIUS.tile;
   const corners: Corners =
     layout === "list" ? { tl: first ? R : 0, tr: first ? R : 0, bl: last ? R : 0, br: last ? R : 0 } : { tl: R, tr: R, bl: R, br: R };
-  const { box, logo, name, scale, open } = useOpen(card, corners, ring);
+  const { box, logo, name, scale, open } = useOpen(card, corners, ring, layout === "list" ? 18 : z.name);
   // While this card is open its copy is on top; hide the tile so its ring/shadow can't peek out around it.
   const hidden = useOpenCard() === card.id;
   const sub = subtitle(card);
@@ -104,7 +121,7 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
   }
 
   const tileStyle = {
-    height: TILE_HEIGHT,
+    height: z.height,
     borderRadius: RADIUS.tile,
     backgroundColor: card.color,
     overflow: "hidden" as const,
@@ -126,14 +143,14 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
     const is2d = !!card.barcodeFormat && BARCODE_2D.has(card.barcodeFormat);
     return (
       <PressScale scale={scale} onPress={() => void open()} accessibilityRole="button" accessibilityLabel={card.name} style={tileStyle}>
-        <View ref={box} collapsable={false} style={{ flex: 1, padding: 14, gap: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View ref={box} collapsable={false} style={{ flex: 1, padding: z.pad, gap: z.gap }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: compact ? 8 : 12 }}>
             <View ref={logo} collapsable={false}>
-              <CardLogo card={card} size={40} />
+              <CardLogo card={card} size={z.logoCard} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <View ref={name} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }}>
-                <T weight="extrabold" size={18} color={fg} numberOfLines={1} tight>
+                <T weight="extrabold" size={z.name} color={fg} numberOfLines={1} tight>
                   {card.name}
                 </T>
               </View>
@@ -143,35 +160,46 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
           {(chips.length > 0 || alert) && (
             <View style={{ flexDirection: "row", gap: 6, overflow: "hidden" }}>
               {alert && (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.25)", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.25)", borderRadius: 99, paddingHorizontal: compact ? 8 : 10, paddingVertical: 3 }}>
                   <CalendarClock size={12} color="#fff" strokeWidth={2.5} />
                   <T weight="bold" size={12} color="#fff">
-                    {alert.label}
+                    {compact ? alert.short : alert.label}
                   </T>
                 </View>
               )}
-              {chips.map((f) => (
-                <View key={f.label} style={{ backgroundColor: hexA(fg, 0.15), borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, flexShrink: 1 }}>
-                  <T weight="bold" size={12} color={fg} numberOfLines={1}>
-                    <T weight="bold" size={12} color={fg} style={{ opacity: 0.7 }}>
-                      {f.label}
-                    </T>{" "}
-                    {f.value}
-                  </T>
-                </View>
-              ))}
+              {chips.map((f) => {
+                // On compact (phone grid) tiles the label becomes an icon, so the value fits.
+                const Icon = compact ? fieldIcon(f.label) : undefined;
+                return (
+                  <View
+                    key={f.label}
+                    accessibilityLabel={`${f.label} ${f.value}`}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: hexA(fg, 0.15), borderRadius: 99, paddingHorizontal: compact ? 8 : 10, paddingVertical: 3, flexShrink: 1 }}
+                  >
+                    {Icon && <Icon size={12} color={fg} strokeWidth={2.5} style={{ opacity: 0.8 }} />}
+                    <T weight="bold" size={12} color={fg} numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {!Icon && (
+                        <T weight="bold" size={12} color={fg} style={{ opacity: 0.7 }}>
+                          {f.label}{" "}
+                        </T>
+                      )}
+                      {f.value}
+                    </T>
+                  </View>
+                );
+              })}
             </View>
           )}
-          <View style={{ marginTop: "auto", flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
-            <T weight="monoBold" size={12} color={fg} style={{ opacity: 0.8, letterSpacing: 1 }}>
+          <View style={{ marginTop: "auto", flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: compact ? 8 : 16 }}>
+            <T weight="monoBold" size={compact ? 11 : 12} color={fg} style={{ opacity: 0.8, letterSpacing: compact ? 0.5 : 1 }} numberOfLines={1}>
               {maskNumber(card.number)}
             </T>
             {card.barcodeFormat && (
               <View style={{ opacity: 0.4 }}>
                 {is2d ? (
-                  <Barcode format={card.barcodeFormat} value={card.number} color={fg} width={32} />
+                  <Barcode format={card.barcodeFormat} value={card.number} color={fg} width={compact ? 26 : 32} />
                 ) : (
-                  <Barcode format={card.barcodeFormat} value={card.number} color={fg} width={150} stretchHeight={28} />
+                  <Barcode format={card.barcodeFormat} value={card.number} color={fg} width={compact ? 64 : 150} stretchHeight={compact ? 22 : 28} />
                 )}
               </View>
             )}
@@ -184,13 +212,13 @@ export function CardTile({ card, layout, first, last }: { card: LocalCard; layou
   // Centered (default): app-icon style, big logo in the middle and the name underneath.
   return (
     <PressScale scale={scale} onPress={() => void open()} accessibilityRole="button" accessibilityLabel={card.name} style={tileStyle}>
-      <View ref={box} collapsable={false} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 14 }}>
+      <View ref={box} collapsable={false} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: z.gap, padding: z.pad }}>
         <View ref={logo} collapsable={false}>
-          <CardLogo card={card} size={56} />
+          <CardLogo card={card} size={z.logoCentered} />
         </View>
         <View style={{ alignItems: "center", maxWidth: "100%" }}>
           <View ref={name} collapsable={false} style={{ maxWidth: "100%" }}>
-            <T weight="extrabold" size={18} color={fg} numberOfLines={1} tight style={{ textAlign: "center" }}>
+            <T weight="extrabold" size={z.name} color={fg} numberOfLines={1} tight style={{ textAlign: "center" }}>
               {card.name}
             </T>
           </View>
