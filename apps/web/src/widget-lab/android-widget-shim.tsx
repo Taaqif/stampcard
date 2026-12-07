@@ -57,7 +57,8 @@ function clickable(p: Click, onClick: OnClick) {
       e.stopPropagation();
       onClick(p.clickAction!, p.clickActionData);
     },
-    style: { cursor: "pointer" },
+    // Layers of an OverlapWidget let taps through (like Android, where only clickable views catch them).
+    style: { cursor: "pointer", pointerEvents: "auto" as const },
   };
 }
 
@@ -89,7 +90,7 @@ export function OverlapWidget(p: Click & { style?: Style; children?: ReactNode; 
   return (
     <div aria-label={p.accessibilityLabel} onClick={click.onClick} style={{ position: "relative", ...boxCss(p.style ?? {}), ...click.style }}>
       {[p.children].flat(3).filter(Boolean).map((child, i) => (
-        <div key={i} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", pointerEvents: i === 0 ? "auto" : "none" }}>
+        <div key={i} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", pointerEvents: "none" }}>
           {child as ReactNode}
         </div>
       ))}
