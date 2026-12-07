@@ -1,10 +1,11 @@
 import { expiryStatus, formatDay } from "@stampcard/shared";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { CalendarClock, Copy, Eye, EyeOff } from "lucide-react-native";
+import { Copy, Eye, EyeOff } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import type { LocalCard } from "@/lib/cards";
+import { fieldIcon } from "@/lib/field-icons";
 import { T } from "./text";
 
 /** Extra details (points, PIN…) and expiry, in the card's white panel. Secret values stay masked until tapped. */
@@ -22,7 +23,6 @@ export function CardDetails({ card }: { card: LocalCard }) {
       {expiry && card.expiresOn && (
         <Row label="Expires" first>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            {expiry.state !== "ok" && <CalendarClock size={14} color={expiry.state === "expired" ? "#dc2626" : "#c2410c"} />}
             <T weight="bold" size={16} color={expiry.state === "expired" ? "#dc2626" : expiry.state === "soon" ? "#c2410c" : "#0a0a0a"}>
               {expiry.state === "ok" ? formatDay(card.expiresOn) : expiry.label}
             </T>
@@ -53,12 +53,16 @@ export function CardDetails({ card }: { card: LocalCard }) {
   );
 }
 
-function Row({ label, first, children }: { label: string; first?: boolean; children: React.ReactNode }) {
+function Row({ label, first, children, icon = true }: { label: string; first?: boolean; children: React.ReactNode; icon?: boolean }) {
+  const Icon = icon ? fieldIcon(label) : undefined;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 60, borderTopWidth: first ? 0 : 1, borderColor: "#e5e5e5" }}>
-      <T weight="medium" size={15} color="#737373">
-        {label}
-      </T>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        {Icon && <Icon size={16} color="#737373" strokeWidth={2.25} />}
+        <T weight="medium" size={15} color="#737373">
+          {label}
+        </T>
+      </View>
       {children}
     </View>
   );

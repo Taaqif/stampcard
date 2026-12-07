@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useUpdateCard } from "@/hooks/use-cards";
 import { copyText } from "@/lib/clipboard";
 import { expiryStatus, parseDate, toIsoDate } from "@/lib/expiry";
+import { fieldIcon } from "@/lib/field-icons";
 import { cn } from "@/lib/utils";
 
 /** Expiry + extra fields, shown on the white checkout panel above the notes. Owners can edit values in place. */
@@ -53,6 +54,11 @@ export function CardDetails({ card }: { card: Card }) {
   );
 }
 
+function FieldIcon({ label }: { label: string }) {
+  const Icon = fieldIcon(label);
+  return Icon ? <Icon className="size-4 shrink-0" aria-hidden /> : null;
+}
+
 const iconBtn =
   "grid size-8 shrink-0 place-items-center rounded-lg text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900";
 
@@ -88,7 +94,8 @@ function FieldRow({ field, onSave }: { field: CardField; onSave?: (value: string
           commit();
         }}
       >
-        <label htmlFor={`field-${label}`} className="shrink-0 text-sm font-semibold text-neutral-500">
+        <label htmlFor={`field-${label}`} className="flex shrink-0 items-center gap-2 text-sm font-semibold text-neutral-500">
+          <FieldIcon label={label} />
           {label}
         </label>
         <input
@@ -118,7 +125,10 @@ function FieldRow({ field, onSave }: { field: CardField; onSave?: (value: string
 
   return (
     <div className="flex items-center gap-3 py-3">
-      <dt className="text-sm font-semibold text-neutral-500">{label}</dt>
+      <dt className="flex items-center gap-2 text-sm font-semibold text-neutral-500">
+        <FieldIcon label={label} />
+        {label}
+      </dt>
       <dd className="ml-auto flex min-w-0 items-center gap-1">
         <span className={cn("truncate text-right font-bold text-neutral-950", secret && "font-mono tracking-wider")}>
           {!value ? (

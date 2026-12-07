@@ -1,8 +1,9 @@
 import { FIELD_PRESETS, type CardField } from "@stampcard/shared";
-import { Eye, EyeOff, Plus, X } from "lucide-react";
+import { CalendarClock, Eye, EyeOff, Plus, X } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { fieldIcon } from "@/lib/field-icons";
 import { cn } from "@/lib/utils";
 import { ExpiryPicker } from "./expiry-picker";
 
@@ -26,7 +27,7 @@ type Props = {
 /** Mask with CSS where supported: a real password input makes browsers offer to "save password". */
 const cssMasking = typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc");
 
-const rowLabel = "flex h-12 w-28 shrink-0 items-center rounded-md bg-muted px-3 text-sm font-semibold sm:w-36";
+const rowLabel = "flex h-12 w-32 shrink-0 items-center gap-2 rounded-md bg-muted px-3 text-sm font-semibold sm:w-40";
 
 export function FieldsEditor({ fields, onFieldsChange, expiresOn, onExpiresOnChange, showExpiry, onShowExpiryChange }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -83,10 +84,16 @@ export function FieldsEditor({ fields, onFieldsChange, expiresOn, onExpiresOnCha
                 placeholder="Label"
                 maxLength={40}
                 aria-label="Field label"
-                className="h-12 w-28 shrink-0 font-semibold sm:w-36"
+                className="h-12 w-32 shrink-0 font-semibold sm:w-40"
               />
             ) : (
-              <span className={rowLabel}>{f.label}</span>
+              <span className={rowLabel}>
+                {(() => {
+                  const Icon = fieldIcon(f.label);
+                  return Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+                })()}
+                <span className="truncate">{f.label}</span>
+              </span>
             )}
             <div className="relative min-w-0 flex-1">
               <Input
@@ -130,12 +137,14 @@ export function FieldsEditor({ fields, onFieldsChange, expiresOn, onExpiresOnCha
       <div className="flex flex-wrap gap-2 pt-1">
         {!showExpiry && (
           <Button type="button" variant="outline" size="sm" className="rounded-full font-semibold" onClick={() => onShowExpiryChange(true)}>
-            <Plus /> Expiry
+            <CalendarClock /> Expiry
           </Button>
         )}
         {fields.length < 20 && (
           <>
-            {presets.map((p) => (
+            {presets.map((p) => {
+              const Icon = fieldIcon(p.label) ?? Plus;
+              return (
               <Button
                 key={p.label}
                 type="button"
@@ -144,9 +153,10 @@ export function FieldsEditor({ fields, onFieldsChange, expiresOn, onExpiresOnCha
                 className="rounded-full font-semibold"
                 onClick={() => add({ label: p.label, value: "", secret: !!p.secret, custom: false })}
               >
-                <Plus /> {p.label}
+                <Icon /> {p.label}
               </Button>
-            ))}
+              );
+            })}
             <Button
               type="button"
               variant="ghost"

@@ -24,6 +24,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LogoCandidate, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
+import { fieldIcon } from "@/lib/field-icons";
 import { takeScan } from "@/lib/scan";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { Image } from "expo-image";
@@ -369,7 +370,7 @@ export function CardForm({
           <Field label="Details" hint="Points, PIN, member number… Secret ones stay hidden until you tap them.">
             {fields.map((f, i) => (
               <Animated.View key={i} entering={FadeIn} layout={LinearTransition} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                <Input value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} placeholder="Label" style={{ flex: 1 }} />
+                <LabelInput value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
                 <Input
                   value={f.value}
                   onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, value: v } : x)))}
@@ -387,7 +388,7 @@ export function CardForm({
             ))}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
               {FIELD_PRESETS.filter((p) => !fields.some((f) => f.label === p.label)).map((p) => (
-                <Chip key={p.label} label={p.label} icon={Plus} onPress={() => setFields([...fields, { label: p.label, value: "", secret: !!p.secret }])} />
+                <Chip key={p.label} label={p.label} icon={fieldIcon(p.label) ?? Plus} onPress={() => setFields([...fields, { label: p.label, value: "", secret: !!p.secret }])} />
               ))}
               <Chip label="Other" icon={Plus} onPress={() => setFields([...fields, { label: "", value: "", secret: false }])} />
             </ScrollView>
@@ -435,5 +436,21 @@ export function CardForm({
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** A detail's label, with its icon (PIN, Points…) when it has one. */
+function LabelInput({ value, onChangeText }: { value: string; onChangeText: (v: string) => void }) {
+  const t = useTheme();
+  const Icon = fieldIcon(value);
+  return (
+    <View style={{ flex: 1, justifyContent: "center" }}>
+      <Input value={value} onChangeText={onChangeText} placeholder="Label" style={Icon ? { paddingLeft: 38 } : undefined} />
+      {Icon && (
+        <View pointerEvents="none" style={{ position: "absolute", left: 13 }}>
+          <Icon size={17} color={t.muted} />
+        </View>
+      )}
+    </View>
   );
 }
