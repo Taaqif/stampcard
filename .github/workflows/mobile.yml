@@ -55,7 +55,7 @@ jobs:
           version="${TAG#v}"
           code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
           jq --arg v "$version" --argjson c "$code" \
-            '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring)' app.json > app.json.tmp
+            '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring) | .expo.extra.distribution = "github"' app.json > app.json.tmp
           mv app.json.tmp app.json
 
       - name: Build
@@ -131,7 +131,7 @@ jobs:
           version="${TAG#v}"
           code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
           jq --arg v "$version" --argjson c "$code" \
-            '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring)' app.json > app.json.tmp
+            '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring) | .expo.extra.distribution = "github"' app.json > app.json.tmp
           mv app.json.tmp app.json
 
       # Generates ios/ and runs `pod install`.

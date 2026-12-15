@@ -36,9 +36,11 @@ export type Settings = {
   server: ServerLink | null;
   /** Only what was changed from WIDGET_DEFAULTS; read it through widgetPrefs(). */
   widget: Partial<WidgetPrefs>;
+  /** Look on GitHub for a newer release now and then (nothing about you is sent). */
+  updateCheck: boolean;
 };
 
-const DEFAULTS: Settings = { onboarded: false, layout: "centered", sort: "name", name: "", server: null, widget: {} };
+const DEFAULTS: Settings = { onboarded: false, layout: "centered", sort: "name", name: "", server: null, widget: {}, updateCheck: true };
 
 function read(): Settings {
   const raw = kvGet("settings");

@@ -11,6 +11,7 @@ import { StampMark } from "@/components/stamp-mark";
 import { SectionTitle, T } from "@/components/text";
 import { type LocalCard, useCards } from "@/lib/cards";
 import { useSettings } from "@/lib/settings";
+import { useUpdateState } from "@/lib/updates";
 import { sortCards } from "@/lib/sort";
 import { syncNow, useSyncState } from "@/lib/sync";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
@@ -29,6 +30,7 @@ type Item =
 
 export default function Wallet() {
   const settings = useSettings();
+  const updateAvailable = !!useUpdateState().available;
   const cards = useCards();
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -85,6 +87,7 @@ export default function Wallet() {
               <SquareUser size={20} color={t.primaryText} />
             )}
           </View>
+          {updateAvailable && <View pointerEvents="none" style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: "#F27655", borderWidth: 2, borderColor: t.bg }} />}
           <View style={{ position: "absolute", right: -9, bottom: -10 }}>
             <StampMark size={30} color="#0F1115" paper="#fff" outline="#fff" outlineWidth={1.6} />
           </View>

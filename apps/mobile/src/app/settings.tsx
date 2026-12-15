@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { ArrowLeft, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, Minus, Plus, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { ArrowLeft, CircleArrowUp, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, Minus, Plus, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
 import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
 import { checkServer, disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
+import { appVersion, checkForUpdate, downloadAndInstall, installsFromGithub, useUpdateState } from "@/lib/updates";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { refreshWidgets } from "@/widgets/refresh";
 
@@ -31,6 +32,19 @@ export default function Settings() {
     setServerVersion(null);
     if (serverUrl) void checkServer(serverUrl).then((r) => setServerVersion(r.info.version)).catch(() => {});
   }, [serverUrl]);
+  const update = useUpdateState();
+  const [installing, setInstalling] = useState(false);
+  const install = async () => {
+    if (!update.available) return;
+    setInstalling(true);
+    try {
+      await downloadAndInstall(update.available);
+    } catch (e) {
+      Alert.alert("Couldn't install the update", errorMessage(e));
+    } finally {
+      setInstalling(false);
+    }
+  };
   const w = widgetPrefs(s);
   const setWidget = (patch: Partial<WidgetPrefs>) => {
     updateSettings({ widget: { ...widgetPrefs(), ...patch } });
@@ -60,6 +74,24 @@ export default function Settings() {
           Settings
         </T>
       </View>
+
+      {update.available && (
+        <Panel>
+          <View style={{ gap: 14 }}>
+            <Row icon={CircleArrowUp} title={`Version ${update.available.version} is available`} detail={`You have ${appVersion}`} />
+            {installsFromGithub && update.available.apkUrl ? (
+              <Button title="Download and install" icon={Download} variant="outline" onPress={() => void install()} loading={installing} />
+            ) : (
+              <Button title="View the release" icon={ExternalLink} variant="outline" onPress={() => void Linking.openURL(update.available!.url)} />
+            )}
+            {installsFromGithub && !update.available.apkUrl && (
+              <T size={13} color={t.muted}>
+                The download isn't attached to the release yet. Try again in a few minutes.
+              </T>
+            )}
+          </View>
+        </Panel>
+      )}
 
       <View>
         <SectionTitle>Sync</SectionTitle>
@@ -206,6 +238,25 @@ export default function Settings() {
             Server {serverVersion}
           </T>
         )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 }}>
+          <T size={13} color={t.muted}>
+            Check for updates
+          </T>
+          <Switch value={s.updateCheck} onValueChange={(v) => {
+              updateSettings({ updateCheck: v });
+              if (v) void checkForUpdate(true);
+            }} />
+        </View>
+        {s.updateCheck && (
+          <Pressable onPress={() => void checkForUpdate(true)} disabled={update.checking} hitSlop={8}>
+            <T size={12} color={t.muted}>
+              {update.checking ? "Checking…" : update.available ? "Check again" : update.checkedAt ? "You're up to date · check again" : "Check now"}
+            </T>
+          </Pressable>
+        )}
+        <T size={11} color={t.muted} style={{ textAlign: "center", paddingHorizontal: 24 }}>
+          Looks at this project's releases on GitHub. Nothing else is sent.
+        </T>
         <Pressable onPress={() => void Linking.openURL("https://github.com/Taaqif/stampcard")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <T size={13} color={t.muted}>
             Open source (AGPL-3.0) · GitHub

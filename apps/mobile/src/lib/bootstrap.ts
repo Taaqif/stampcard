@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import { onCardsChanged } from "./cards";
 import { migrate } from "./db";
 import { scheduleSync, syncNow } from "./sync";
+import { checkForUpdate } from "./updates";
 import { refreshWidgets } from "@/widgets/refresh";
 
 let started = false;
@@ -21,8 +22,10 @@ export function bootstrap() {
     if (s === "active") {
       void syncNow();
       refreshWidgets();
+      void checkForUpdate();
     }
   });
   void syncNow();
+  void checkForUpdate();
   refreshWidgets();
 }
