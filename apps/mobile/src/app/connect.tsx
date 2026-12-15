@@ -3,7 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { router, useFocusEffect } from "expo-router";
 import { ArrowLeft, KeyRound, LogIn, QrCode, Server } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, CircleButton, hexA } from "@/components/buttons";
@@ -86,7 +86,7 @@ export default function Connect() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 20 }}>
         <CircleButton icon={ArrowLeft} color={t.text} label="Back" onPress={() => router.back()} />
         <View style={{ gap: 8 }}>

@@ -20,7 +20,9 @@ async function get(url: string, timeoutMs: number, accept: string) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    return await fetch(url, { signal: ctrl.signal, headers: { accept } });
+    // Ask for uncompressed bodies: Android's HTTP stack fails with "Brotli stream decoding failed" on some
+    // sites' compressed responses. These pages and icons are small, so compression buys little.
+    return await fetch(url, { signal: ctrl.signal, headers: { accept, "accept-encoding": "identity" } });
   } finally {
     clearTimeout(timer);
   }
@@ -90,7 +92,12 @@ export async function lookupLogos(website: string): Promise<LogoLookup> {
     throw new Error("Couldn't reach that website. Check the address and your connection.");
   }
   if (page.status >= 400) throw new Error(`The website returned an error (${page.status}).`);
-  const html = (await page.text()).slice(0, MAX_HTML);
+  let html: string;
+  try {
+    html = (await page.text()).slice(0, MAX_HTML);
+  } catch {
+    throw new Error("Couldn't read that website's page. Try again, or pick a logo from your photos.");
+  }
   const base = page.url || url;
 
   const found = logoSourcesFromHtml(html, base);

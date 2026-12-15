@@ -243,7 +243,23 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
               {name.trim().charAt(0).toUpperCase() || "?"}
             </div>
           )}
-          <p className="truncate text-2xl font-black tracking-tight">{name || "Card name"}</p>
+          <input
+            id="name"
+            aria-label="Card name"
+            required
+            maxLength={120}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              // Pick a colour once, after the name is entered — never while typing.
+              if (colorSource === "default" && name.trim()) {
+                setColor(colorFor(name));
+                setColorSource("auto");
+              }
+            }}
+            placeholder="Card name"
+            className="min-w-0 flex-1 truncate rounded-lg bg-transparent text-2xl font-black tracking-tight outline-none placeholder:text-current placeholder:opacity-50 focus-visible:ring-2 focus-visible:ring-current/60"
+          />
         </div>
         {number && (
           <div className="mx-4 mb-4 rounded-2xl bg-white p-4">
@@ -256,26 +272,6 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
       </div>
 
       <div className="space-y-6">
-        <div className="space-y-2">
-          <Label htmlFor="name">Card name</Label>
-          <Input
-            id="name"
-            required
-            maxLength={120}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => {
-              // Pick a colour once, after the name is entered — never while typing.
-              if (colorSource === "default" && name.trim()) {
-                setColor(colorFor(name));
-                setColorSource("auto");
-              }
-            }}
-            placeholder="Starbucks, gym, library…"
-            className="h-12 text-base"
-          />
-        </div>
-
         <div className="space-y-2">
           <Label htmlFor="number">Card number</Label>
           <div className="flex gap-2">

@@ -19,14 +19,14 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LogoCandidate, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
 import { fieldIcon } from "@/lib/field-icons";
 import { takeScan } from "@/lib/scan";
-import { RADIUS, useTheme } from "@/lib/theme";
+import { FONT, RADIUS, useTheme } from "@/lib/theme";
 import { Image } from "expo-image";
 import { Barcode } from "./barcode";
 import { Button, Chip, CircleButton, hexA } from "./buttons";
@@ -74,6 +74,9 @@ export function CardForm({
   const [favorite, setFavorite] = useState(initial?.favorite ?? false);
   const [picking, setPicking] = useState(false);
   const [scanned, setScanned] = useState(startWithScan ?? false);
+  const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const nameNow = useRef(name);
+  nameNow.current = name;
   const [error, setError] = useState<string | null>(null);
 
   const effectiveFormat: BarcodeFormat | null = format === "auto" ? (number.trim() ? guessBarcodeFormat(number) : "CODE_128") : format;
@@ -92,6 +95,8 @@ export function CardForm({
       if (r) {
         setNumber(r.value);
         setFormat(r.format ?? "auto");
+        // The number is the hard part: after a scan, the name is the next thing a new card needs.
+        if (!nameNow.current.trim()) setTimeout(() => nameRef.current?.focus(), 400);
       }
     }, [scanned]),
   );
@@ -170,7 +175,7 @@ export function CardForm({
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {/* Live preview in the card's colour. */}
         <Animated.View layout={LinearTransition} style={{ backgroundColor: cardColor, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 24 }}>
@@ -188,9 +193,22 @@ export function CardForm({
                 <ImagePlus size={14} color="#171717" />
               </View>
             </Pressable>
-            <T weight="black" size={30} tight color={name ? fg : hexA(fg, 0.5)} numberOfLines={2} style={{ flex: 1 }}>
-              {name || "Card name"}
-            </T>
+            <TextInput
+              ref={nameRef}
+              value={name}
+              onChangeText={(v) => (setName(v), setError(null))}
+              onEndEditing={autoColor}
+              placeholder="Card name"
+              placeholderTextColor={hexA(fg, 0.5)}
+              selectionColor={fg}
+              accessibilityLabel="Card name"
+              autoCapitalize="words"
+              multiline
+              blurOnSubmit
+              returnKeyType="done"
+              maxLength={120}
+              style={{ flex: 1, fontFamily: FONT.black, fontSize: 30, letterSpacing: -1.2, color: fg, padding: 0 }}
+            />
           </View>
           {effectiveFormat && number.trim() !== "" && (
             <Animated.View entering={FadeIn} style={{ marginTop: 20, backgroundColor: "#fff", borderRadius: 20, padding: 16, alignItems: "center" }}>
@@ -207,17 +225,6 @@ export function CardForm({
               </T>
             </Animated.View>
           )}
-
-          <Field label="Name">
-            <Input
-              value={name}
-              onChangeText={(v) => (setName(v), setError(null))}
-              onEndEditing={autoColor}
-              placeholder="e.g. Bean & Bloom Coffee"
-              autoCapitalize="words"
-              returnKeyType="next"
-            />
-          </Field>
 
           <Field
             label="Card number"

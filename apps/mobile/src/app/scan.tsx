@@ -2,7 +2,7 @@ import { CameraView, scanFromURLAsync, useCameraPermissions } from "expo-camera"
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { Image as ImageIcon, X } from "lucide-react-native";
+import { Flashlight, FlashlightOff, Image as ImageIcon, Keyboard, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
@@ -17,10 +17,19 @@ export default function Scan() {
   const insets = useSafeAreaInsets();
   const done = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [torch, setTorch] = useState(false);
+  const asked = useRef(false);
   const sweep = useSharedValue(0);
   useEffect(() => {
     sweep.value = withRepeat(withTiming(1, { duration: 1600 }), -1, true);
   }, [sweep]);
+  // Show the system camera prompt straight away rather than a black screen with a button.
+  useEffect(() => {
+    if (permission && !permission.granted && permission.canAskAgain && !asked.current) {
+      asked.current = true;
+      void requestPermission();
+    }
+  }, [permission, requestPermission]);
   const line = useAnimatedStyle(() => ({ top: `${10 + sweep.value * 80}%` }));
 
   const finish = (type: string, data: string) => {
@@ -49,6 +58,7 @@ export default function Scan() {
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
+          enableTorch={torch}
           barcodeScannerSettings={{ barcodeTypes: CAMERA_TYPES }}
           onBarcodeScanned={(r) => finish(r.type, r.data)}
         />
@@ -67,6 +77,7 @@ export default function Scan() {
               style={{ backgroundColor: "#fff", alignSelf: "stretch" }}
             />
           )}
+          <Button title="Type the number instead" variant="ghost" onPress={() => router.back()} style={{ alignSelf: "stretch" }} />
         </View>
       )}
 
@@ -89,6 +100,23 @@ export default function Scan() {
         </Pressable>
       </View>
 
+      {permission?.granted && (
+        <View style={{ position: "absolute", bottom: insets.bottom + 100, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 12 }}>
+          <Pressable onPress={() => setTorch((v) => !v)} accessibilityLabel={torch ? "Turn the light off" : "Turn the light on"} style={[styles.pill, torch && { backgroundColor: "#fff" }]}>
+            {torch ? <FlashlightOff size={20} color="#171717" /> : <Flashlight size={20} color="#fff" />}
+            <T weight="bold" size={14} color={torch ? "#171717" : "#fff"}>
+              {torch ? "Light off" : "Light"}
+            </T>
+          </Pressable>
+          <Pressable onPress={() => router.back()} accessibilityLabel="Type the number instead" style={styles.pill}>
+            <Keyboard size={20} color="#fff" />
+            <T weight="bold" size={14} color="#fff">
+              Type it
+            </T>
+          </Pressable>
+        </View>
+      )}
+
       <View style={{ position: "absolute", bottom: insets.bottom + 32, left: 24, right: 24, alignItems: "center", gap: 8 }}>
         {error ? (
           <Animated.View entering={FadeIn} style={{ backgroundColor: "rgba(220,38,38,0.9)", borderRadius: 14, padding: 12 }}>
@@ -99,7 +127,7 @@ export default function Scan() {
         ) : (
           permission?.granted && (
             <T weight="semibold" size={15} color="#fff" style={{ textAlign: "center", textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 8 }}>
-              Fit the barcode inside the frame
+              Point the camera at the barcode. Hold steady until it reads.
             </T>
           )
         )}
@@ -109,5 +137,6 @@ export default function Scan() {
 }
 
 const styles = StyleSheet.create({
+  pill: { height: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(0,0,0,0.45)" },
   round: { height: 44, minWidth: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
 });
