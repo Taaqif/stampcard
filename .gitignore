@@ -7,3 +7,7 @@ apps/mobile/.expo
 apps/mobile/ios
 apps/mobile/android
 caddy_data
+
+# Signing keys
+*.keystore
+*.jks

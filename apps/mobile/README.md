@@ -26,6 +26,22 @@ pnpm android:release              # build release and install on a connected dev
 `android/` and `ios/` are generated (Continuous Native Generation) and git-ignored: change native behaviour in
 `app.json`, config plugins and `targets/`, never by hand.
 
+## Release (Android)
+
+`.github/workflows/mobile.yml` builds a signed APK when a GitHub release tagged `mobile-v<x.y.z>` is published, and
+attaches it to the release. The tag sets the app version and `versionCode`. Running the workflow by hand builds an
+APK artifact without releasing.
+
+One-time setup, on your own machine. Keep the keystore and password somewhere safe and backed up: without them,
+installed apps can't be updated.
+
+```sh
+keytool -genkeypair -v -keystore stampcard-release.keystore -alias stampcard \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 < stampcard-release.keystore | tr -d '\n' | gh secret set ANDROID_KEYSTORE_BASE64 -R Taaqif/stampcard
+gh secret set ANDROID_KEYSTORE_PASSWORD -R Taaqif/stampcard    # prompts for the password
+```
+
 ## Layout
 
 ```

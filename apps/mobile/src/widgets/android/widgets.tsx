@@ -23,14 +23,15 @@ export const WIDGET_STYLE = {
   colour: "bleed" as "bleed" | "frame" | "background",
   frameWidth: 6,
   /** Bleed corners: the coloured area's top (at the widget edge) and bottom (where it meets the list). */
-  bleedTopRadius: 27,
-  bleedRadius: 20,
+  bleedTopRadius: 18.5,
+  bleedRadius: 18.5,
   /** Bleed: the barcode panel's own corners, top and bottom. */
   bleedPanelTopRadius: 20,
   bleedPanelBottomRadius: 20,
   /** Bleed: derive the panel corners from the coloured area's minus the frame width (parallel curves). */
   bleedConcentric: true,
-  radius: 23,
+  /** Widget corners: matches One UI's widget stack (52px at 450dpi). Keep equal to bleedTopRadius and cardRadius. */
+  radius: 18.5,
   pad: 7,
   /** Space between the barcode panel and the card list. */
   gap: 20,
@@ -54,9 +55,10 @@ export const WIDGET_STYLE = {
   stampInset: 4,
   /** Card widget (one card). "same" = the background setting above. */
   cardBackground: "same" as "same" | "card" | "dark" | "light",
-  cardRadius: 27,
+  cardRadius: 18.5,
   cardPad: 7,
-  cardPanelRadius: 21,
+  /** cardRadius minus cardPad, so the two curves run parallel. */
+  cardPanelRadius: 11.5,
   /** Logo and name: under or over the barcode, or not shown. */
   cardLabel: "above" as "below" | "above" | "none",
   cardLabelAlign: "left" as "left" | "center",
