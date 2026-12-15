@@ -56,15 +56,27 @@ docker/         Caddyfile
 
 ## Quick start
 
-Get [docker-compose.sample.yml](docker-compose.sample.yml) and change the database password in it (it appears twice):
+In a new folder, download [docker-compose.sample.yml](docker-compose.sample.yml), create a `.env` with a random
+database password, and start it. [docker-compose.sample.env](docker-compose.sample.env) is a sample `.env` to copy if
+you'd rather fill it in by hand.
 
 ```sh
 curl -O https://raw.githubusercontent.com/Taaqif/stampcard/main/docker-compose.sample.yml
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > .env
 docker compose -f docker-compose.sample.yml up -d
 ```
 
 Open `http://localhost:3000`. The first account you create becomes the admin. This serves plain HTTP, for trying
 it out. Camera scanning from a phone needs HTTPS: see below for a full deployment.
+
+`.env` can also hold `PUBLIC_URL` (the address you actually open, if not localhost) and any setting from
+[.env.example](.env.example). If you type your own password, avoid characters such as `/ @ : #`, which can break
+the database URL. Postgres only reads `POSTGRES_PASSWORD` when it first creates the database. To change it later,
+run this, update `.env`, then run `up -d` again:
+
+```sh
+docker compose -f docker-compose.sample.yml exec db psql -U stampcard -c '\password'
+```
 
 ## Deploy (Docker)
 
