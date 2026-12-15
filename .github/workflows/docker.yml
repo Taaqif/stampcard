@@ -30,7 +30,7 @@ env:
 
 jobs:
   image:
-    # mobile-v* releases belong to mobile.yml and must not touch the image tags.
+    # Only v* releases are versions of the app; anything else must not touch the image tags.
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:

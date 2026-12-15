@@ -28,8 +28,9 @@ pnpm android:release              # build release and install on a connected dev
 
 ## Release (Android)
 
-`.github/workflows/mobile.yml` builds a signed APK when a GitHub release tagged `mobile-v<x.y.z>` is published, and
-attaches it to the release. The tag sets the app version and `versionCode`. Running the workflow by hand builds an
+Publishing a GitHub release tagged `v<x.y.z>` publishes the Docker image and, through `.github/workflows/mobile.yml`,
+builds a signed APK and attaches it to the release. The tag sets the app version and `versionCode`, so each release
+must be higher than the last. Running the workflow by hand builds an
 APK artifact without releasing.
 
 One-time setup, on your own machine. Keep the keystore and password somewhere safe and backed up: without them,

@@ -1,6 +1,6 @@
-name: Mobile release
+name: Android APK
 
-# Publishing a release tagged mobile-v<major>.<minor>.<patch> builds a signed APK and attaches it
+# Publishing a release tagged v<major>.<minor>.<patch> builds a signed APK and attaches it
 # to that release. A manual run builds the same APK as a workflow artifact, without releasing.
 on:
   release:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   android:
     name: Android APK
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'mobile-v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,11 +48,11 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          if [[ ! "$TAG" =~ ^mobile-v([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]]; then
-            echo "::error::Tag must look like mobile-v1.2.3 (minor and patch up to 99), got $TAG"
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]]; then
+            echo "::error::Tag must look like v1.2.3 (minor and patch up to 99), got $TAG"
             exit 1
           fi
-          version="${TAG#mobile-v}"
+          version="${TAG#v}"
           code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
           jq --arg v "$version" --argjson c "$code" \
             '.expo.version = $v | .expo.android.versionCode = $c' app.json > app.json.tmp
