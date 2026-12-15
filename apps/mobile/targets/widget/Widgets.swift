@@ -141,7 +141,8 @@ struct WidgetHeader: View {
   }
 }
 
-/// The barcode on white; formats Core Image can't draw show the number instead. `border`: a coloured frame around it.
+/// The barcode on white with its number centred underneath; formats Core Image can't draw show the number alone.
+/// `border`: a coloured frame around it.
 struct BarcodePanel: View {
   let card: WidgetCard
   var border: Color? = nil
@@ -150,23 +151,18 @@ struct BarcodePanel: View {
 
   var body: some View {
     let image = BarcodeImage.make(format: card.format, value: card.number)
-    VStack(spacing: 4) {
+    VStack(spacing: 6) {
       if let bars = card.bars {
-        // EAN/UPC: Core Image can't draw these, so they are drawn from the app's geometry, digits included.
-        RetailBarcode(code: bars, digits: showNumber)
+        // EAN/UPC: Core Image can't draw these, so they are drawn from the app's geometry.
+        RetailBarcode(code: bars)
+        if showNumber { NumberLine(card: card) }
       } else if let image {
         Image(uiImage: image)
           .interpolation(.none)
           .resizable()
           .aspectRatio(contentMode: .fit)
-        // Code 128 is drawn without its digits, so print them underneath.
-        if showNumber && card.format == "CODE_128" {
-          Text(card.number)
-            .font(.system(size: 11, weight: .bold, design: .monospaced))
-            .foregroundStyle(.black)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-        }
+        // Code 128 has no digits of its own. Square codes (QR, Aztec) keep the room.
+        if showNumber && card.format == "CODE_128" { NumberLine(card: card) }
       } else {
         Text(card.number)
           .font(.system(size: 20, weight: .bold, design: .monospaced))
@@ -175,7 +171,9 @@ struct BarcodePanel: View {
           .minimumScaleFactor(0.5)
       }
     }
-    .padding(12)
+    // Never to the edge: space either side of the barcode.
+    .padding(.horizontal, 20)
+    .padding(.vertical, 12)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     .padding(borderWidth)
@@ -183,10 +181,20 @@ struct BarcodePanel: View {
   }
 }
 
-/// An EAN/UPC drawn from the app's geometry: the bars, with the long guard bars, and its digits.
+struct NumberLine: View {
+  let card: WidgetCard
+  var body: some View {
+    Text(card.number)
+      .font(.system(size: 12, weight: .bold, design: .monospaced))
+      .foregroundStyle(.black)
+      .lineLimit(1)
+      .minimumScaleFactor(0.5)
+  }
+}
+
+/// An EAN/UPC drawn from the app's geometry: the bars, with the long guard bars. (The number goes underneath.)
 struct RetailBarcode: View {
   let code: RetailBars
-  let digits: Bool
 
   var body: some View {
     Canvas { context, size in
@@ -196,18 +204,6 @@ struct RetailBarcode: View {
       for bar in code.bars where bar.count == 3 {
         let rect = CGRect(x: originX + bar[0] * unit, y: originY, width: bar[1] * unit, height: bar[2] * unit)
         context.fill(Path(rect), with: .color(.black))
-      }
-      if digits {
-        for digit in code.digits {
-          let text = Text(digit.c)
-            .font(.system(size: digit.s * unit, weight: .medium, design: .monospaced))
-            .foregroundColor(.black)
-          context.draw(
-            context.resolve(text),
-            at: CGPoint(x: originX + digit.x * unit, y: originY + (code.h - 3.6) * unit),
-            anchor: .center
-          )
-        }
       }
     }
     .aspectRatio(code.w / code.h, contentMode: .fit)

@@ -21,7 +21,7 @@ import { api, errorMessage } from "@/lib/api";
 import { CARD_COLORS, colorFor, dominantColor, isUsableCardColor, readableOn, similarColor } from "@/lib/color";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { Barcode, digitsInBarcode } from "./barcode";
+import { Barcode } from "./barcode";
 import { ColorPicker } from "./color-picker";
 import { FieldsEditor, toEditable, type EditableField } from "./fields-editor";
 import type { ScanResult } from "./scanner";
@@ -263,12 +263,10 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
         </div>
         {number && (
           <div className="mx-4 mb-4 rounded-2xl bg-white p-4">
-            {format && <Barcode format={format} value={number} retailText className="max-h-40 [&>svg]:max-h-36" />}
-            {!digitsInBarcode(format, number) && (
-              <p className="mt-3 text-center font-mono text-lg font-bold tracking-wider break-all text-neutral-950">
-                {number}
-              </p>
-            )}
+            {format && <Barcode format={format} value={number} className="max-h-40 [&>svg]:max-h-36" />}
+            <p className="mt-3 text-center font-mono text-lg font-bold tracking-wider break-all text-neutral-950">
+              {number}
+            </p>
           </div>
         )}
       </div>

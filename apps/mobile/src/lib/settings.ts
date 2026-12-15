@@ -19,7 +19,7 @@ export type WidgetPrefs = {
   border: "bleed" | "frame" | "background" | "none";
   /** Thickness of the coloured border, in dp (bleed and frame). */
   borderWidth: number;
-  /** Print the number on the barcode. */
+  /** Print the number under the barcode. */
   showNumber: boolean;
   /** Cards listed under the barcode in the Wallet widget (0 = just the barcode). */
   favourites: number;

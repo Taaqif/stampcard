@@ -1,7 +1,7 @@
 import { BARCODE_2D, formatCardNumber, readableOn } from "@stampcard/shared";
 import { FlexWidget, ImageWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
 import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
-import { digitsInBarcode, renderBarcode } from "@/lib/barcode";
+import { renderBarcode } from "@/lib/barcode";
 import type { LocalCard } from "@/lib/cards";
 import { logoDataUri, stampSvg } from "../data";
 
@@ -79,9 +79,9 @@ export const WIDGET_STYLE = {
   cardStamp: "panel" as "panel" | "label" | "none",
   cardStampCorner: "bottom-right" as Corner,
   cardStampInset: 2,
-  /** Print the number on the barcode (EAN/UPC). Off hides every number except when there is no barcode at all. */
+  /** Print the number under the barcode. Off hides it, except when there is no barcode at all. */
   showNumber: true,
-  /** Number under linear (1D) codes that don't print their own digits. Never under 2D codes. */
+  /** The number goes under linear (1D) codes only: 2D codes need the room. */
   numberUnder1d: true,
 };
 export type WidgetStyle = typeof WIDGET_STYLE;
@@ -237,10 +237,10 @@ function CodePanel({
   }
   const f = card.barcodeFormat;
   const is2d = !!f && (BARCODE_2D.has(f) || f === "PDF_417");
-  const underNumber = !f || (s.showNumber && s.numberUnder1d && !is2d && !digitsInBarcode(f, card.number));
+  const underNumber = !f || (s.showNumber && s.numberUnder1d && !is2d);
   let code: { svg: string; w: number; h: number } | null = null;
   if (f) {
-    const r = renderBarcode(f, card.number, { retailText: s.showNumber });
+    const r = renderBarcode(f, card.number);
     if (!("error" in r)) {
       const maxW = width - 32;
       const maxH = height - 24 - (underNumber ? 18 : 0);

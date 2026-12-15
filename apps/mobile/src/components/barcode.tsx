@@ -12,7 +12,6 @@ type Props = {
   width: number;
   /** Cap the height (tall PDF417 / square codes on short screens). */
   maxHeight?: number;
-  retailText?: boolean;
   /** Decorative preview tinted in this colour. */
   color?: string;
   /** Fill exactly width × height, ignoring aspect (tile previews only — never for scanning). */
@@ -20,8 +19,8 @@ type Props = {
   style?: ViewStyle;
 };
 
-export function Barcode({ format, value, width, maxHeight, retailText, color, stretchHeight, style }: Props) {
-  const r = useMemo(() => renderBarcode(format, value, { retailText, color }), [format, value, retailText, color]);
+export function Barcode({ format, value, width, maxHeight, color, stretchHeight, style }: Props) {
+  const r = useMemo(() => renderBarcode(format, value, { color }), [format, value, color]);
   if ("error" in r) {
     if (color) return null;
     return (

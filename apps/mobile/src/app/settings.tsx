@@ -193,10 +193,10 @@ export default function Settings() {
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <T weight="bold" size={16}>
-                  Number on the barcode
+                  Number under the barcode
                 </T>
                 <T size={13} color={t.muted}>
-                  The digits printed on EAN/UPC barcodes. Also applies to the Card widget.
+                  Also applies to the Card widget. Not shown under QR and other square codes.
                 </T>
               </View>
               <Switch value={w.showNumber} onValueChange={(v) => setWidget({ showNumber: v })} />

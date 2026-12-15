@@ -26,7 +26,6 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanim
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LogoCandidate, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
 import { fieldIcon } from "@/lib/field-icons";
-import { digitsInBarcode } from "@/lib/barcode";
 import { takeScan } from "@/lib/scan";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
 import { Image } from "expo-image";
@@ -222,12 +221,10 @@ export function CardForm({
           </View>
           {effectiveFormat && number.trim() !== "" && (
             <Animated.View entering={FadeIn} style={{ marginTop: 20, backgroundColor: "#fff", borderRadius: 20, padding: 16, alignItems: "center" }}>
-              <Barcode format={effectiveFormat} value={number.trim()} retailText width={280} maxHeight={150} />
-              {!digitsInBarcode(effectiveFormat, number.trim()) && (
-                <T weight="monoBold" size={18} color="#0a0a0a" style={{ marginTop: 12, letterSpacing: 1.5, textAlign: "center" }}>
-                  {number.trim()}
-                </T>
-              )}
+              <Barcode format={effectiveFormat} value={number.trim()} width={280} maxHeight={150} />
+              <T weight="monoBold" size={18} color="#0a0a0a" style={{ marginTop: 12, letterSpacing: 1.5, textAlign: "center" }}>
+                {number.trim()}
+              </T>
             </Animated.View>
           )}
         </Animated.View>

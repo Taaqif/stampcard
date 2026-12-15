@@ -107,3 +107,42 @@ export function encoderText(format: BarcodeFormat, value: string) {
   if (format === "CODABAR" && !/^[A-D].*[A-D]$/i.test(value)) return `A${value}A`;
   return value;
 }
+
+/** EAN/UPC are drawn with long guard bars, and their number is printed separately underneath (never in the SVG). */
+export const RETAIL_FORMATS: ReadonlySet<BarcodeFormat> = new Set<BarcodeFormat>(["EAN_13", "EAN_8", "UPC_A", "UPC_E"]);
+
+export type RetailArt = {
+  /** The bars only, with an even quiet zone either side: no printed digits to throw the centring off. */
+  svg: string;
+  width: number;
+  height: number;
+  /** Each bar as [x, width, bottom] in modules (one thin bar = 1), measured in the same box as `svg`. */
+  bars: [number, number, number][];
+};
+
+/**
+ * Turn bwip-js's EAN/UPC SVG (drawn with includetext, which is what gives the long guard bars) into the bars alone,
+ * cropped to the first and last bar plus `quietModules` of white on each side. `scale` is bwip-js's scale option.
+ */
+export function retailArt(svg: string, scale = 3, quietModules = 11): RetailArt | null {
+  // Bars are vertical strokes grouped by width; the digits are fill-only paths, which we drop.
+  const paths = [...svg.matchAll(/<path stroke="#000000" stroke-width="([\d.]+)" d="([^"]+)"\s*\/>/g)];
+  const raw: [number, number, number][] = [];
+  for (const p of paths) {
+    const w = Number(p[1]);
+    for (const l of p[2]!.matchAll(/M([\d.]+) ([\d.]+)L[\d.]+ 0/g)) raw.push([Number(l[1]) - w / 2, w, Number(l[2])]);
+  }
+  if (!raw.length) return null;
+  const left = Math.min(...raw.map((b) => b[0]));
+  const right = Math.max(...raw.map((b) => b[0] + b[1]));
+  const q = quietModules * scale;
+  const x0 = left - q;
+  const width = right - left + 2 * q;
+  const height = Math.max(...raw.map((b) => b[2]));
+  const bars = raw.map(([x, w, b]): [number, number, number] => [(x - x0) / scale, w / scale, b / scale]).sort((a, b) => a[0] - b[0]);
+  const body = paths.map((p) => p[0]).join("\n");
+  return { svg: `<svg viewBox="${x0} 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">\n${body}\n</svg>`, width, height, bars };
+}
+
+/** Margin bwip-js should leave beside the bars, in modules: the quiet zone each kind of code needs. */
+export const quietModules = (format: BarcodeFormat): number => (RETAIL_FORMATS.has(format) ? 0 : format === "PDF_417" ? 2 : BARCODE_2D.has(format) ? 4 : 10);
