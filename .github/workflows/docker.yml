@@ -1,7 +1,7 @@
 name: Docker image
 
 # main        → ghcr.io/<owner>/<repo>:main and :sha-<short>
-# release     → :<version>, :<major>.<minor>, :<major> (from 1.0 on) and :latest
+# v* release  → :<version>, :<major>.<minor>, :<major> (from 1.0 on) and :latest
 # pull request → build only (nothing pushed), to catch Dockerfile breakage early
 on:
   push:
@@ -30,6 +30,8 @@ env:
 
 jobs:
   image:
+    # mobile-v* releases belong to mobile.yml and must not touch the image tags.
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
