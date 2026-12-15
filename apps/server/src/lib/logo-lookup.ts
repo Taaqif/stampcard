@@ -13,7 +13,7 @@ import { safeFetch, SafeFetchError, validateUrl } from "./safe-fetch";
 
 type Candidate = LogoSource;
 
-const MAX_HTML = 1024 * 1024;
+const MAX_HTML = 5 * 1024 * 1024;
 const MAX_IMAGE = 1024 * 1024;
 
 export function normalizeWebsite(input: string): URL {
@@ -65,7 +65,8 @@ async function fetchCandidate(c: Candidate): Promise<Fetched | null> {
 }
 
 export async function lookupLogos(website: string): Promise<LogoLookupResult> {
-  const page = await safeFetch(normalizeWebsite(website), { maxBytes: MAX_HTML, accept: "text/html,*/*;q=0.5" });
+  // Big pages (flybuys.com.au) are read as far as MAX_HTML (5 MB): the icons and manifest are listed in the <head>.
+  const page = await safeFetch(normalizeWebsite(website), { maxBytes: MAX_HTML, accept: "text/html,*/*;q=0.5", truncate: true });
   if (page.status >= 400) throw new SafeFetchError(`The website returned an error (${page.status})`);
   const base = page.url;
   const html = page.body.toString("utf8");

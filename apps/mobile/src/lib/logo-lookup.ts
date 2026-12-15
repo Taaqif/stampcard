@@ -12,7 +12,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 export type LogoCandidate = { uri: string; width: number; height: number; kind: LogoSource["kind"]; source: string };
 export type LogoLookup = { themeColor: string | null; candidates: LogoCandidate[] };
 
-const MAX_HTML = 1024 * 1024;
+const MAX_HTML = 5 * 1024 * 1024;
 const MAX_IMAGE = 1024 * 1024;
 const OUT = 256;
 

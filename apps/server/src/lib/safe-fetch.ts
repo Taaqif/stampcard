@@ -90,7 +90,7 @@ export type SafeResponse = { url: URL; status: number; contentType: string; body
 
 export async function safeFetch(
   input: string | URL,
-  opts: { maxBytes: number; timeoutMs?: number; maxRedirects?: number; accept?: string },
+  opts: { maxBytes: number; timeoutMs?: number; maxRedirects?: number; accept?: string; truncate?: boolean },
 ): Promise<SafeResponse> {
   let url = validateUrl(input);
   const deadline = Date.now() + (opts.timeoutMs ?? 8000);
@@ -105,7 +105,11 @@ export async function safeFetch(
   throw new SafeFetchError("Too many redirects");
 }
 
-function requestOnce(url: URL, opts: { maxBytes: number; accept?: string }, deadline: number) {
+/**
+ * `truncate`: a response bigger than `maxBytes` is cut off there and returned, instead of failing. For web pages,
+ * whose useful part (the <head>) comes first.
+ */
+function requestOnce(url: URL, opts: { maxBytes: number; accept?: string; truncate?: boolean }, deadline: number) {
   return new Promise<{ status: number; contentType: string; body: Buffer; location?: string }>((resolve, reject) => {
     const remaining = deadline - Date.now();
     if (remaining <= 0) return reject(new SafeFetchError("Timed out"));
@@ -130,22 +134,27 @@ function requestOnce(url: URL, opts: { maxBytes: number; accept?: string }, dead
           return resolve({ status, contentType: "", body: Buffer.alloc(0), location });
         }
         const declared = Number(res.headers["content-length"] ?? 0);
-        if (declared > opts.maxBytes) {
+        if (declared > opts.maxBytes && !opts.truncate) {
           res.destroy();
           return reject(new SafeFetchError("Response too large"));
         }
+        const contentType = String(res.headers["content-type"] ?? "");
         const chunks: Buffer[] = [];
         let size = 0;
+        let done = false;
         res.on("data", (chunk: Buffer) => {
+          if (done) return;
           size += chunk.length;
-          if (size > opts.maxBytes) {
-            res.destroy();
-            reject(new SafeFetchError("Response too large"));
-          } else chunks.push(chunk);
+          if (size <= opts.maxBytes) return void chunks.push(chunk);
+          done = true;
+          res.destroy();
+          if (!opts.truncate) return reject(new SafeFetchError("Response too large"));
+          chunks.push(chunk.subarray(0, chunk.length - (size - opts.maxBytes)));
+          resolve({ status, contentType, body: Buffer.concat(chunks) });
         });
-        res.on("end", () =>
-          resolve({ status, contentType: String(res.headers["content-type"] ?? ""), body: Buffer.concat(chunks) }),
-        );
+        res.on("end", () => {
+          if (!done) resolve({ status, contentType, body: Buffer.concat(chunks) });
+        });
         res.on("error", reject);
       },
     );
