@@ -18,7 +18,8 @@ export default function Welcome() {
   const [name, setName] = useState("");
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
-      <Animated.View entering={ZoomIn.springify().damping(14)} style={{ alignSelf: "flex-start" }}>
+      {/* One soft overshoot, then it settles: damping ratio ~0.7 (damping / (2 * sqrt(stiffness * mass))). */}
+      <Animated.View entering={ZoomIn.springify().damping(20).stiffness(190).mass(1)} style={{ alignSelf: "flex-start" }}>
         <StampMark size={84} color={t.text} />
       </Animated.View>
       <Animated.View entering={FadeInDown.delay(120).duration(400)} style={{ marginTop: 28, gap: 10 }}>
