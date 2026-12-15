@@ -27,7 +27,7 @@ export function WidgetPrefsForm({ value: w, onChange, numberHint }: { value: Wid
       <Field label="Cards shown" hint={Platform.OS === "ios" ? "Listed under the barcode in the large widget. Zero leaves just the barcode." : "Listed under the barcode. Zero leaves just the barcode."}>
         <Stepper value={w.favourites} min={0} max={6} onChange={(v) => onChange({ favourites: v })} />
       </Field>
-      {Platform.OS === "android" && w.favourites > 0 && (
+      {w.favourites > 0 && (
         <>
           <Field label="Card list" hint={w.list === "logos" ? "Each card as its logo on its own colour. Cards without a logo show their name." : "Each card's logo and name."}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -37,7 +37,13 @@ export function WidgetPrefsForm({ value: w, onChange, numberHint }: { value: Wid
           </Field>
           <Field
             label="Columns"
-            hint={w.columns === "auto" ? "Three when the widget is wide enough and every logo is square, otherwise two." : "Narrow widgets always use one."}
+            hint={
+              w.columns === "auto"
+                ? "Three when the widget is wide enough and every logo is square, otherwise two."
+                : Platform.OS === "ios"
+                  ? "In the large widget."
+                  : "Narrow widgets always use one."
+            }
           >
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <Chip label="Auto" active={w.columns === "auto"} onPress={() => onChange({ columns: "auto" })} />

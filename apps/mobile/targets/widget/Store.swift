@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// An EAN/UPC as geometry, in modules (one thin bar = 1), computed by the app (see retailBars in src/lib/barcode.ts).
 /// The box includes the quiet zone either side. The number is drawn separately, under the bars.
@@ -20,6 +21,12 @@ struct WidgetCard: Codable, Identifiable, Hashable {
   let favorite: Int
   /// Only for EAN/UPC cards.
   let bars: RetailBars?
+  /// File name in the App Group's logos/ folder, and the logo's width ÷ height (the app copies them there).
+  var logo: String? = nil
+  var logoRatio: Double? = nil
+
+  /// Square-ish logos go in a circle; wider or taller ones keep their shape on a white plate.
+  var roundLogo: Bool { (logoRatio ?? 1) > 0.85 && (logoRatio ?? 1) < 1.2 }
 }
 
 /// How the widgets look, as chosen in the app's Settings (see widgetPrefs in src/lib/settings.ts).
@@ -29,6 +36,10 @@ struct WidgetPrefs {
   var borderWidth: CGFloat = 6
   var showNumber = true
   var favourites = 6
+  /// "names" (logo and name per card) or "logos" (tiles: the logo alone on the card's colour).
+  var list = "names"
+  /// "auto" (3 when every listed logo is square, else 2), or a fixed 1–3.
+  var columns = "auto"
 
   static func load() -> WidgetPrefs {
     var prefs = WidgetPrefs()
@@ -40,6 +51,8 @@ struct WidgetPrefs {
     if let v = raw["borderWidth"] as? Double { prefs.borderWidth = CGFloat(v) }
     if let v = raw["showNumber"] as? Bool { prefs.showNumber = v }
     if let v = raw["favourites"] as? Int { prefs.favourites = max(0, min(6, v)) }
+    if let v = raw["list"] as? String { prefs.list = v }
+    if let v = raw["columns"] as? String { prefs.columns = v } else if let v = raw["columns"] as? Int { prefs.columns = String(v) }
     return prefs
   }
 }
@@ -53,6 +66,17 @@ enum Store {
           let cards = try? JSONDecoder().decode([WidgetCard].self, from: data)
     else { return [] }
     return cards
+  }
+
+  /// A card's logo, scaled down to what the widget needs (widgets have a small memory budget).
+  static func logo(_ card: WidgetCard, maxSide: CGFloat = 160) -> UIImage? {
+    guard let name = card.logo,
+          let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group),
+          let image = UIImage(contentsOfFile: dir.appendingPathComponent("logos").appendingPathComponent(name).path)
+    else { return nil }
+    let scale = min(1, maxSide / max(image.size.width, image.size.height))
+    if scale >= 1 { return image }
+    return image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale)) ?? image
   }
 
   static func card(id: String?) -> WidgetCard? {

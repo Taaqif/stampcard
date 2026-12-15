@@ -1,16 +1,18 @@
 import { readableOn } from "@stampcard/shared";
+import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import { retailBars } from "@/lib/barcode";
-import { getCards } from "@/lib/cards";
+import { getCards, type LocalCard } from "@/lib/cards";
 import { getSettings, widgetPrefs } from "@/lib/settings";
 import { sortCards } from "@/lib/sort";
+import { widgetLogo } from "./data";
 
 export const APP_GROUP = "group.io.github.taaqif.stampcard";
 
 /**
  * iOS widgets can't run our JS, so the app hands them a small snapshot through the shared App Group
  * (read by targets/widget/*.swift): every card's name, colours, number and barcode type, favourites first, and the
- * user's widget look.
+ * user's widget look. Logos are copied into the group's folder (logos/), which the widget can read.
  */
 export function refreshIosWidgets() {
   if (Platform.OS !== "ios") return;
@@ -18,7 +20,9 @@ export function refreshIosWidgets() {
     const { ExtensionStorage } = require("@bacons/apple-targets") as typeof import("@bacons/apple-targets");
     const cards = [...getCards()].sort(sortCards(getSettings().sort));
     const ordered = [...cards.filter((c) => c.favorite), ...cards.filter((c) => !c.favorite)];
-    const snapshot = ordered.slice(0, 50).map((c) => ({
+    const listed = ordered.slice(0, 50);
+    const logos = syncLogos(listed);
+    const snapshot = listed.map((c) => ({
       id: c.id,
       name: c.name,
       color: c.color,
@@ -28,6 +32,9 @@ export function refreshIosWidgets() {
       favorite: c.favorite ? 1 : 0,
       // EAN/UPC as geometry: Core Image can't draw them, so the widget draws the bars and digits itself.
       bars: c.barcodeFormat ? retailBars(c.barcodeFormat, c.number) : null,
+      // File name in the group's logos/ folder, and its width ÷ height.
+      logo: logos.get(c.id) ?? null,
+      logoRatio: logos.has(c.id) ? (widgetLogo(c)?.ratio ?? 1) : null,
     }));
     const storage = new ExtensionStorage(APP_GROUP);
     storage.set("cards", JSON.stringify(snapshot));
@@ -37,4 +44,40 @@ export function refreshIosWidgets() {
   } catch {
     /* widget extension not installed (e.g. Expo Go) */
   }
+}
+
+/**
+ * Mirror the listed cards' logo files into the App Group's logos/ folder (the app's own files are out of the
+ * widget's reach) and remove ones no longer used. Logo files get a new name whenever a logo changes, so a file
+ * already there is current. Returns card id → file name.
+ */
+function syncLogos(cards: LocalCard[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const container = Paths.appleSharedContainers[APP_GROUP];
+  if (!container) return out;
+  const dir = new Directory(container, "logos");
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  for (const c of cards) {
+    if (!c.logoUri) continue;
+    try {
+      const src = new File(c.logoUri);
+      if (!src.exists) continue;
+      const dest = new File(dir, src.name);
+      if (!dest.exists) src.copy(dest);
+      out.set(c.id, src.name);
+    } catch {
+      /* skip this logo */
+    }
+  }
+  const used = new Set(out.values());
+  for (const f of dir.list()) {
+    if (f instanceof File && !used.has(f.name)) {
+      try {
+        f.delete();
+      } catch {
+        /* next time */
+      }
+    }
+  }
+  return out;
 }

@@ -116,13 +116,45 @@ struct Initial: View {
   }
 }
 
+/// The card's logo like the app draws it: square logos in a circle, wide or tall ones whole on a white plate
+/// (up to `maxRatio` times as wide as high). No logo: the initial.
+struct LogoBadge: View {
+  let card: WidgetCard
+  let size: CGFloat
+  var maxRatio: CGFloat = 2.2
+
+  var body: some View {
+    if let image = Store.logo(card) {
+      if card.roundLogo {
+        Image(uiImage: image)
+          .resizable()
+          .scaledToFill()
+          .frame(width: size, height: size)
+          .background(.white)
+          .clipShape(Circle())
+      } else {
+        let ratio = CGFloat(card.logoRatio ?? 1)
+        let plate = ratio >= 1.2 ? min(ratio, maxRatio) : 1
+        Image(uiImage: image)
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .padding(size * 0.08)
+          .frame(width: size * plate, height: size)
+          .background(.white, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+      }
+    } else {
+      Initial(card: card, size: size)
+    }
+  }
+}
+
 struct WidgetHeader: View {
   let card: WidgetCard
   let fg: Color
   let badge: Bool
   var body: some View {
     HStack(spacing: 10) {
-      Initial(card: card, size: 28)
+      LogoBadge(card: card, size: 28)
       Text(card.name)
         .font(.system(size: 15, weight: .bold))
         .foregroundStyle(fg)
@@ -210,6 +242,7 @@ struct RetailBarcode: View {
   }
 }
 
+/// A card in the list: its logo on its own colour, then the name. Tap shows its barcode.
 struct CardChip: View {
   let card: WidgetCard
   let on: Bool
@@ -217,9 +250,7 @@ struct CardChip: View {
   var body: some View {
     Button(intent: ShowCardIntent(cardId: card.id)) {
       HStack(spacing: 10) {
-        Text(String(card.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-          .font(.system(size: 16, weight: .black))
-          .foregroundStyle(Color(hex: card.fg))
+        LogoBadge(card: card, size: 26, maxRatio: 36 / 26)
           .frame(width: 44)
           .frame(maxHeight: .infinity)
           .background(Color(hex: card.color))
@@ -232,6 +263,37 @@ struct CardChip: View {
       .frame(height: 36)
       .background(on ? p.chipOn : p.chip)
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// A card as a tile: its own colour with the logo centred (wide logos as wide as the tile allows), or its name
+/// when it has no logo. The shown card is outlined. Tap shows its barcode.
+struct CardTile: View {
+  let card: WidgetCard
+  let on: Bool
+  let p: Palette
+  var body: some View {
+    Button(intent: ShowCardIntent(cardId: card.id)) {
+      Group {
+        if card.logo != nil {
+          LogoBadge(card: card, size: 28, maxRatio: 6)
+        } else {
+          Text(card.name)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Color(hex: card.fg))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .frame(height: 36)
+      .background(Color(hex: card.color))
+      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay {
+        if on { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.fg, lineWidth: 2.5) }
+      }
     }
     .buttonStyle(.plain)
   }
@@ -272,7 +334,11 @@ struct ListWidgetView: View {
     if let shown = entry.shown {
       // Large: rows of cards under the barcode (as many as the settings allow); medium has room for the barcode only.
       let chips = Array(entry.cards.prefix(family == .systemLarge ? prefs.favourites : 0))
-      let rows = stride(from: 0, to: chips.count, by: 2).map { Array(chips[$0 ..< min($0 + 2, chips.count)]) }
+      // Columns: auto = 3 when every listed logo is square (names stay readable beside a small badge), else 2.
+      let allSquare = chips.allSatisfy { $0.logo == nil || $0.roundLogo }
+      let cols = prefs.columns == "auto" ? (allSquare ? 3 : 2) : max(1, min(3, Int(prefs.columns) ?? 2))
+      let rows = stride(from: 0, to: chips.count, by: cols).map { Array(chips[$0 ..< min($0 + cols, chips.count)]) }
+      let tiles = prefs.list == "logos"
       // This widget turns the system margins off (see FavouritesWidget) so the colour can reach its edges.
       let margin: CGFloat = 16
       let bleed = prefs.border == "bleed"
@@ -301,8 +367,15 @@ struct ListWidgetView: View {
           VStack(spacing: 8) {
             ForEach(rows, id: \.self) { row in
               HStack(spacing: 8) {
-                ForEach(row) { card in CardChip(card: card, on: card.id == shown.id, p: p) }
-                if row.count < 2 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                ForEach(row) { card in
+                  if tiles {
+                    CardTile(card: card, on: card.id == shown.id, p: p)
+                  } else {
+                    CardChip(card: card, on: card.id == shown.id, p: p)
+                  }
+                }
+                // Keep a short last row's cards the same width as the rest.
+                ForEach(row.count ..< cols, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
               }
             }
           }
