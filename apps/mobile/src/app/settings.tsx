@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { ArrowLeft, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, Minus, Plus, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Chip, CircleButton } from "@/components/buttons";
@@ -12,7 +12,7 @@ import { errorMessage } from "@/lib/api";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
 import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
-import { disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
+import { checkServer, disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { refreshWidgets } from "@/widgets/refresh";
 
@@ -24,6 +24,13 @@ export default function Settings() {
   const cards = useCards();
   const [name, setName] = useState(s.name);
   const pending = pendingCount();
+  // The server's own version, read live (nothing is shown while offline).
+  const [serverVersion, setServerVersion] = useState<string | null>(null);
+  const serverUrl = s.server?.url;
+  useEffect(() => {
+    setServerVersion(null);
+    if (serverUrl) void checkServer(serverUrl).then((r) => setServerVersion(r.info.version)).catch(() => {});
+  }, [serverUrl]);
   const w = widgetPrefs(s);
   const setWidget = (patch: Partial<WidgetPrefs>) => {
     updateSettings({ widget: { ...widgetPrefs(), ...patch } });
@@ -194,6 +201,11 @@ export default function Settings() {
         <T weight="black" size={18} tight>
           Stamp Card {Constants.expoConfig?.version}
         </T>
+        {serverVersion && (
+          <T size={13} color={t.muted}>
+            Server {serverVersion}
+          </T>
+        )}
         <Pressable onPress={() => void Linking.openURL("https://github.com/Taaqif/stampcard")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <T size={13} color={t.muted}>
             Open source (AGPL-3.0) · GitHub

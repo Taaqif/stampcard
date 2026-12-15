@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLogout, useMe } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import { useVersionLabel } from "@/lib/version";
 import { StampMark } from "./brand";
 
 export function RequireAuth() {
@@ -43,6 +44,7 @@ export function AppShell() {
 export function ProfileMenu() {
   const me = useMe().data!;
   const logout = useLogout();
+  const version = useVersionLabel();
   const initials = me.name
     .split(/\s+/)
     .map((p) => p[0])
@@ -95,6 +97,8 @@ export function ProfileMenu() {
         <DropdownMenuItem onSelect={() => void logout()}>
           <LogOut /> Sign out
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">{version}</p>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLogout, useMe, useServerInfo } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
+import { useVersionLabel } from "@/lib/version";
 
 function Section({ id, icon: Icon, title, children }: { id?: string; icon: typeof Home; title: string; children: React.ReactNode }) {
   return (
@@ -26,6 +27,7 @@ export function SettingsPage() {
   const me = useMe().data!;
   const info = useServerInfo().data;
   const logout = useLogout();
+  const version = useVersionLabel();
 
   useEffect(() => {
     if (window.location.hash) document.querySelector(window.location.hash)?.scrollIntoView();
@@ -48,7 +50,7 @@ export function SettingsPage() {
 
       </div>
       <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-        <p className="text-xs text-muted-foreground">Stamp Card {info?.version}</p>
+        <p className="text-xs text-muted-foreground">{version}</p>
         <Button variant="outline" className="h-12 w-full rounded-2xl font-bold sm:w-auto sm:px-8" onClick={() => void logout()}>
           <LogOut /> Sign out
         </Button>

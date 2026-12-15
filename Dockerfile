@@ -16,13 +16,18 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY packages ./packages
 COPY apps/server ./apps/server
 COPY apps/web ./apps/web
+# The release version (set by the Docker workflow from the tag), shown in the web app and by the server.
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 RUN pnpm build
 # Self-contained server folder with production dependencies only.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm --filter @stampcard/server deploy --prod /out
 
 # ---- runtime ----
 FROM node:22-alpine AS runtime
-ENV NODE_ENV=production \
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION \
+    NODE_ENV=production \
     PORT=3000 \
     WEB_DIST=/app/web
 WORKDIR /app

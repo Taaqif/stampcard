@@ -1,4 +1,5 @@
 import path from "node:path";
+import { version as packageVersion } from "./package.json";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -94,6 +95,8 @@ export default defineConfig({
       },
     }),
   ],
+  // The release version (APP_VERSION, set by the Docker build), else this package's.
+  define: { __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || packageVersion) },
   build: { chunkSizeWarningLimit: 2000 },
   resolve: {
     alias: [
