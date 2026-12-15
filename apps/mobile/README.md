@@ -43,6 +43,14 @@ base64 < stampcard-release.keystore | tr -d '\n' | gh secret set ANDROID_KEYSTOR
 gh secret set ANDROID_KEYSTORE_PASSWORD -R Taaqif/stampcard    # prompts for the password
 ```
 
+## Release (iOS)
+
+The same release also builds an **unsigned** `.ipa` (no Apple account needed) and attaches it. It can't be installed
+as is: people sideload it with [AltStore](https://altstore.io), SideStore or Sideloadly, which sign it with their own
+Apple ID. With a free Apple ID the app must be refreshed every 7 days, and the home-screen widgets may not work,
+because sideloading tools rewrite the identifiers the app and widget share. A paid Apple Developer account
+(TestFlight / App Store) avoids both.
+
 ## Layout
 
 ```

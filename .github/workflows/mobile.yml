@@ -1,7 +1,7 @@
-name: Android APK
+name: Mobile builds
 
-# Publishing a release tagged v<major>.<minor>.<patch> builds a signed APK and attaches it
-# to that release. A manual run builds the same APK as a workflow artifact, without releasing.
+# Publishing a release tagged v<major>.<minor>.<patch> builds a signed Android APK and an unsigned iOS IPA
+# (for sideloading) and attaches both to that release. A manual run builds them as workflow artifacts only.
 on:
   release:
     types: [published]
@@ -41,7 +41,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # versionName comes from the tag; versionCode is derived from it so it rises with each release.
+      # The version comes from the tag; the build number is derived from it so it rises with each release.
       - name: Set version from tag
         if: github.event_name == 'release'
         working-directory: apps/mobile
@@ -55,7 +55,7 @@ jobs:
           version="${TAG#v}"
           code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
           jq --arg v "$version" --argjson c "$code" \
-            '.expo.version = $v | .expo.android.versionCode = $c' app.json > app.json.tmp
+            '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring)' app.json > app.json.tmp
           mv app.json.tmp app.json
 
       - name: Build
@@ -94,3 +94,78 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" dist/*.apk --clobber
+
+  # No Apple account needed: the app is built with code signing off. People sideload it with AltStore, SideStore
+  # or Sideloadly, which sign it with their own Apple ID (free IDs expire after 7 days).
+  ios:
+    name: iOS IPA (unsigned)
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - run: pnpm install --frozen-lockfile
+
+      # The version comes from the tag; the build number is derived from it so it rises with each release.
+      - name: Set version from tag
+        if: github.event_name == 'release'
+        working-directory: apps/mobile
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]]; then
+            echo "::error::Tag must look like v1.2.3 (minor and patch up to 99), got $TAG"
+            exit 1
+          fi
+          version="${TAG#v}"
+          code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          jq --arg v "$version" --argjson c "$code" \
+            '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring)' app.json > app.json.tmp
+          mv app.json.tmp app.json
+
+      # Generates ios/ and runs `pod install`.
+      - name: Prebuild
+        run: pnpm --filter @stampcard/mobile exec expo prebuild -p ios
+
+      - name: Build
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild -workspace StampCard.xcworkspace -scheme StampCard \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/derived" -quiet \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package
+        env:
+          IPA_NAME: stampcard-${{ github.event.release.tag_name || github.sha }}-unsigned.ipa
+        run: |
+          app="$(ls -d "$RUNNER_TEMP"/derived/Build/Products/Release-iphoneos/*.app | head -n 1)"
+          test -d "$app/PlugIns/StampCardWidget.appex" || { echo "::error::Widget extension missing from $app"; exit 1; }
+          mkdir -p dist payload/Payload
+          cp -R "$app" payload/Payload/
+          (cd payload && zip -qry "../dist/$IPA_NAME" Payload)
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/*.ipa --clobber
