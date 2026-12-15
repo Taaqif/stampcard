@@ -9,27 +9,60 @@ type Props = {
   style?: React.CSSProperties;
 };
 
-/** Round badge: uploaded logo, or the card's initial in a ring like a stamp. Wide or tall logos keep their own shape (rounded rectangle, whole image) instead of being cropped to a circle. */
+/**
+ * Width ÷ height of each logo seen, by URL (a URL changes with the logo), kept across reloads. With it the logo
+ * has its shape from the first frame: no square box snapping wide once the image loads, which also threw off the
+ * card's open / close transition.
+ */
+const STORE = "stampcard-logo-ratios";
+const ratios: Map<string, number> = (() => {
+  try {
+    return new Map(Object.entries(JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, number>));
+  } catch {
+    return new Map();
+  }
+})();
+function remember(src: string, ratio: number) {
+  if (ratios.get(src) === ratio) return;
+  ratios.set(src, ratio);
+  // Oldest first in a Map: keep the newest few hundred.
+  while (ratios.size > 300) ratios.delete(ratios.keys().next().value!);
+  try {
+    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(ratios)));
+  } catch {
+    /* storage full: fine, it's only a hint */
+  }
+}
+
+/**
+ * The card's logo: square ones in a circle, wide or tall ones in a rounded box of their own shape (whole image,
+ * no padding, so nothing reads as a border). No logo: the initial in a ring like a stamp.
+ */
 export function CardLogo({ card, className, style }: Props) {
   const fg = readableOn(card.color);
-  const [ratio, setRatio] = useState(1);
+  const src = `/api/cards/${card.id}/logo?v=${encodeURIComponent(card.updatedAt)}`;
+  const [ratio, setRatio] = useState<number | undefined>(() => ratios.get(src));
   if (card.hasLogo) {
-    const round = ratio > 0.85 && ratio < 1.2;
+    const r = ratio ?? 1;
+    const round = r > 0.85 && r < 1.2;
     return (
       <img
         onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-          if (w && h) setRatio(w / h);
+          if (!w || !h) return;
+          remember(src, w / h);
+          setRatio(w / h);
         }}
-        src={`/api/cards/${card.id}/logo?v=${encodeURIComponent(card.updatedAt)}`}
+        src={src}
         alt=""
         loading="lazy"
-        style={{ ...(ratio > 1.2 ? { width: "auto", aspectRatio: Math.min(ratio, 2.2) } : null), ...style }}
-        className={cn(
-          "size-12 shrink-0 bg-white",
-          round ? "rounded-full object-cover" : "rounded-xl object-contain p-1",
-          className,
-        )}
+        style={{
+          ...(round ? null : { width: "auto", aspectRatio: Math.min(Math.max(r, 0.6), 3) }),
+          // Shape not known yet (first time this logo is seen): show it once it is, rather than resize it in view.
+          ...(ratio === undefined ? { opacity: 0 } : null),
+          ...style,
+        }}
+        className={cn("size-12 shrink-0 bg-white", round ? "rounded-full object-cover" : "rounded-xl object-contain", className)}
       />
     );
   }
