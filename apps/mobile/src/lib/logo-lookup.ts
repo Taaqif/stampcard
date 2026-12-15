@@ -141,3 +141,25 @@ export async function shrinkLogo(uri: string): Promise<string> {
     return uri;
   }
 }
+
+/** Download an image from a direct link and store it as a small PNG (same treatment as a picked photo). */
+export async function logoFromUrl(raw: string): Promise<string> {
+  const url = /^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`;
+  let res: Response;
+  try {
+    res = await get(url, 10_000, "image/*,*/*;q=0.5");
+  } catch {
+    throw new Error("Couldn't reach that link. Check the address and your connection.");
+  }
+  if (!res.ok) throw new Error(`The link returned an error (${res.status}).`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const ext = sniff(bytes);
+  if (!ext || bytes.length < 100) throw new Error("That link isn't a PNG, JPG, GIF, WebP or ICO image.");
+  if (bytes.length > 5 * MAX_IMAGE) throw new Error("That image is too large (over 5 MB).");
+  const dir = workDir();
+  const file = new File(dir, `url.${ext}`);
+  file.write(bytes);
+  const out = await shrinkLogo(file.uri);
+  if (out === file.uri) throw new Error("Couldn't read that image.");
+  return out;
+}

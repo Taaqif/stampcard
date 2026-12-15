@@ -158,6 +158,25 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
     setScanning(false);
   }, []);
 
+  const [logoUrl, setLogoUrl] = useState("");
+  const [fetchingUrl, setFetchingUrl] = useState(false);
+  /** Download a logo from a direct image link (through our server: browsers can't read other sites' images). */
+  async function logoFromUrl() {
+    if (!logoUrl.trim() || fetchingUrl) return;
+    setFetchingUrl(true);
+    try {
+      const c = await api<LogoLookupResult["candidates"][number]>("/logos/fetch", { method: "POST", body: { url: logoUrl } });
+      const blob = await (await fetch(c.dataUrl)).blob();
+      setSelectedCandidate(null);
+      await applyLogo(await shrinkImage(new File([blob], "logo", { type: c.mime })));
+      setLogoUrl("");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setFetchingUrl(false);
+    }
+  }
+
   async function chooseCandidate(list: LogoLookupResult["candidates"], index: number, themeColor?: string | null) {
     const c = list[index];
     if (!c) return;
@@ -233,7 +252,7 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
             <img
               src={logo.preview}
               alt=""
-              className="size-14 rounded-full bg-white object-cover ring-2 ring-white/80"
+              className="size-14 rounded-full bg-white object-cover ring-2 ring-white"
             />
           ) : (
             <div
@@ -423,6 +442,27 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
               </Button>
             )}
           </div>
+          {logoLookup && (
+            <div className="flex gap-2">
+              <Input
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void logoFromUrl();
+                  }
+                }}
+                placeholder="…or paste an image link"
+                inputMode="url"
+                autoCapitalize="none"
+                aria-label="Logo image link"
+              />
+              <Button type="button" variant="outline" disabled={!logoUrl.trim() || fetchingUrl} onClick={() => void logoFromUrl()}>
+                {fetchingUrl ? <Loader2 className="animate-spin" /> : "Download"}
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">

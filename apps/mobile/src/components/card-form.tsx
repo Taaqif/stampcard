@@ -20,11 +20,11 @@ import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type LogoCandidate, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
+import { type LogoCandidate, logoFromUrl, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
 import { fieldIcon } from "@/lib/field-icons";
 import { takeScan } from "@/lib/scan";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
@@ -66,6 +66,8 @@ export function CardForm({
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<LogoCandidate[]>([]);
+  const [logoUrl, setLogoUrl] = useState("");
+  const [fetchingUrl, setFetchingUrl] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [logo, setLogo] = useState<{ uri: string } | null>(initial?.logo ?? null);
   const [expiresOn, setExpiresOn] = useState<string | null>(initial?.expiresOn ?? null);
@@ -78,6 +80,14 @@ export function CardForm({
   const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const nameNow = useRef(name);
   nameNow.current = name;
+  // A new card starts on its name, keyboard up. (Not when the scanner opens first: it is focused after the scan.)
+  // A beat after mount: Android drops focus requested while the screen is still sliding in.
+  useEffect(() => {
+    if (initial || startWithScan) return;
+    const id = setTimeout(() => nameRef.current?.focus(), 350);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const effectiveFormat: BarcodeFormat | null = format === "auto" ? (number.trim() ? guessBarcodeFormat(number) : "CODE_128") : format;
@@ -155,6 +165,20 @@ export function CardForm({
       if (!quiet) setLookupNote(e instanceof Error ? e.message : "Couldn't find a logo.");
     } finally {
       setLookingUp(false);
+    }
+  };
+
+  const useLogoUrl = async () => {
+    if (!logoUrl.trim() || fetchingUrl) return;
+    setFetchingUrl(true);
+    setLookupNote(null);
+    try {
+      setLogo({ uri: await logoFromUrl(logoUrl) });
+      setLogoUrl("");
+    } catch (e) {
+      setLookupNote(e instanceof Error ? e.message : "Couldn't download that image.");
+    } finally {
+      setFetchingUrl(false);
     }
   };
 
@@ -358,6 +382,27 @@ export function CardForm({
             <View style={{ flexDirection: "row", gap: 8 }}>
               <Button title={logo ? "Replace" : "Upload"} icon={ImagePlus} variant="outline" onPress={() => void pickLogo()} style={{ flex: 1 }} />
               {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => setLogo(null)} style={{ flex: 1 }} />}
+            </View>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={logoUrl}
+                  onChangeText={setLogoUrl}
+                  onSubmitEditing={() => void useLogoUrl()}
+                  placeholder="…or paste an image link"
+                  autoCapitalize="none"
+                  keyboardType="url"
+                  autoCorrect={false}
+                  returnKeyType="go"
+                />
+              </View>
+              <Pressable
+                onPress={() => void useLogoUrl()}
+                disabled={!logoUrl.trim() || fetchingUrl}
+                style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, justifyContent: "center", opacity: logoUrl.trim() ? 1 : 0.5 }}
+              >
+                {fetchingUrl ? <ActivityIndicator size="small" color={t.text} /> : <T weight="bold" size={14}>Download</T>}
+              </Pressable>
             </View>
           </Field>
 

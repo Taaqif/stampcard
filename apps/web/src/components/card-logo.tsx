@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Card } from "@stampcard/shared";
 import { readableOn } from "@/lib/color";
 import { cn } from "@/lib/utils";
@@ -8,17 +9,27 @@ type Props = {
   style?: React.CSSProperties;
 };
 
-/** Round badge: uploaded logo, or the card's initial in a ring like a stamp. */
+/** Round badge: uploaded logo, or the card's initial in a ring like a stamp. Wide or tall logos keep their own shape (rounded rectangle, whole image) instead of being cropped to a circle. */
 export function CardLogo({ card, className, style }: Props) {
   const fg = readableOn(card.color);
+  const [ratio, setRatio] = useState(1);
   if (card.hasLogo) {
+    const round = ratio > 0.85 && ratio < 1.2;
     return (
       <img
+        onLoad={(e) => {
+          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+          if (w && h) setRatio(w / h);
+        }}
         src={`/api/cards/${card.id}/logo?v=${encodeURIComponent(card.updatedAt)}`}
         alt=""
         loading="lazy"
-        style={style}
-        className={cn("size-12 shrink-0 rounded-full bg-white object-cover ring-2 ring-white/80", className)}
+        style={{ ...(ratio > 1.2 ? { width: "auto", aspectRatio: Math.min(ratio, 2.2) } : null), ...style }}
+        className={cn(
+          "size-12 shrink-0 bg-white ring-2 ring-white",
+          round ? "rounded-full object-cover" : "rounded-xl object-contain p-1",
+          className,
+        )}
       />
     );
   }

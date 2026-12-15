@@ -119,3 +119,22 @@ export async function lookupLogos(website: string): Promise<LogoLookupResult> {
   }
   return { themeColor, candidates: results };
 }
+
+/** One image from a direct link, as a data URL (the caller re-encodes it, so ICO is unpacked to PNG here). */
+export async function fetchLogoFromUrl(raw: string): Promise<LogoLookupResult["candidates"][number]> {
+  const img = await safeFetch(normalizeWebsite(raw), { maxBytes: MAX_IMAGE * 5, timeoutMs: 8000, accept: "image/*" });
+  if (img.status !== 200) throw new SafeFetchError(`The link returned an error (${img.status})`);
+  let data = img.body;
+  let mime = sniffImage(data);
+  if (!mime || data.length < 100) throw new SafeFetchError("That link isn't a PNG, JPG, GIF, WebP or ICO image");
+  if (mime === "image/x-icon") {
+    const png = extractLargestPngFromIco(data);
+    if (png) {
+      data = png;
+      mime = "image/png";
+    }
+  }
+  const size = imageSize(data, mime);
+  if (!size) throw new SafeFetchError("Couldn't read that image");
+  return { dataUrl: `data:${mime};base64,${data.toString("base64")}`, mime, width: size.width, height: size.height, kind: "icon", source: img.url.href };
+}
