@@ -18,6 +18,7 @@ import {
 } from "@stampcard/shared";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
@@ -82,6 +83,8 @@ export function CardForm({
   const effectiveFormat: BarcodeFormat | null = format === "auto" ? (number.trim() ? guessBarcodeFormat(number) : "CODE_128") : format;
   const cardColor = color || "#171717";
   const fg = readableOn(cardColor);
+  // The coloured header scrolls away: its contrasting status bar only applies while it is at the top.
+  const [atTop, setAtTop] = useState(true);
 
   // Coming back from the scanner: take what it read.
   useFocusEffect(
@@ -176,7 +179,13 @@ export function CardForm({
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior="padding">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <StatusBar style={(atTop ? fg === "#ffffff" : t.scheme === "dark") ? "light" : "dark"} />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={(e) => setAtTop(e.nativeEvent.contentOffset.y < insets.top + 8)}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+      >
         {/* Live preview in the card's colour. */}
         <Animated.View layout={LinearTransition} style={{ backgroundColor: cardColor, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 24 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
@@ -212,7 +221,10 @@ export function CardForm({
           </View>
           {effectiveFormat && number.trim() !== "" && (
             <Animated.View entering={FadeIn} style={{ marginTop: 20, backgroundColor: "#fff", borderRadius: 20, padding: 16, alignItems: "center" }}>
-              <Barcode format={effectiveFormat} value={number.trim()} retailText width={280} maxHeight={150} />
+              <Barcode format={effectiveFormat} value={number.trim()} width={280} maxHeight={150} />
+              <T weight="monoBold" size={18} color="#0a0a0a" style={{ marginTop: 12, letterSpacing: 1.5, textAlign: "center" }}>
+                {number.trim()}
+              </T>
             </Animated.View>
           )}
         </Animated.View>
