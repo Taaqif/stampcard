@@ -1,10 +1,11 @@
-import { Stack } from "expo-router";
+import { router, Stack, usePathname, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { bootstrap } from "@/lib/bootstrap";
+import { useSettings } from "@/lib/settings";
 import { useTheme } from "@/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
@@ -13,6 +14,16 @@ bootstrap();
 
 export default function RootLayout() {
   const t = useTheme();
+  const { onboarded } = useSettings();
+  const pathname = usePathname();
+  const navReady = !!useRootNavigationState()?.key;
+  // Before the first-launch choice (this phone, or a server) nothing else makes sense, wherever a link pointed:
+  // a widget's "add a card" tap after the app's data was cleared, a card link, a pairing link without a server…
+  useEffect(() => {
+    if (!navReady || onboarded) return;
+    if (["/", "/welcome", "/connect", "/pair"].includes(pathname)) return;
+    router.replace("/welcome");
+  }, [navReady, onboarded, pathname]);
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(t.bg);
   }, [t.bg]);
