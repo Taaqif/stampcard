@@ -174,6 +174,7 @@ export default function Settings() {
         <SectionTitle>Wallet widget</SectionTitle>
         <Panel>
           <View style={{ gap: 20 }}>
+            {Platform.OS === "android" && <WidgetPreviewSlot />}
             <Field label="Border" hint="Where the card's colour goes around the barcode.">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <Chip label="Colour top" active={w.border === "bleed"} onPress={() => setWidget({ border: "bleed" })} />
@@ -290,6 +291,12 @@ function Stepper({ value, min, max, unit, onChange }: { value: number; min: numb
       {btn(Plus, "More", value + 1, value >= max)}
     </View>
   );
+}
+
+/** Android only: the widget is drawn by the same code as the real one, which iOS (SwiftUI) doesn't share. */
+function WidgetPreviewSlot() {
+  const { WidgetPrefsPreview } = require("@/widgets/android/preview") as typeof import("@/widgets/android/preview");
+  return <WidgetPrefsPreview />;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
