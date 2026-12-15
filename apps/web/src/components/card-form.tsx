@@ -252,7 +252,7 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
             <img
               src={logo.preview}
               alt=""
-              className="size-14 rounded-full bg-white object-cover ring-2 ring-white"
+              className="size-14 rounded-full bg-white object-cover"
             />
           ) : (
             <div

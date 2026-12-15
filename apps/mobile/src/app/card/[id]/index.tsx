@@ -162,7 +162,7 @@ export default function CardScreen() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
   const share = () => void Share.share({ title: card.name, message: `${card.name}\n${pretty}` });
-  const codeWidth = Math.min(W - 48, 420);
+  const codeWidth = Math.min(W - 40, 520);
 
   return (
     <View style={{ flex: 1 }}>

@@ -26,7 +26,7 @@ export function CardLogo({ card, className, style }: Props) {
         loading="lazy"
         style={{ ...(ratio > 1.2 ? { width: "auto", aspectRatio: Math.min(ratio, 2.2) } : null), ...style }}
         className={cn(
-          "size-12 shrink-0 bg-white ring-2 ring-white",
+          "size-12 shrink-0 bg-white",
           round ? "rounded-full object-cover" : "rounded-xl object-contain p-1",
           className,
         )}

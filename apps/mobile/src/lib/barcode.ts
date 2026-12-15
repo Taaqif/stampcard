@@ -2,6 +2,13 @@ import { BARCODE_2D, BWIP_ID, encoderText, quietModules, RETAIL_FORMATS, retailA
 import { toSVG } from "bwip-js/generic";
 
 
+/**
+ * White kept beside the bars inside the image, in modules. Small on purpose: the white panel / screen around the code
+ * supplies the rest, so the bars fill as much of the width as possible without touching the edge.
+ */
+const QUIET = 4;
+const quiet = (format: BarcodeFormat) => Math.min(quietModules(format), QUIET);
+
 export type RenderedBarcode = { svg: string; width: number; height: number; is2d: boolean; bars?: [number, number, number][] };
 
 const cache = new Map<string, RenderedBarcode | { error: string }>();
@@ -28,10 +35,10 @@ export function renderBarcode(format: BarcodeFormat, value: string, opts: { colo
       includetext: retail,
       ...(retail ? { textsize: 9, textgaps: 2 } : {}),
       // White either side of the bars (the quiet zone), except in decorative tinted previews.
-      paddingwidth: opts.color ? 0 : quietModules(format),
+      paddingwidth: opts.color ? 0 : quiet(format),
       paddingheight: 0,
     });
-    const art = retail ? retailArt(svg, 3, opts.color ? 0 : 11) : null;
+    const art = retail ? retailArt(svg, 3, opts.color ? 0 : QUIET) : null;
     if (art) svg = art.svg;
     if (opts.color) svg = svg.replaceAll("#000000", opts.color);
     const m = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(svg);

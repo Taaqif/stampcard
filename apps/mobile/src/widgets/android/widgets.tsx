@@ -242,7 +242,7 @@ function CodePanel({
   if (f) {
     const r = renderBarcode(f, card.number);
     if (!("error" in r)) {
-      const maxW = width - 32;
+      const maxW = width - 16;
       const maxH = height - 24 - (underNumber ? 18 : 0);
       let w = r.is2d ? Math.min(maxW, maxH) : maxW;
       let h = (w * r.height) / r.width;

@@ -35,8 +35,6 @@ export function CardLogo({
             borderRadius: round ? size / 2 : size * 0.24,
             backgroundColor: "#fff",
             overflow: "hidden",
-            borderWidth: 2,
-            borderColor: "#fff",
           },
           style,
         ]}

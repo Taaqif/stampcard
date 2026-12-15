@@ -172,7 +172,7 @@ struct BarcodePanel: View {
       }
     }
     // Never to the edge: space either side of the barcode.
-    .padding(.horizontal, 20)
+    .padding(.horizontal, 12)
     .padding(.vertical, 12)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

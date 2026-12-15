@@ -25,6 +25,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LogoCandidate, logoFromUrl, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
+import { dominantColor } from "@/lib/logo-color";
 import { fieldIcon } from "@/lib/field-icons";
 import { takeScan } from "@/lib/scan";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
@@ -60,6 +61,9 @@ export function CardForm({
   const [color, setColor] = useState(initial?.color ?? "");
   /** Where the colour came from. A new card gets one from its name once (on blur), never while typing. */
   const [colorSource, setColorSource] = useState<"default" | "auto" | "brand" | "user">(initial?.color ? "user" : "default");
+  // Read after awaits (logo colour detection), where the state captured by a closure may be stale.
+  const colorSourceRef = useRef(colorSource);
+  colorSourceRef.current = colorSource;
   const [hexText, setHexText] = useState(initial?.color ?? "");
   /** Colours found on the merchant's website, offered as extra swatches. */
   const [brandColors, setBrandColors] = useState<string[]>([]);
@@ -116,7 +120,7 @@ export function CardForm({
 
   const pickLogo = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.9 });
-    if (!res.canceled && res.assets[0]) setLogo({ uri: await shrinkLogo(res.assets[0].uri) });
+    if (!res.canceled && res.assets[0]) await applyLogo(await shrinkLogo(res.assets[0].uri));
   };
 
   const pickColor = (c: string) => {
@@ -143,6 +147,28 @@ export function CardForm({
     } else setHexText(color);
   };
 
+  /** Offer brand colours (site theme colour first, then the logo's own) and apply the best if the colour wasn't chosen by hand. */
+  const suggestColors = (found: (string | null | undefined)[]) => {
+    const usable = found.filter((c): c is string => !!c && isUsableCardColor(c)).map((c) => c.toLowerCase());
+    if (!usable.length) return;
+    setBrandColors((prev) => {
+      const next = [...prev];
+      for (const c of usable) if (!next.some((p) => similarColor(p, c))) next.push(c);
+      return next;
+    });
+    if (colorSourceRef.current === "default" || colorSourceRef.current === "auto") {
+      setColor(usable[0]!);
+      setHexText(usable[0]!);
+      setColorSource("brand");
+    }
+  };
+
+  /** Every logo change (found on the website, a link, a photo, a candidate): set it and pick up its colour. */
+  const applyLogo = async (uri: string, themeColor?: string | null) => {
+    setLogo({ uri });
+    suggestColors([themeColor, await dominantColor(uri)]);
+  };
+
   /** Read the merchant's website for logos (and its brand colour). Quiet = the automatic try on blur. */
   const findLogo = async (quiet = false) => {
     if (!website.trim() || lookingUp) return;
@@ -151,16 +177,7 @@ export function CardForm({
     try {
       const r = await lookupLogos(website);
       setCandidates(r.candidates);
-      setLogo({ uri: r.candidates[0]!.uri });
-      if (r.themeColor && isUsableCardColor(r.themeColor)) {
-        const c = r.themeColor.toLowerCase();
-        setBrandColors((prev) => (prev.some((p) => similarColor(p, c)) ? prev : [c, ...prev]));
-        if (colorSource === "default" || colorSource === "auto") {
-          setColor(c);
-          setHexText(c);
-          setColorSource("brand");
-        }
-      }
+      await applyLogo(r.candidates[0]!.uri, r.themeColor);
     } catch (e) {
       if (!quiet) setLookupNote(e instanceof Error ? e.message : "Couldn't find a logo.");
     } finally {
@@ -173,7 +190,7 @@ export function CardForm({
     setFetchingUrl(true);
     setLookupNote(null);
     try {
-      setLogo({ uri: await logoFromUrl(logoUrl) });
+      await applyLogo(await logoFromUrl(logoUrl));
       setLogoUrl("");
     } catch (e) {
       setLookupNote(e instanceof Error ? e.message : "Couldn't download that image.");
@@ -322,7 +339,7 @@ export function CardForm({
                     return (
                       <Pressable
                         key={c.uri}
-                        onPress={() => setLogo({ uri: c.uri })}
+                        onPress={() => void applyLogo(c.uri)}
                         accessibilityLabel={`Use logo ${i + 1} (${c.width}×${c.height})`}
                         style={{ width: 80, alignItems: "center", gap: 6, padding: 8, borderRadius: 18, borderWidth: active ? 2 : 1, borderColor: active ? t.text : t.border }}
                       >
