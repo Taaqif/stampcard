@@ -69,8 +69,9 @@ docker compose -f docker-compose.sample.yml up -d
 Open `http://localhost:3000`. The first account you create becomes the admin. This serves plain HTTP, for trying
 it out. Camera scanning from a phone needs HTTPS: see below for a full deployment.
 
-`.env` can also hold `PUBLIC_URL` (the address you actually open, if not localhost) and any setting from
-[.env.example](.env.example). If you type your own password, avoid characters such as `/ @ : #`, which can break
+`.env` can also hold `PUBLIC_URL` (the address you actually open, if not localhost) and any other setting, including
+single sign-on: [docker-compose.sample.env](docker-compose.sample.env) lists them all, commented out, with their
+defaults ([.env.example](.env.example) is the same list for the full setup). If you type your own password, avoid characters such as `/ @ : #`, which can break
 the database URL. Postgres only reads `POSTGRES_PASSWORD` when it first creates the database. To change it later,
 run this, update `.env`, then run `up -d` again:
 

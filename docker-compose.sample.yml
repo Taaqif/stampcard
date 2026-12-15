@@ -1,7 +1,8 @@
 # Minimal stack for trying Stamp Card: the published image and Postgres, plain HTTP on :3000.
 #   echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > .env
 #   docker compose -f docker-compose.sample.yml up -d
-# For HTTPS and a full configuration use docker-compose.yml.
+# Settings (single sign-on, sign-ups, limits…) go in .env: copy docker-compose.sample.env, which lists them all. The
+# app loads the whole file, so nothing here needs editing. For HTTPS and a full configuration use docker-compose.yml.
 services:
   db:
     image: postgres:17-alpine
@@ -26,6 +27,18 @@ services:
     environment:
       DATABASE_URL: postgres://stampcard:${POSTGRES_PASSWORD}@db:5432/stampcard
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000} # the address you actually open
+      # Optional settings. They normally live in .env (see docker-compose.sample.env); uncomment here instead if you
+      # prefer. A value set here wins over .env.
+      # INSTANCE_NAME: Stamp Card
+      # AUTH_REGISTRATION_ENABLED: "false"   # let anyone sign up after the first account
+      # AUTH_LOCAL_ENABLED: "false"          # SSO only
+      # UPDATE_CHECK_ENABLED: "false"        # no "new release" check against GitHub
+      # Single sign-on (OIDC). Redirect URI at your provider: <PUBLIC_URL>/api/auth/oidc/callback
+      # OIDC_ENABLED: "true"
+      # OIDC_ISSUER: https://auth.example.com/application/o/stampcard/
+      # OIDC_CLIENT_ID: stampcard
+      # OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}   # keep the secret itself in .env
+      # OIDC_ADMIN_GROUP: stampcard-admins          # members become admins
     depends_on:
       db:
         condition: service_healthy
