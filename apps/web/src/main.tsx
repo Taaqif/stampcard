@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { isOfflineError, setUnauthorizedHandler } from "@/lib/api";
 import { CACHE_BUSTER, clearOfflineData, OFFLINE_MAX_AGE, persister, shouldPersistQuery } from "@/lib/offline";
 import { OfflineIndicator } from "@/components/offline-indicator";
+import { registerServiceWorker } from "@/lib/service-worker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { EditCardPage, NewCardPage } from "@/routes/card-edit";
 import { CardViewPage } from "@/routes/card-view";
@@ -85,6 +86,8 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+registerServiceWorker();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

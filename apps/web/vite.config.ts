@@ -34,6 +34,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
+      // Registered by src/lib/service-worker.ts, which also reloads the app onto a new release.
+      injectRegister: false,
       includeAssets: ["favicon.svg", "favicon-32.png", "apple-touch-icon.png", "brand/*.svg"],
       manifest: {
         id: "/",
@@ -59,10 +61,30 @@ export default defineConfig({
         // App shell (incl. lazy chunks such as the scanner and the fonts) is precached, so the app opens offline.
         globPatterns: ["**/*.{js,css,html,woff2,svg,png,ico,webmanifest}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        // No navigateFallback (vite-plugin-pwa adds one unless it's null): it would answer every page load from
+        // the precached, possibly old, shell. Page loads are handled by the "app-shell" route below.
+        navigateFallback: null,
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            // Page loads: the server's index.html whenever it answers, so a reload always runs the latest release.
+            // Offline (or no answer in 4s): the last shell seen, else the precached one. Every route is the same
+            // SPA shell, so they share one cache entry.
+            urlPattern: ({ request, url }) => request.mode === "navigate" && !url.pathname.startsWith("/api/"),
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "app-shell",
+              networkTimeoutSeconds: 4,
+              cacheableResponse: { statuses: [200] },
+              plugins: [
+                { cacheKeyWillBeUsed: async () => "/index.html" },
+                {
+                  handlerDidError: async () =>
+                    (await caches.match("/index.html", { ignoreSearch: true })) ?? Response.error(),
+                },
+              ],
+            },
+          },
           {
             // Logo URLs carry ?v=<updatedAt>, so a given URL never changes: serve from cache first.
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/api\/cards\/[^/]+\/logo$/.test(url.pathname),
