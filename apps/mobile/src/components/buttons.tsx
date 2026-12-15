@@ -73,6 +73,7 @@ export function Button({
   loading,
   disabled,
   style,
+  color,
 }: {
   title: string;
   icon?: LucideIcon;
@@ -81,10 +82,12 @@ export function Button({
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
+  /** Text and icon colour, for buttons on a surface that ignores the theme (the camera). */
+  color?: string;
 }) {
   const t = useTheme();
   const bg = variant === "primary" ? t.primary : variant === "danger" ? t.danger : "transparent";
-  const fg = variant === "primary" ? t.primaryText : variant === "danger" ? "#fff" : t.text;
+  const fg = color ?? (variant === "primary" ? t.primaryText : variant === "danger" ? "#fff" : t.text);
   return (
     <PressScale
       onPress={() => {

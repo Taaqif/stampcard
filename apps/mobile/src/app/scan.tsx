@@ -68,16 +68,20 @@ export default function Scan() {
             Scan your card
           </T>
           <T color="#a1a1a1" style={{ textAlign: "center" }}>
-            Stamp Card needs the camera to read the barcode. The picture never leaves your phone.
+            {permission && !permission.canAskAgain
+              ? "Camera access is off for Stamp Card. Android only shows its permission prompt a couple of times, so now it has to be switched on in Settings → Permissions → Camera. Or scan from a photo instead."
+              : "Stamp Card needs the camera to read the barcode. The picture never leaves your phone."}
           </T>
           {permission && (
             <Button
               title={permission.canAskAgain ? "Allow camera" : "Open settings"}
               onPress={() => (permission.canAskAgain ? void requestPermission() : void Linking.openSettings())}
               style={{ backgroundColor: "#fff", alignSelf: "stretch" }}
+              color="#0a0a0a"
             />
           )}
-          <Button title="Type the number instead" variant="ghost" onPress={() => router.back()} style={{ alignSelf: "stretch" }} />
+          <Button title="Scan from a photo" variant="outline" icon={ImageIcon} onPress={() => void fromPhoto()} style={{ alignSelf: "stretch", borderColor: "#525252" }} color="#fff" />
+          <Button title="Type the number instead" variant="ghost" onPress={() => router.back()} style={{ alignSelf: "stretch" }} color="#fff" />
         </View>
       )}
 
