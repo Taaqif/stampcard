@@ -35,10 +35,17 @@ export const WIDGET_STYLE = {
   pad: 7,
   /** Space between the barcode panel and the card list. */
   gap: 20,
+  /**
+   * Space under the card list. In a widget stack the launcher draws its page dots over the bottom edge of the
+   * widget, so the cards stay clear of them.
+   */
+  bottomPad: 18,
   panelRadius: 20,
   /** Card list (Wallet widget). */
   columns: 2,
   maxRows: 3,
+  /** Most cards listed (the rows and columns above are the other limit). */
+  maxCards: 6,
   rowHeight: 41,
   rowGap: 5,
   /** Capped at half the row height: the maximum (99) always gives a full pill. */
@@ -72,6 +79,8 @@ export const WIDGET_STYLE = {
   cardStamp: "panel" as "panel" | "label" | "none",
   cardStampCorner: "bottom-right" as Corner,
   cardStampInset: 2,
+  /** Print the number on the barcode (EAN/UPC). Off hides every number except when there is no barcode at all. */
+  showNumber: true,
   /** Number under linear (1D) codes that don't print their own digits. Never under 2D codes. */
   numberUnder1d: true,
 };
@@ -228,13 +237,13 @@ function CodePanel({
   }
   const f = card.barcodeFormat;
   const is2d = !!f && (BARCODE_2D.has(f) || f === "PDF_417");
-  const showNumber = !f || (s.numberUnder1d && !is2d && !digitsInBarcode(f, card.number));
+  const underNumber = !f || (s.showNumber && s.numberUnder1d && !is2d && !digitsInBarcode(f, card.number));
   let code: { svg: string; w: number; h: number } | null = null;
   if (f) {
-    const r = renderBarcode(f, card.number, { retailText: true });
+    const r = renderBarcode(f, card.number, { retailText: s.showNumber });
     if (!("error" in r)) {
       const maxW = width - 32;
-      const maxH = height - 24 - (showNumber ? 18 : 0);
+      const maxH = height - 24 - (underNumber ? 18 : 0);
       let w = r.is2d ? Math.min(maxW, maxH) : maxW;
       let h = (w * r.height) / r.width;
       if (h > maxH) {
@@ -268,7 +277,7 @@ function CodePanel({
         }}
       >
         {code && <SvgWidget svg={code.svg} style={{ width: code.w, height: code.h }} />}
-        {(showNumber || !code) && (
+        {(underNumber || !code) && (
           <TextWidget
             text={formatCardNumber(card.number, f)}
             maxLines={1}
@@ -471,10 +480,11 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   const cols = width >= 250 ? Math.max(1, s.columns) : 1;
   const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
   // Room for the barcode panel once the list (and padding, or the coloured bleed around it) is taken out.
-  const codeH = (r: number) => (bleed ? height - fw * 2 - (r ? listH(r) + s.pad : 0) : height - s.pad * 2 - listH(r));
-  let rows = Math.min(s.maxRows, Math.ceil(cards.length / cols));
+  const below = (r: number) => (r ? s.bottomPad : s.pad);
+  const codeH = (r: number) => (bleed ? height - fw * 2 - (r ? listH(r) + s.bottomPad : 0) : height - s.pad - below(r) - listH(r));
+  let rows = Math.min(s.maxRows, Math.ceil(Math.min(cards.length, s.maxCards) / cols));
   while (rows > 0 && codeH(rows) < MIN_CODE) rows--;
-  const shownCards = cards.slice(0, rows * cols);
+  const shownCards = cards.slice(0, Math.min(s.maxCards, rows * cols));
   const grid: LocalCard[][] = [];
   for (let i = 0; i < shownCards.length; i += cols) grid.push(shownCards.slice(i, i + cols));
   // Explicit widths: Android shares flex space out *after* each child's content size, so with `flex` a card
@@ -544,7 +554,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
               style={{
                 width: "match_parent",
                 paddingHorizontal: s.pad,
-                paddingBottom: s.pad,
+                paddingBottom: s.bottomPad,
               }}
             >
               {list}
@@ -561,7 +571,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
         height: "match_parent",
         backgroundColor: hex(p.bg),
         borderRadius: s.radius,
-        padding: s.pad,
+        paddingHorizontal: s.pad,
+        paddingTop: s.pad,
+        paddingBottom: below(rows),
       }}
     >
       <CodePanel

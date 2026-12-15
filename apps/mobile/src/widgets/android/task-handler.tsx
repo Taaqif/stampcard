@@ -1,15 +1,20 @@
 import type { WidgetInfo, WidgetTaskHandlerProps } from "react-native-android-widget";
 import { invalidateCards } from "@/lib/cards";
+import { reloadSettings } from "@/lib/settings";
 import { forgetWidget, setWidgetCard, widgetCard, widgetCards } from "../data";
+import { widgetStyle } from "../prefs";
 import { CardWidget, FavouritesWidget, SELECT } from "./widgets";
 
 export function renderAndroidWidget(info: WidgetInfo) {
   const { width, height, widgetId } = info;
+  // The app may have changed the settings since this JS context last read them.
+  reloadSettings();
+  const style = widgetStyle();
   if (info.widgetName === "Card") {
     const card = widgetCard(widgetId);
     return {
-      light: <CardWidget card={card} width={width} height={height} dark={false} />,
-      dark: <CardWidget card={card} width={width} height={height} dark />,
+      light: <CardWidget card={card} width={width} height={height} dark={false} style={style} />,
+      dark: <CardWidget card={card} width={width} height={height} dark style={style} />,
     };
   }
   // Favourites: the card last tapped in this widget, else the first one.
@@ -17,8 +22,8 @@ export function renderAndroidWidget(info: WidgetInfo) {
   const picked = widgetCard(widgetId);
   const shown = (picked && cards.find((c) => c.id === picked.id)) ?? cards[0] ?? null;
   return {
-    light: <FavouritesWidget shown={shown} cards={cards} width={width} height={height} dark={false} />,
-    dark: <FavouritesWidget shown={shown} cards={cards} width={width} height={height} dark />,
+    light: <FavouritesWidget shown={shown} cards={cards} width={width} height={height} dark={false} style={style} />,
+    dark: <FavouritesWidget shown={shown} cards={cards} width={width} height={height} dark style={style} />,
   };
 }
 

@@ -13,6 +13,19 @@ export type ServerLink = {
   needsReconnect: boolean;
 };
 
+/** How the Android widgets look. Local to this phone (never synced). */
+export type WidgetPrefs = {
+  /** Wallet widget: where the shown card's colour goes. "none" = a plain white barcode panel. */
+  border: "bleed" | "frame" | "background" | "none";
+  /** Thickness of the coloured border, in dp (bleed and frame). */
+  borderWidth: number;
+  /** Print the number on the barcode. */
+  showNumber: boolean;
+  /** Cards listed under the barcode in the Wallet widget (0 = just the barcode). */
+  favourites: number;
+};
+export const WIDGET_DEFAULTS: WidgetPrefs = { border: "bleed", borderWidth: 6, showNumber: true, favourites: 6 };
+
 export type Settings = {
   /** First-launch choice made (local or server). */
   onboarded: boolean;
@@ -21,9 +34,11 @@ export type Settings = {
   /** Your name in local mode (shown on the avatar). */
   name: string;
   server: ServerLink | null;
+  /** Only what was changed from WIDGET_DEFAULTS; read it through widgetPrefs(). */
+  widget: Partial<WidgetPrefs>;
 };
 
-const DEFAULTS: Settings = { onboarded: false, layout: "centered", sort: "name", name: "", server: null };
+const DEFAULTS: Settings = { onboarded: false, layout: "centered", sort: "name", name: "", server: null, widget: {} };
 
 function read(): Settings {
   const raw = kvGet("settings");
@@ -40,6 +55,13 @@ const listeners = new Set<() => void>();
 
 export function getSettings(): Settings {
   return (current ??= read());
+}
+
+export const widgetPrefs = (s: Settings = getSettings()): WidgetPrefs => ({ ...WIDGET_DEFAULTS, ...s.widget });
+
+/** Forget the cached copy so the next read comes from SQLite: widgets run in their own JS context. */
+export function reloadSettings() {
+  current = null;
 }
 
 export function updateSettings(patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) {

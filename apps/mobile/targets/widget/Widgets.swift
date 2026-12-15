@@ -92,10 +92,11 @@ func cardURL(_ card: WidgetCard) -> URL { URL(string: "stampcard://card/\(card.i
 
 struct Palette {
   let bg: Color, fg: Color, chip: Color, chipFg: Color, chipOn: Color, chipOnFg: Color
-  init(_ scheme: ColorScheme) {
+  /// `card`: the widget takes that card's colours (the "Whole widget" border setting).
+  init(_ scheme: ColorScheme, card: WidgetCard? = nil) {
     let dark = scheme == .dark
-    bg = Color(hex: dark ? "#0F1115" : "#ffffff")
-    fg = Color(hex: dark ? "#ffffff" : "#0F1115")
+    bg = card.map { Color(hex: $0.color) } ?? Color(hex: dark ? "#0F1115" : "#ffffff")
+    fg = card.map { Color(hex: $0.fg) } ?? Color(hex: dark ? "#ffffff" : "#0F1115")
     chip = Color(hex: dark ? "#1d1f26" : "#f1f1f3")
     chipFg = Color(hex: dark ? "#f4f4f5" : "#0F1115")
     chipOn = Color(hex: dark ? "#f5f3f0" : "#0F1115")
@@ -117,14 +118,14 @@ struct Initial: View {
 
 struct WidgetHeader: View {
   let card: WidgetCard
-  let p: Palette
+  let fg: Color
   let badge: Bool
   var body: some View {
     HStack(spacing: 10) {
       Initial(card: card, size: 28)
       Text(card.name)
         .font(.system(size: 15, weight: .bold))
-        .foregroundStyle(p.fg)
+        .foregroundStyle(fg)
         .lineLimit(1)
       Spacer(minLength: 4)
       if badge {
@@ -140,28 +141,42 @@ struct WidgetHeader: View {
   }
 }
 
-/// The barcode on white; formats Core Image can't draw show the number instead.
+/// The barcode on white; formats Core Image can't draw show the number instead. `border`: a coloured frame around it.
 struct BarcodePanel: View {
   let card: WidgetCard
+  var border: Color? = nil
+  var borderWidth: CGFloat = 0
+  var showNumber = true
+
   var body: some View {
-    Group {
-      if let image = BarcodeImage.make(format: card.format, value: card.number) {
+    let image = BarcodeImage.make(format: card.format, value: card.number)
+    VStack(spacing: 4) {
+      if let image {
         Image(uiImage: image)
           .interpolation(.none)
           .resizable()
           .aspectRatio(contentMode: .fit)
-          .padding(12)
+        // Code 128 is drawn without its digits, so print them underneath.
+        if showNumber && card.format == "CODE_128" {
+          Text(card.number)
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .foregroundStyle(.black)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+        }
       } else {
         Text(card.number)
           .font(.system(size: 20, weight: .bold, design: .monospaced))
           .foregroundStyle(.black)
           .lineLimit(1)
           .minimumScaleFactor(0.5)
-          .padding(12)
       }
     }
+    .padding(12)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    .padding(borderWidth)
+    .background(border ?? Color.clear, in: RoundedRectangle(cornerRadius: 20 + borderWidth, style: .continuous))
   }
 }
 
@@ -201,8 +216,8 @@ struct CardWidgetView: View {
     let p = Palette(scheme)
     if let card = entry.card {
       VStack(spacing: 10) {
-        WidgetHeader(card: card, p: p, badge: family != .systemSmall)
-        BarcodePanel(card: card)
+        WidgetHeader(card: card, fg: p.fg, badge: family != .systemSmall)
+        BarcodePanel(card: card, showNumber: WidgetPrefs.load().showNumber)
       }
       .containerBackground(for: .widget) { p.bg }
       .widgetURL(cardURL(card))
@@ -222,23 +237,48 @@ struct ListWidgetView: View {
   @Environment(\.colorScheme) var scheme
 
   var body: some View {
-    let p = Palette(scheme)
+    let prefs = WidgetPrefs.load()
+    let p = Palette(scheme, card: prefs.border == "background" ? entry.shown : nil)
     if let shown = entry.shown {
-      // Large: two rows of cards under the barcode; medium has room for the barcode only.
-      let chips = Array(entry.cards.prefix(family == .systemLarge ? 4 : 0))
+      // Large: rows of cards under the barcode (as many as the settings allow); medium has room for the barcode only.
+      let chips = Array(entry.cards.prefix(family == .systemLarge ? prefs.favourites : 0))
       let rows = stride(from: 0, to: chips.count, by: 2).map { Array(chips[$0 ..< min($0 + 2, chips.count)]) }
-      VStack(spacing: 10) {
+      // This widget turns the system margins off (see FavouritesWidget) so the colour can reach its edges.
+      let margin: CGFloat = 16
+      let bleed = prefs.border == "bleed"
+      let edge = bleed ? prefs.borderWidth + 8 : margin
+      let frame: CGFloat = prefs.border == "frame" ? prefs.borderWidth : 0
+      let curve: CGFloat = bleed && !rows.isEmpty ? 24 : 0
+      VStack(spacing: 0) {
         Link(destination: cardURL(shown)) {
           VStack(spacing: 10) {
-            WidgetHeader(card: shown, p: p, badge: true)
-            BarcodePanel(card: shown)
+            WidgetHeader(card: shown, fg: bleed ? Color(hex: shown.fg) : p.fg, badge: true)
+            BarcodePanel(
+              card: shown,
+              border: frame > 0 ? Color(hex: shown.color) : nil,
+              borderWidth: frame,
+              showNumber: prefs.showNumber
+            )
           }
+          .padding(.horizontal, edge)
+          .padding(.top, edge)
+          .padding(.bottom, bleed || rows.isEmpty ? edge : 0)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(bleed ? Color(hex: shown.color) : Color.clear)
+          .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: curve, bottomTrailingRadius: curve, style: .continuous))
         }
-        ForEach(rows, id: \.self) { row in
-          HStack(spacing: 8) {
-            ForEach(row) { card in CardChip(card: card, on: card.id == shown.id, p: p) }
-            if row.count < 2 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+        if !rows.isEmpty {
+          VStack(spacing: 8) {
+            ForEach(rows, id: \.self) { row in
+              HStack(spacing: 8) {
+                ForEach(row) { card in CardChip(card: card, on: card.id == shown.id, p: p) }
+                if row.count < 2 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+              }
+            }
           }
+          .padding(.horizontal, margin)
+          .padding(.top, 10)
+          .padding(.bottom, margin)
         }
       }
       .containerBackground(for: .widget) { p.bg }
@@ -247,6 +287,7 @@ struct ListWidgetView: View {
         Text("No cards yet").font(.system(size: 15, weight: .bold)).foregroundStyle(p.fg)
         Text("Add one in Stamp Card").font(.system(size: 12)).foregroundStyle(.secondary)
       }
+      .padding(16)
       .containerBackground(for: .widget) { p.bg }
       .widgetURL(URL(string: "stampcard://new")!)
     }
@@ -274,6 +315,7 @@ struct FavouritesWidget: Widget {
     .configurationDisplayName("Wallet")
     .description("Your favourite cards: tap one to show its barcode.")
     .supportedFamilies([.systemMedium, .systemLarge])
+    .contentMarginsDisabled()
   }
 }
 

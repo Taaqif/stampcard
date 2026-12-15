@@ -47,6 +47,8 @@ const RANGES: Record<string, [number, number, number]> = {
   bleedPanelBottomRadius: [0, 40, 1],
   pad: [4, 24, 1],
   gap: [0, 20, 1],
+  bottomPad: [0, 40, 1],
+  maxCards: [0, 6, 1],
   panelRadius: [0, 32, 1],
   columns: [1, 3, 1],
   maxRows: [0, 4, 1],

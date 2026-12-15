@@ -1,19 +1,20 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { ArrowLeft, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { ArrowLeft, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, Minus, Plus, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, CircleButton } from "@/components/buttons";
-import { Input } from "@/components/form";
+import { Button, Chip, CircleButton } from "@/components/buttons";
+import { Field, Input } from "@/components/form";
 import { StampMark } from "@/components/stamp-mark";
 import { SectionTitle, T } from "@/components/text";
 import { errorMessage } from "@/lib/api";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
-import { updateSettings, useSettings } from "@/lib/settings";
+import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
 import { disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
 import { RADIUS, useTheme } from "@/lib/theme";
+import { refreshWidgets } from "@/widgets/refresh";
 
 export default function Settings() {
   const t = useTheme();
@@ -23,6 +24,11 @@ export default function Settings() {
   const cards = useCards();
   const [name, setName] = useState(s.name);
   const pending = pendingCount();
+  const w = widgetPrefs(s);
+  const setWidget = (patch: Partial<WidgetPrefs>) => {
+    updateSettings({ widget: { ...widgetPrefs(), ...patch } });
+    refreshWidgets();
+  };
 
   const confirmDisconnect = () => {
     const n = pendingCount();
@@ -126,6 +132,42 @@ export default function Settings() {
       </View>
 
       <View>
+        <SectionTitle>Wallet widget</SectionTitle>
+        <Panel>
+          <View style={{ gap: 20 }}>
+            <Field label="Border" hint="Where the card's colour goes around the barcode.">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Chip label="Colour top" active={w.border === "bleed"} onPress={() => setWidget({ border: "bleed" })} />
+                <Chip label="Frame" active={w.border === "frame"} onPress={() => setWidget({ border: "frame" })} />
+                <Chip label="Whole widget" active={w.border === "background"} onPress={() => setWidget({ border: "background" })} />
+                <Chip label="None" active={w.border === "none"} onPress={() => setWidget({ border: "none" })} />
+              </View>
+            </Field>
+            {(w.border === "bleed" || w.border === "frame") && (
+              <Field label="Border width">
+                <Stepper value={w.borderWidth} min={2} max={12} unit="dp" onChange={(v) => setWidget({ borderWidth: v })} />
+              </Field>
+            )}
+            <Field label="Cards shown" hint={Platform.OS === "ios" ? "Listed under the barcode in the large widget. Zero leaves just the barcode." : "Listed under the barcode. Zero leaves just the barcode."}>
+              <Stepper value={w.favourites} min={0} max={6} onChange={(v) => setWidget({ favourites: v })} />
+            </Field>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <T weight="bold" size={16}>
+                  Number on the barcode
+                </T>
+                <T size={13} color={t.muted}>
+                  {Platform.OS === "ios" ? "Digits under Code 128 barcodes. Also applies to the Card widget." : "Also applies to the Card widget."}
+                </T>
+              </View>
+              <Switch value={w.showNumber} onValueChange={(v) => setWidget({ showNumber: v })} />
+            </View>
+            <Button title="Reset to default" variant="ghost" onPress={() => { updateSettings({ widget: {} }); refreshWidgets(); }} />
+          </View>
+        </Panel>
+      </View>
+
+      <View>
         <SectionTitle>Backup</SectionTitle>
         <Panel>
           <T size={14} color={t.muted} style={{ marginBottom: 14 }}>
@@ -160,6 +202,30 @@ export default function Settings() {
         </Pressable>
       </View>
     </ScrollView>
+  );
+}
+
+function Stepper({ value, min, max, unit, onChange }: { value: number; min: number; max: number; unit?: string; onChange: (v: number) => void }) {
+  const t = useTheme();
+  const btn = (Icon: typeof Plus, label: string, next: number, off: boolean) => (
+    <Pressable
+      onPress={() => onChange(next)}
+      disabled={off}
+      accessibilityLabel={label}
+      style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: t.border, alignItems: "center", justifyContent: "center", opacity: off ? 0.35 : 1 }}
+    >
+      <Icon size={20} color={t.text} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+      {btn(Minus, "Less", value - 1, value <= min)}
+      <T weight="black" size={22} tight style={{ minWidth: 56, textAlign: "center" }}>
+        {value}
+        {unit ? ` ${unit}` : ""}
+      </T>
+      {btn(Plus, "More", value + 1, value >= max)}
+    </View>
   );
 }
 

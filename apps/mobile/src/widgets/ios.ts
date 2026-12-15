@@ -1,14 +1,15 @@
 import { readableOn } from "@stampcard/shared";
 import { Platform } from "react-native";
 import { getCards } from "@/lib/cards";
-import { getSettings } from "@/lib/settings";
+import { getSettings, widgetPrefs } from "@/lib/settings";
 import { sortCards } from "@/lib/sort";
 
 export const APP_GROUP = "group.io.github.taaqif.stampcard";
 
 /**
  * iOS widgets can't run our JS, so the app hands them a small snapshot through the shared App Group
- * (read by targets/widget/*.swift): every card's name, colours, number and barcode type, favourites first.
+ * (read by targets/widget/*.swift): every card's name, colours, number and barcode type, favourites first, and the
+ * user's widget look.
  */
 export function refreshIosWidgets() {
   if (Platform.OS !== "ios") return;
@@ -27,6 +28,8 @@ export function refreshIosWidgets() {
     }));
     const storage = new ExtensionStorage(APP_GROUP);
     storage.set("cards", JSON.stringify(snapshot));
+    // Look of the widgets (Settings → Wallet widget): border, number, how many cards.
+    storage.set("prefs", JSON.stringify(widgetPrefs()));
     ExtensionStorage.reloadWidget();
   } catch {
     /* widget extension not installed (e.g. Expo Go) */
