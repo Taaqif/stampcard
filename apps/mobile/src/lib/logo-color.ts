@@ -12,7 +12,7 @@ const SIZE = 48;
 type Pixels = { data: Uint8Array; w: number; h: number; ch: number };
 
 /** Minimal 8-bit PNG decoder: gray, gray+alpha, RGB and RGBA, any filter, non-interlaced. */
-function decodePng(png: Uint8Array): Pixels | null {
+export function decodePng(png: Uint8Array): Pixels | null {
   const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
   let pos = 8;
   let w = 0;

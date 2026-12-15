@@ -9,15 +9,16 @@ export function renderAndroidWidget(info: WidgetInfo) {
   const { width, height, widgetId } = info;
   // The app may have changed the settings since this JS context last read them.
   reloadSettings();
-  const style = widgetStyle();
   if (info.widgetName === "Card") {
+    const style = widgetStyle();
     const card = widgetCard(widgetId);
     return {
       light: <CardWidget card={card} width={width} height={height} dark={false} style={style} />,
       dark: <CardWidget card={card} width={width} height={height} dark style={style} />,
     };
   }
-  // Favourites: the card last tapped in this widget, else the first one.
+  // Favourites: the card last tapped in this widget, else the first one. Its look may be its own (long-press → Settings).
+  const style = widgetStyle({ widgetId });
   const { cards } = widgetCards();
   const picked = widgetCard(widgetId);
   const shown = (picked && cards.find((c) => c.id === picked.id)) ?? cards[0] ?? null;

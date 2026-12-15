@@ -1,6 +1,7 @@
 import { logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoSource } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { trimLogo } from "./logo-trim";
 
 /**
  * Find a merchant's logo by reading its own website, from the phone itself (no Stamp Card server or
@@ -72,12 +73,13 @@ async function fetchCandidate(c: LogoSource, dir: Directory, i: number): Promise
           .renderAsync()
       : Promise.resolve(img)
     ).then((r) => r.saveAsync({ format: SaveFormat.PNG }));
+    const uri = await trimLogo(out.uri);
     const short = Math.min(width, height);
     let quality = Math.min(short, 512);
     if (Math.max(width, height) / short > 1.25) quality *= 0.25;
     if (c.maskable) quality *= 0.85;
     if (ext === "ico") quality *= 0.9;
-    return { uri: out.uri, width, height, kind: c.kind, source: res.url || c.url, quality, hint: c.score, key: hash(bytes) };
+    return { uri, width, height, kind: c.kind, source: res.url || c.url, quality, hint: c.score, key: hash(bytes) };
   } catch {
     return null;
   }
@@ -129,14 +131,14 @@ export async function lookupLogos(website: string): Promise<LogoLookup> {
   };
 }
 
-/** Shrink a picked photo the same way (max 256px PNG), so logos stay small in the DB and on the server. */
+/** Shrink a picked photo the same way (max 256px PNG, see-through margins trimmed), so logos stay small in the DB and on the server. */
 export async function shrinkLogo(uri: string): Promise<string> {
   try {
     const img = await ImageManipulator.manipulate(uri).renderAsync();
     const scale = Math.min(1, OUT / Math.max(img.width, img.height));
     const ctx = ImageManipulator.manipulate(uri);
     if (scale < 1) ctx.resize({ width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
-    return (await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.PNG })).uri;
+    return await trimLogo((await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.PNG })).uri);
   } catch {
     return uri;
   }

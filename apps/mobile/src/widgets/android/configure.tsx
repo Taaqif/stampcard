@@ -1,21 +1,78 @@
 import { readableOn } from "@stampcard/shared";
-import { FlatList, Pressable, useColorScheme, View } from "react-native";
+import { useState } from "react";
+import { FlatList, Pressable, ScrollView, Switch, useColorScheme, View } from "react-native";
 import type { WidgetConfigurationScreenProps } from "react-native-android-widget";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { CardLogo } from "@/components/card-logo";
 import { T } from "@/components/text";
 import { getCards } from "@/lib/cards";
-import { getSettings } from "@/lib/settings";
+import { Button } from "@/components/buttons";
+import { getSettings, WIDGET_DEFAULTS, type WidgetPrefs, widgetPrefs } from "@/lib/settings";
 import { sortCards } from "@/lib/sort";
-import { setWidgetCard } from "../data";
+import { useTheme } from "@/lib/theme";
+import { setWidgetCard, setWidgetPrefs, widgetOwnPrefs } from "../data";
+import { WidgetPrefsForm } from "../prefs-form";
+import { WidgetPrefsPreview } from "./preview";
 import { renderAndroidWidget } from "./task-handler";
 
-/** Shown by Android when a "Card" widget is added (or reconfigured): pick which card it shows. */
+/**
+ * Shown by Android when a widget is reconfigured (long-press → Settings / pencil), and when a "Card" widget is
+ * added: the Card widget picks its card, the Wallet widget its own look.
+ */
 export function WidgetConfigScreen(props: WidgetConfigurationScreenProps) {
+  return <SafeAreaProvider>{props.widgetInfo.widgetName === "Favourites" ? <WalletSettings {...props} /> : <Picker {...props} />}</SafeAreaProvider>;
+}
+
+/** One Wallet widget's look: the app's widget settings, or its own. */
+function WalletSettings({ widgetInfo, renderWidget, setResult }: WidgetConfigurationScreenProps) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const own = widgetOwnPrefs(widgetInfo.widgetId);
+  const [follow, setFollow] = useState(!own);
+  const [draft, setDraft] = useState<WidgetPrefs>(own ? { ...WIDGET_DEFAULTS, ...own } : widgetPrefs());
+  const shown = follow ? widgetPrefs() : draft;
+  const save = () => {
+    setWidgetPrefs(widgetInfo.widgetId, follow ? null : draft);
+    renderWidget(renderAndroidWidget(widgetInfo));
+    setResult("ok");
+  };
   return (
-    <SafeAreaProvider>
-      <Picker {...props} />
-    </SafeAreaProvider>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 24, paddingBottom: 24, gap: 20 }}>
+        <View>
+          <T weight="black" size={30} tight>
+            Wallet widget
+          </T>
+          <T size={15} color={t.muted} style={{ marginTop: 4 }}>
+            How this widget looks. Your other Wallet widgets keep their own.
+          </T>
+        </View>
+        {/* Same proportions as the widget on the home screen. */}
+        <WidgetPrefsPreview prefs={shown} size={{ width: widgetInfo.width, height: widgetInfo.height }} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <T weight="bold" size={16}>
+              Same as the app's settings
+            </T>
+            <T size={13} color={t.muted}>
+              Follows Settings → Wallet widget, now and when you change it there.
+            </T>
+          </View>
+          <Switch value={follow} onValueChange={setFollow} />
+        </View>
+        {!follow && (
+          <WidgetPrefsForm
+            value={draft}
+            onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+            numberHint="Not shown under QR and other square codes."
+          />
+        )}
+      </ScrollView>
+      <View style={{ flexDirection: "row", gap: 10, padding: 16, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderColor: t.border }}>
+        <Button title="Cancel" variant="ghost" style={{ flex: 1 }} onPress={() => setResult("cancel")} />
+        <Button title="Save" style={{ flex: 1 }} onPress={save} />
+      </View>
+    </View>
   );
 }
 

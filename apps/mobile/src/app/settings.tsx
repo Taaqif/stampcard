@@ -1,11 +1,11 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { ArrowLeft, CircleArrowUp, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, Minus, Plus, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { ArrowLeft, CircleArrowUp, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, Chip, CircleButton } from "@/components/buttons";
-import { Field, Input } from "@/components/form";
+import { Button, CircleButton } from "@/components/buttons";
+import { Input } from "@/components/form";
 import { StampMark } from "@/components/stamp-mark";
 import { SectionTitle, T } from "@/components/text";
 import { errorMessage } from "@/lib/api";
@@ -15,6 +15,7 @@ import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/li
 import { checkServer, disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
 import { appVersion, checkForUpdate, downloadAndInstall, installsFromGithub, useUpdateState } from "@/lib/updates";
 import { RADIUS, useTheme } from "@/lib/theme";
+import { WidgetPrefsForm } from "@/widgets/prefs-form";
 import { refreshWidgets } from "@/widgets/refresh";
 
 export default function Settings() {
@@ -175,33 +176,16 @@ export default function Settings() {
         <Panel>
           <View style={{ gap: 20 }}>
             {Platform.OS === "android" && <WidgetPreviewSlot />}
-            <Field label="Border" hint="Where the card's colour goes around the barcode.">
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <Chip label="Colour top" active={w.border === "bleed"} onPress={() => setWidget({ border: "bleed" })} />
-                <Chip label="Frame" active={w.border === "frame"} onPress={() => setWidget({ border: "frame" })} />
-                <Chip label="Whole widget" active={w.border === "background"} onPress={() => setWidget({ border: "background" })} />
-                <Chip label="None" active={w.border === "none"} onPress={() => setWidget({ border: "none" })} />
-              </View>
-            </Field>
-            {(w.border === "bleed" || w.border === "frame") && (
-              <Field label="Border width">
-                <Stepper value={w.borderWidth} min={2} max={12} unit="dp" onChange={(v) => setWidget({ borderWidth: v })} />
-              </Field>
+            <WidgetPrefsForm
+              value={w}
+              onChange={setWidget}
+              numberHint="Also applies to the Card widget. Not shown under QR and other square codes."
+            />
+            {Platform.OS === "android" && (
+              <T size={13} color={t.muted}>
+                A Wallet widget can also have its own look: long-press it, then tap Settings (or the pencil).
+              </T>
             )}
-            <Field label="Cards shown" hint={Platform.OS === "ios" ? "Listed under the barcode in the large widget. Zero leaves just the barcode." : "Listed under the barcode. Zero leaves just the barcode."}>
-              <Stepper value={w.favourites} min={0} max={6} onChange={(v) => setWidget({ favourites: v })} />
-            </Field>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              <View style={{ flex: 1 }}>
-                <T weight="bold" size={16}>
-                  Number under the barcode
-                </T>
-                <T size={13} color={t.muted}>
-                  Also applies to the Card widget. Not shown under QR and other square codes.
-                </T>
-              </View>
-              <Switch value={w.showNumber} onValueChange={(v) => setWidget({ showNumber: v })} />
-            </View>
             <Button title="Reset to default" variant="ghost" onPress={() => { updateSettings({ widget: {} }); refreshWidgets(); }} />
           </View>
         </Panel>
@@ -266,30 +250,6 @@ export default function Settings() {
         </Pressable>
       </View>
     </ScrollView>
-  );
-}
-
-function Stepper({ value, min, max, unit, onChange }: { value: number; min: number; max: number; unit?: string; onChange: (v: number) => void }) {
-  const t = useTheme();
-  const btn = (Icon: typeof Plus, label: string, next: number, off: boolean) => (
-    <Pressable
-      onPress={() => onChange(next)}
-      disabled={off}
-      accessibilityLabel={label}
-      style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: t.border, alignItems: "center", justifyContent: "center", opacity: off ? 0.35 : 1 }}
-    >
-      <Icon size={20} color={t.text} />
-    </Pressable>
-  );
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-      {btn(Minus, "Less", value - 1, value <= min)}
-      <T weight="black" size={22} tight style={{ minWidth: 56, textAlign: "center" }}>
-        {value}
-        {unit ? ` ${unit}` : ""}
-      </T>
-      {btn(Plus, "More", value + 1, value >= max)}
-    </View>
   );
 }
 

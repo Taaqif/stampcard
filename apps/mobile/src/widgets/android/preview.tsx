@@ -3,7 +3,7 @@ import { useWindowDimensions, View } from "react-native";
 import { WidgetPreview } from "react-native-android-widget";
 import { T } from "@/components/text";
 import { type LocalCard, useCards } from "@/lib/cards";
-import { useSettings } from "@/lib/settings";
+import { useSettings, type WidgetPrefs } from "@/lib/settings";
 import { useTheme } from "@/lib/theme";
 import { widgetCards } from "../data";
 import { widgetStyle } from "../prefs";
@@ -46,7 +46,7 @@ const SAMPLES = [
  * library's WidgetPreview renders it with normal views), with your own cards when you have some. Tapping a card
  * switches the barcode, like the real thing.
  */
-export function WidgetPrefsPreview() {
+export function WidgetPrefsPreview({ prefs, size }: { prefs?: WidgetPrefs; size?: { width: number; height: number } } = {}) {
   const t = useTheme();
   const { width: screen } = useWindowDimensions();
   useSettings(); // redraw as the settings change
@@ -54,8 +54,11 @@ export function WidgetPrefsPreview() {
   const cards = mine ? widgetCards().cards : SAMPLES;
   const [picked, setPicked] = useState<string | null>(null);
   const shown = cards.find((c) => c.id === picked) ?? cards[0] ?? null;
-  const width = Math.min(320, screen - 64);
-  const height = 300;
+  // A given size (the real widget's) is scaled down to fit, keeping its shape.
+  const room = screen - 64;
+  const fit = size ? Math.min(1, room / size.width) : 1;
+  const width = size ? Math.round(size.width * fit) : Math.min(320, room);
+  const height = size ? Math.round(size.height * fit) : 300;
   return (
     <View style={{ alignItems: "center", gap: 10 }}>
       <WidgetPreview
@@ -65,7 +68,7 @@ export function WidgetPrefsPreview() {
           if (clickAction === SELECT && typeof clickActionData?.id === "string") setPicked(clickActionData.id);
         }}
         renderWidget={({ width: w, height: h }) => (
-          <FavouritesWidget shown={shown} cards={cards} width={w} height={h} dark={t.scheme === "dark"} style={widgetStyle()} />
+          <FavouritesWidget shown={shown} cards={cards} width={w} height={h} dark={t.scheme === "dark"} style={widgetStyle({ prefs })} />
         )}
       />
       <T size={12} color={t.muted}>

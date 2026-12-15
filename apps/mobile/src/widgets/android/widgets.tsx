@@ -3,7 +3,7 @@ import { FlexWidget, ImageWidget, OverlapWidget, SvgWidget, TextWidget } from "r
 import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
 import { renderBarcode } from "@/lib/barcode";
 import type { LocalCard } from "@/lib/cards";
-import { logoDataUri, stampSvg } from "../data";
+import { stampSvg, widgetLogo } from "../data";
 
 /*
  * Home-screen widgets, drawn by react-native-android-widget. Also rendered on the web at /widget-lab (dev only),
@@ -41,8 +41,11 @@ export const WIDGET_STYLE = {
    */
   bottomPad: 18,
   panelRadius: 20,
-  /** Card list (Wallet widget). */
-  columns: 2,
+  /** Card list (Wallet widget): logo and name per card, or tiles of the logo alone on the card's colour. */
+  list: "names" as "names" | "logos",
+  /** Auto = 3 when the widget is at least threeColumnsWidth wide and every listed logo is square, else 2. */
+  columns: "auto" as "auto" | 1 | 2 | 3,
+  threeColumnsWidth: 320,
   maxRows: 3,
   /** Most cards listed (the rows and columns above are the other limit). */
   maxCards: 6,
@@ -50,9 +53,19 @@ export const WIDGET_STYLE = {
   rowGap: 5,
   /** Capped at half the row height: the maximum (99) always gives a full pill. */
   rowRadius: 99,
-  /** Every logo sits in a slot this wide, so names line up. */
+  /** Every logo sits in a slot this wide, so names line up (a wider logo widens its own slot). */
   logoSlot: 40,
   logoSize: 29,
+  /** Wide logos (width ÷ height) keep their shape up to this, on a white plate, instead of a cropped circle. */
+  logoMaxRatio: 2.2,
+  /**
+   * Wordmarks: logos at least this wide usually spell the name. "fill" = the logo takes the whole row (or the
+   * Card widget's name row) and the name is left out; "beside" = drawn like any wide logo, with the name.
+   */
+  wordmarkRatio: 1.8,
+  wordmarks: "fill" as "fill" | "beside",
+  /** Fill: space between the row's edge and the logo's white plate. */
+  wordmarkInset: 4,
   /** The shown card in the list: filled with its own colour, or just outlined. */
   selected: "fill" as "fill" | "outline",
   /** Small stamp mark in the barcode panel's corner. */
@@ -152,22 +165,39 @@ function palette(s: WidgetStyle, shown: LocalCard | null, dark: boolean): Palett
       };
 }
 
-function Logo({ card, size, ring }: { card: LocalCard; size: number; ring?: string }) {
-  const uri = logoDataUri(card);
-  const border = ring ? { borderWidth: 1.5, borderColor: hex(ring) } : {};
-  if (uri) {
+/** Width ÷ height of a box that fits the logo: square for round and tall logos, wider (up to a limit) for wide ones. */
+const logoRatio = (r: number, max: number) => (r >= 1.2 ? Math.min(r, max) : 1);
+const isWordmark = (card: LocalCard, s: WidgetStyle) => s.wordmarks === "fill" && (widgetLogo(card)?.ratio ?? 0) >= s.wordmarkRatio;
+
+/** The image fitted inside a w × h box, keeping its shape. */
+function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; w: number; h: number }) {
+  const iw = Math.max(1, Math.round(Math.min(w, h * ratio)));
+  const ih = Math.max(1, Math.round(iw / ratio));
+  return <ImageWidget image={uri} imageWidth={iw} imageHeight={ih} resizeMode="contain" />;
+}
+
+/**
+ * The card's logo, like the app's CardLogo: square logos in a circle, wide or tall ones keep their shape on a
+ * white plate (no crop, no border). No logo: the initial on the card's colour.
+ */
+function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
+  const logo = widgetLogo(card);
+  if (logo) {
+    const round = logo.ratio > 0.85 && logo.ratio < 1.2;
+    if (round) {
+      return (
+        <FlexWidget style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#ffffff", overflow: "hidden" }}>
+          <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={size / 2} resizeMode="cover" />
+        </FlexWidget>
+      );
+    }
+    const w = Math.round(size * logoRatio(logo.ratio, s.logoMaxRatio));
+    const pad = Math.round(size * 0.08);
     return (
       <FlexWidget
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: "#ffffff",
-          overflow: "hidden",
-          ...border,
-        }}
+        style={{ width: w, height: size, borderRadius: size * 0.24, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}
       >
-        <ImageWidget image={uri} imageWidth={size} imageHeight={size} radius={size / 2} resizeMode="cover" />
+        <Fit uri={logo.uri} ratio={logo.ratio} w={w - pad * 2} h={size - pad * 2} />
       </FlexWidget>
     );
   }
@@ -180,7 +210,6 @@ function Logo({ card, size, ring }: { card: LocalCard; size: number; ring?: stri
         backgroundColor: hex(card.color),
         alignItems: "center",
         justifyContent: "center",
-        ...border,
       }}
     >
       <TextWidget
@@ -193,6 +222,25 @@ function Logo({ card, size, ring }: { card: LocalCard; size: number; ring?: stri
       />
     </FlexWidget>
   );
+}
+
+/** A wordmark filling a w × h space on a white plate (the name is in the logo). */
+function Wordmark({ card, w, h, radius }: { card: LocalCard; w: number; h: number; radius: number }) {
+  const logo = widgetLogo(card)!;
+  const pad = Math.round(h * 0.14);
+  return (
+    <FlexWidget style={{ width: w, height: h, borderRadius: radius, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}>
+      <Fit uri={logo.uri} ratio={logo.ratio} w={w - pad * 2} h={h - pad * 2} />
+    </FlexWidget>
+  );
+}
+
+/**
+ * Give the SVG the box it's drawn in. With only a viewBox, AndroidSVG picks its own picture size and the
+ * widget's ImageView fits that by its aspect ratio, leaving white either side. `stretch` fills the box exactly.
+ */
+function sized(svg: string, w: number, h: number, stretch: boolean) {
+  return svg.replace(/<svg\b/, `<svg width="${w}" height="${h}"${stretch ? ' preserveAspectRatio="none"' : ""}`);
 }
 
 /** The barcode on white, sized to the space it gets. Number only for linear codes that don't print it. */
@@ -242,19 +290,15 @@ function CodePanel({
   if (f) {
     const r = renderBarcode(f, card.number);
     if (!("error" in r)) {
-      const maxW = width - 16;
-      const maxH = height - 24 - (underNumber ? 18 : 0);
-      let w = r.is2d ? Math.min(maxW, maxH) : maxW;
-      let h = (w * r.height) / r.width;
-      if (h > maxH) {
-        h = maxH;
-        w = (h * r.width) / r.height;
-      }
-      code = {
-        svg: r.svg,
-        w: Math.max(1, Math.round(w)),
-        h: Math.max(1, Math.round(h)),
-      };
+      const maxW = width - 12;
+      const maxH = height - 20 - (underNumber ? 18 : 0);
+      // 2D codes stay square. Linear codes always take the full width: stretching bars sideways keeps their
+      // ratios (still scans), so on a short widget they get shorter rather than narrower.
+      const w = r.is2d ? Math.min(maxW, maxH) : maxW;
+      const h = r.is2d ? w : Math.min(maxH, (w * r.height) / r.width);
+      const cw = Math.max(1, Math.round(w));
+      const ch = Math.max(1, Math.round(h));
+      code = { svg: sized(r.svg, cw, ch, !r.is2d), w: cw, h: ch };
     }
   }
   return (
@@ -309,11 +353,66 @@ function CodePanel({
   );
 }
 
-/** A card in the list: fixed logo slot, then the name. The shown card is filled with its colour (or outlined). */
+/**
+ * A card in the list: logo slot, then the name. Wide logos widen their slot; wordmarks fill the row instead of
+ * the name. The shown card is filled with its colour (or outlined).
+ */
 function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle; width: number }) {
   const fill = on && s.selected === "fill";
   const bg = fill ? hex(p.on ?? card.color) : p.row;
   const fg = fill ? (p.onFg ?? readableOn(card.color)) : p.rowFg;
+  const radius = Math.min(s.rowRadius, s.rowHeight / 2);
+  const box = {
+    width,
+    height: s.rowHeight,
+    borderRadius: radius,
+    backgroundColor: bg,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    ...(on && s.selected === "outline" ? { borderWidth: 2, borderColor: hex(p.fg) } : {}),
+  };
+  const click = { clickAction: SELECT, clickActionData: { id: card.id }, accessibilityLabel: `Show ${card.name}` };
+  if (isWordmark(card, s)) {
+    const i = s.wordmarkInset;
+    return (
+      <FlexWidget {...click} style={{ ...box, justifyContent: "center" }}>
+        <Wordmark card={card} w={width - i * 2} h={s.rowHeight - i * 2} radius={Math.max(0, radius - i)} />
+      </FlexWidget>
+    );
+  }
+  const r = widgetLogo(card)?.ratio ?? 1;
+  // A wide logo gets its own width plus the same margin a round one has in the standard slot.
+  const slot = Math.max(s.logoSlot, Math.round(s.logoSize * logoRatio(r, s.logoMaxRatio)) + (s.logoSlot - s.logoSize));
+  return (
+    <FlexWidget {...click} style={box}>
+      <FlexWidget
+        style={{
+          width: slot,
+          height: s.rowHeight,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Logo card={card} size={s.logoSize} s={s} />
+      </FlexWidget>
+      <FlexWidget style={{ width: Math.max(0, width - slot), paddingRight: 10 }}>
+        <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 13, fontFamily: F.bold, color: hex(fg) }} />
+      </FlexWidget>
+    </FlexWidget>
+  );
+}
+
+/**
+ * A card in the tile list: its own colour, with the logo centred (round logos in a circle, wide ones on a white
+ * plate as wide as the tile allows). No logo: the name. The shown card is outlined.
+ */
+function Tile({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle; width: number }) {
+  const radius = Math.min(s.rowRadius, s.rowHeight / 2);
+  const inset = s.wordmarkInset;
+  const size = s.rowHeight - inset * 2;
+  const fg = readableOn(card.color);
+  // On a card-coloured widget the shown card's own tile would vanish into it: outline in the widget's text colour.
+  const ring = on ? { borderWidth: 2.5, borderColor: hex(p.fg) } : {};
   return (
     <FlexWidget
       clickAction={SELECT}
@@ -322,26 +421,20 @@ function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palet
       style={{
         width,
         height: s.rowHeight,
-        borderRadius: Math.min(s.rowRadius, s.rowHeight / 2),
-        backgroundColor: bg,
-        flexDirection: "row",
+        borderRadius: radius,
+        backgroundColor: hex(card.color),
         alignItems: "center",
-        ...(on && s.selected === "outline" ? { borderWidth: 2, borderColor: hex(p.fg) } : {}),
+        justifyContent: "center",
+        ...ring,
       }}
     >
-      <FlexWidget
-        style={{
-          width: s.logoSlot,
-          height: s.rowHeight,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Logo card={card} size={s.logoSize} ring={fill ? fg : undefined} />
-      </FlexWidget>
-      <FlexWidget style={{ width: Math.max(0, width - s.logoSlot), paddingRight: 10 }}>
-        <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 13, fontFamily: F.bold, color: hex(fg) }} />
-      </FlexWidget>
+      {widgetLogo(card) ? (
+        <Logo card={card} size={size} s={{ ...s, logoMaxRatio: Math.max(1, (width - inset * 2) / size) }} />
+      ) : (
+        <FlexWidget style={{ width: width - 16, alignItems: "center" }}>
+          <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 13, fontFamily: F.bold, color: hex(fg) }} />
+        </FlexWidget>
+      )}
     </FlexWidget>
   );
 }
@@ -401,6 +494,7 @@ export function CardWidget({ card, width, height, dark, style }: Props & { card:
   // The label gives way to the barcode on small widgets.
   const label = s.cardLabel !== "none" && height - s.cardPad * 2 - rowH >= MIN_CODE ? s.cardLabel : null;
   const center = s.cardLabelAlign === "center";
+  const wordmark = s.cardLogoSize > 0 && isWordmark(card, s);
   const labelRow = label && (
     <FlexWidget
       style={{
@@ -415,20 +509,29 @@ export function CardWidget({ card, width, height, dark, style }: Props & { card:
         paddingBottom: label === "above" ? s.cardLabelGap : s.cardLabelPadEdge,
       }}
     >
-      {s.cardLogoSize > 0 && <Logo card={card} size={s.cardLogoSize} />}
-      <FlexWidget style={center ? {} : { flex: 1 }}>
-        <TextWidget
-          text={card.name}
-          maxLines={1}
-          truncate="END"
-          style={{
-            fontSize: s.cardNameSize,
-            fontFamily: F.bold,
-            color: hex(p.fg),
-            marginLeft: s.cardLogoSize > 0 ? 8 : 0,
-          }}
-        />
-      </FlexWidget>
+      {wordmark ? (
+        // The logo spells the name: show it bigger, on its own.
+        <FlexWidget style={center ? {} : { flex: 1 }}>
+          <Logo card={card} size={contentH} s={{ ...s, logoMaxRatio: Math.max(s.logoMaxRatio, 5) }} />
+        </FlexWidget>
+      ) : (
+        <>
+          {s.cardLogoSize > 0 && <Logo card={card} size={s.cardLogoSize} s={s} />}
+          <FlexWidget style={center ? {} : { flex: 1 }}>
+            <TextWidget
+              text={card.name}
+              maxLines={1}
+              truncate="END"
+              style={{
+                fontSize: s.cardNameSize,
+                fontFamily: F.bold,
+                color: hex(p.fg),
+                marginLeft: s.cardLogoSize > 0 ? 8 : 0,
+              }}
+            />
+          </FlexWidget>
+        </>
+      )}
       {s.cardStamp === "label" && (
         <SvgWidget
           svg={stampSvg(p.fg)}
@@ -477,7 +580,12 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   if (!shown) return <Empty title="No cards yet" hint="Tap to add your first card" p={p} s={s} uri="stampcard://new" />;
   const bleed = s.colour === "bleed";
   const fw = s.frameWidth;
-  const cols = width >= 250 ? Math.max(1, s.columns) : 1;
+  const square = (c: LocalCard) => {
+    const r = widgetLogo(c)?.ratio ?? 1;
+    return r > 0.85 && r < 1.2;
+  };
+  const want = s.columns === "auto" ? (width >= s.threeColumnsWidth && cards.slice(0, s.maxCards).every(square) ? 3 : 2) : Number(s.columns) || 2;
+  const cols = width >= 250 ? want : 1;
   const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
   // Room for the barcode panel once the list (and padding, or the coloured bleed around it) is taken out.
   const below = (r: number) => (r ? s.bottomPad : s.pad);
@@ -501,7 +609,11 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
     >
       {row.map((c, j) => (
         <FlexWidget key={c.id} style={{ width: colW, flexDirection: "row", marginLeft: j === 0 ? 0 : s.rowGap }}>
-          <Row card={c} on={c.id === shown.id} p={p} s={s} width={colW} />
+          {s.list === "logos" ? (
+            <Tile card={c} on={c.id === shown.id} p={p} s={s} width={colW} />
+          ) : (
+            <Row card={c} on={c.id === shown.id} p={p} s={s} width={colW} />
+          )}
         </FlexWidget>
       ))}
     </FlexWidget>

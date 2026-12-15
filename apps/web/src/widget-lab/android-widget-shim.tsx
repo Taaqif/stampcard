@@ -129,7 +129,9 @@ export function TextWidget(p: Click & { text: string; style?: Style; maxLines?: 
 export function SvgWidget(p: Click & { svg: string; style?: Style }) {
   const onClick = useContext(WidgetClickContext);
   const click = clickable(p, onClick);
-  const svg = p.svg.replace(/<svg\b/, '<svg width="100%" height="100%" preserveAspectRatio="xMidYMid meet"');
+  // Fill the box like the widget's ImageView does; keep preserveAspectRatio if the widget set one (stretched barcodes).
+  const aspect = /<svg\b[^>]*preserveAspectRatio=/.test(p.svg) ? "" : ' preserveAspectRatio="xMidYMid meet"';
+  const svg = p.svg.replace(/<svg\b[^>]*>/, (tag) => tag.replace(/\s(?:width|height)="[^"]*"/g, "").replace(/^<svg/, `<svg width="100%" height="100%"${aspect}`));
   return <div onClick={click.onClick} style={{ ...boxCss(p.style ?? {}), display: "flex", ...click.style }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 

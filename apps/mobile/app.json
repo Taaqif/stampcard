@@ -117,6 +117,7 @@
               "maxResizeWidth": "600dp",
               "maxResizeHeight": "500dp",
               "resizeMode": "horizontal|vertical",
+              "widgetFeatures": "reconfigurable|configuration_optional",
               "previewImage": "./assets/widget-preview-favourites.png"
             }
           ]

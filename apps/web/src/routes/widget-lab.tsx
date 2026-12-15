@@ -12,17 +12,18 @@ import { WidgetClickContext } from "@/widget-lab/android-widget-shim";
  * sizes. Tune WIDGET_STYLE here, "Copy settings", and paste the values into that file.
  */
 
-const logo = (bg: string, fg: string, text: string, size = 30) =>
+/** A sample logo: square by default, or `w` wide (a wordmark) on a 96-high canvas. */
+const logo = (bg: string, fg: string, text: string, size = 30, w = 96) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="${bg}"/><text x="48" y="${48 + size * 0.36}" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" fill="${fg}">${text}</text></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 96"><rect width="${w}" height="96" fill="${bg}"/><text x="${w / 2}" y="${48 + size * 0.36}" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="${size}" text-anchor="middle" fill="${fg}">${text}</text></svg>`,
   )}`;
 
 const CARDS: SampleCard[] = [
   { id: "1", name: "Bean & Bloom", number: "BB-20417733", barcodeFormat: "QR_CODE", color: "#6f4e37", logoUri: logo("#6f4e37", "#f5e6d3", "B&amp;B", 34), favorite: true },
   { id: "2", name: "Fresh Market", number: "9310072004126", barcodeFormat: "EAN_13", color: "#1f8a4c", logoUri: logo("#ffffff", "#1f8a4c", "FM", 40), favorite: true },
-  { id: "3", name: "Velo Gym", number: "VG00451278", barcodeFormat: "CODE_128", color: "#e11d48", logoUri: null, favorite: true },
+  { id: "3", name: "Velo Gym", number: "VG00451278", barcodeFormat: "CODE_128", color: "#e11d48", logoUri: logo("#ffffff", "#e11d48", "VELO GYM", 34, 260), favorite: true },
   { id: "4", name: "Northside Library", number: "21987000345612", barcodeFormat: "CODABAR", color: "#1e3a8a", logoUri: logo("#1e3a8a", "#ffffff", "NL", 40), favorite: true },
-  { id: "5", name: "Petal Pharmacy", number: "PP-88120", barcodeFormat: "CODE_128", color: "#f9a8d4", logoUri: null, favorite: true },
+  { id: "5", name: "Petal Pharmacy", number: "PP-88120", barcodeFormat: "CODE_128", color: "#f9a8d4", logoUri: logo("#ffffff", "#be185d", "Petal", 40, 150), favorite: true },
   { id: "6", name: "Fuel Stop Rewards", number: "6008123456789012", barcodeFormat: "PDF_417", color: "#facc15", logoUri: logo("#facc15", "#111111", "FS", 40), favorite: false },
   { id: "7", name: "Paper & Ink", number: "PI4471", barcodeFormat: "AZTEC", color: "#0f766e", logoUri: null, favorite: false },
   { id: "8", name: "No Barcode Club", number: "MEMBER 1042", barcodeFormat: null, color: "#171717", logoUri: null, favorite: false },
@@ -32,6 +33,9 @@ const ENUMS: Partial<Record<keyof typeof WIDGET_STYLE, string[]>> = {
   background: ["card", "dark", "light"],
   colour: ["bleed", "frame", "background"],
   selected: ["fill", "outline"],
+  list: ["names", "logos"],
+  columns: ["auto", "1", "2", "3"],
+  wordmarks: ["fill", "beside"],
   cardBackground: ["same", "card", "dark", "light"],
   cardLabel: ["below", "above", "none"],
   cardLabelAlign: ["left", "center"],
@@ -50,7 +54,10 @@ const RANGES: Record<string, [number, number, number]> = {
   bottomPad: [0, 40, 1],
   maxCards: [0, 6, 1],
   panelRadius: [0, 32, 1],
-  columns: [1, 3, 1],
+  threeColumnsWidth: [200, 400, 10],
+  logoMaxRatio: [1, 4, 0.1],
+  wordmarkRatio: [1.2, 4, 0.1],
+  wordmarkInset: [0, 12, 1],
   maxRows: [0, 4, 1],
   rowHeight: [28, 56, 1],
   rowGap: [0, 14, 1],
