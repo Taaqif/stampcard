@@ -54,6 +54,18 @@ packages/shared Zod schemas, API types, barcode formats shared by all apps
 docker/         Caddyfile
 ```
 
+## Quick start
+
+Get [docker-compose.sample.yml](docker-compose.sample.yml) and change the database password in it (it appears twice):
+
+```sh
+curl -O https://raw.githubusercontent.com/Taaqif/stampcard/main/docker-compose.sample.yml
+docker compose -f docker-compose.sample.yml up -d
+```
+
+Open `http://localhost:3000`. The first account you create becomes the admin. This serves plain HTTP, for trying
+it out. Camera scanning from a phone needs HTTPS: see below for a full deployment.
+
 ## Deploy (Docker)
 
 ```sh

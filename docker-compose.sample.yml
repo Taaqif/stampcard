@@ -1,0 +1,32 @@
+# Minimal stack for trying Stamp Card: the published image and Postgres, plain HTTP on :3000.
+#   docker compose -f docker-compose.sample.yml up -d
+# For HTTPS and a full configuration use docker-compose.yml.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stampcard
+      POSTGRES_PASSWORD: change-me # also change it in DATABASE_URL
+      POSTGRES_DB: stampcard
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stampcard -d stampcard"]
+      interval: 5s
+      retries: 20
+
+  app:
+    image: ghcr.io/taaqif/stampcard:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://stampcard:change-me@db:5432/stampcard
+      PUBLIC_URL: http://localhost:3000 # the address you actually open
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
