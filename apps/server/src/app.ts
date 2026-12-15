@@ -7,14 +7,14 @@ import { secureHeaders } from "hono/secure-headers";
 import { ZodError } from "zod";
 import { csrfGuard, type AppEnv } from "./auth/session";
 import { env } from "./env";
+import { VERSION } from "./version";
 import { adminRoutes, householdRoutes } from "./routes/admin";
 import { authRoutes, registrationOpen, userCount } from "./routes/auth";
 import { cardRoutes } from "./routes/cards";
 import { importRoutes } from "./routes/import";
 import { logoRoutes } from "./routes/logos";
 
-/** The release version: set by the Docker build (APP_VERSION), else the package version when run from source. */
-export const VERSION = process.env.APP_VERSION || process.env.npm_package_version || "0.1.0";
+export { VERSION };
 
 export function createApp() {
   const app = new Hono<AppEnv>();

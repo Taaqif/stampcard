@@ -1,4 +1,4 @@
-import { ArrowLeft, LogOut, Settings, Shield, Wallet } from "lucide-react";
+import { ArrowLeft, CircleArrowUp, LogOut, Settings, Shield, Wallet } from "lucide-react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLogout, useMe } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import { useUpdate } from "@/hooks/use-update";
 import { useVersionLabel } from "@/lib/version";
 import { StampMark } from "./brand";
 
@@ -45,6 +46,7 @@ export function ProfileMenu() {
   const me = useMe().data!;
   const logout = useLogout();
   const version = useVersionLabel();
+  const update = useUpdate();
   const initials = me.name
     .split(/\s+/)
     .map((p) => p[0])
@@ -61,6 +63,7 @@ export function ProfileMenu() {
         <Avatar className="size-11">
           <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
         </Avatar>
+        {update && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-[#F27655] ring-2 ring-background" />}
         {/* The stamp on the avatar's corner: charcoal stamp, white window, and a white border that traces the
             perforated edge so it stands out on any background. Same in both themes. */}
         <StampMark
@@ -98,6 +101,13 @@ export function ProfileMenu() {
           <LogOut /> Sign out
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        {update && (
+          <DropdownMenuItem asChild>
+            <a href={update.url} target="_blank" rel="noreferrer">
+              <CircleArrowUp /> Update available · v{update.version}
+            </a>
+          </DropdownMenuItem>
+        )}
         <p className="px-2 py-1.5 text-xs text-muted-foreground">{version}</p>
       </DropdownMenuContent>
     </DropdownMenu>

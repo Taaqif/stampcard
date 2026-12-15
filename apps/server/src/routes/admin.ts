@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { hashPassword } from "../auth/password";
 import { requireAdmin, requireAuth, type AppEnv } from "../auth/session";
+import { updateStatus } from "../lib/update-check";
 import { db, schema } from "../db";
 import { env } from "../env";
 import { toUser } from "../lib/serialize";
@@ -100,6 +101,9 @@ export const adminRoutes = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
+  /** Is a newer release out? (Admins only: they are the ones who can update the server.) */
+  .get("/update", async (c) => c.json(await updateStatus()))
+
   /** Effective configuration (read-only — settings come from the environment). Secrets redacted. */
   .get("/settings", async (c) => {
     const [stats] = await db
@@ -118,6 +122,7 @@ export const adminRoutes = new Hono<AppEnv>()
         SESSION_TTL_DAYS: env.SESSION_TTL_DAYS,
         MAX_UPLOAD_MB: env.MAX_UPLOAD_MB,
         LOGO_LOOKUP_ENABLED: env.LOGO_LOOKUP_ENABLED,
+        UPDATE_CHECK_ENABLED: env.UPDATE_CHECK_ENABLED,
         AUTH_LOCAL_ENABLED: env.AUTH_LOCAL_ENABLED,
         AUTH_REGISTRATION_ENABLED: env.AUTH_REGISTRATION_ENABLED,
         OIDC_ENABLED: env.OIDC_ENABLED,

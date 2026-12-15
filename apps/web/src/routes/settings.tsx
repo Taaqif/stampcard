@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLogout, useMe, useServerInfo } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
+import { useUpdate } from "@/hooks/use-update";
 import { useVersionLabel } from "@/lib/version";
 
 function Section({ id, icon: Icon, title, children }: { id?: string; icon: typeof Home; title: string; children: React.ReactNode }) {
@@ -28,6 +29,7 @@ export function SettingsPage() {
   const info = useServerInfo().data;
   const logout = useLogout();
   const version = useVersionLabel();
+  const update = useUpdate();
 
   useEffect(() => {
     if (window.location.hash) document.querySelector(window.location.hash)?.scrollIntoView();
@@ -50,7 +52,17 @@ export function SettingsPage() {
 
       </div>
       <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-        <p className="text-xs text-muted-foreground">{version}</p>
+        <p className="text-xs text-muted-foreground">
+          {version}
+          {update && (
+            <>
+              {" · "}
+              <a href={update.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                v{update.version} is available
+              </a>
+            </>
+          )}
+        </p>
         <Button variant="outline" className="h-12 w-full rounded-2xl font-bold sm:w-auto sm:px-8" onClick={() => void logout()}>
           <LogOut /> Sign out
         </Button>

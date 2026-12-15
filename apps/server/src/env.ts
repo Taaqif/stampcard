@@ -18,6 +18,8 @@ const schema = z
 
     SESSION_TTL_DAYS: z.coerce.number().int().positive().default(90),
     MAX_UPLOAD_MB: z.coerce.number().positive().default(20),
+    /** Tell admins when a newer release exists on GitHub (one request every few hours; nothing about you is sent). */
+    UPDATE_CHECK_ENABLED: bool(true),
     /** Let the server fetch a merchant's website to find its logo. Never reaches private/internal addresses. */
     LOGO_LOOKUP_ENABLED: bool(true),
 
