@@ -31,6 +31,9 @@ export function renderBarcode(
       ...(is2d || format === "PDF_417" ? {} : { height: format === "EAN_8" || format === "UPC_E" ? 14 : 22 }),
       includetext: withText,
       ...(withText ? { textsize: 9, textgaps: 2 } : {}),
+      // EAN-13 prints its first digit to the left of the bars, which leaves the bars off-centre: give the right
+      // side the same room (the left margin is 31 units at scale 3).
+      ...(withText && format === "EAN_13" ? { paddingright: 31 / 3 } : {}),
       paddingwidth: 0,
       paddingheight: 0,
     });

@@ -35,6 +35,9 @@ export function Barcode({ format, value, className, stretch, tint, retailText }:
         // Text is drawn as paths too, and turns on BWIPP's extended start/centre/end guard bars.
         includetext: withText,
         ...(withText ? { textsize: 9, textgaps: 2 } : {}),
+        // EAN-13 prints its first digit to the left of the bars, which leaves the bars off-centre: give the right
+        // side the same room (the left margin is 31 units at scale 3).
+        ...(withText && format === "EAN_13" ? { paddingright: 31 / 3 } : {}),
         paddingwidth: 0,
         paddingheight: 0,
       });
