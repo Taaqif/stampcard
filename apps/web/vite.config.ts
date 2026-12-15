@@ -67,14 +67,14 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
-            // Page loads: the server's index.html whenever it answers, so a reload always runs the latest release.
-            // Offline (or no answer in 4s): the last shell seen, else the precached one. Every route is the same
-            // SPA shell, so they share one cache entry.
+            // Page loads: the server's index.html whenever the network works, so a load while online always runs
+            // the server's release (no timeout: a slow server still beats an old copy). Only when the request fails
+            // (offline): the last shell seen, else the precached one. Every route is the same SPA shell, so they
+            // share one cache entry.
             urlPattern: ({ request, url }) => request.mode === "navigate" && !url.pathname.startsWith("/api/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "app-shell",
-              networkTimeoutSeconds: 4,
               cacheableResponse: { statuses: [200] },
               plugins: [
                 { cacheKeyWillBeUsed: async () => "/index.html" },
@@ -101,7 +101,8 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin, request }) =>
               sameOrigin &&
               request.method === "GET" &&
-              (url.pathname === "/api/server-info" ||
+              // ?live: the app's version check (lib/service-worker.ts), which must see the server's answer or none.
+              ((url.pathname === "/api/server-info" && !url.searchParams.has("live")) ||
                 url.pathname === "/api/auth/me" ||
                 url.pathname === "/api/cards" ||
                 /^\/api\/cards\/[^/]+$/.test(url.pathname)),
