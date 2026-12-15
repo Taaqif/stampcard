@@ -1,6 +1,6 @@
 import type { Household, ImportResult, PairingCode } from "@stampcard/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp, Home, KeyRound, LogOut, Smartphone } from "lucide-react";
+import { CircleArrowUp, ExternalLink, FileUp, Home, KeyRound, LogOut, Smartphone } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader } from "@/components/app-shell";
@@ -39,6 +39,24 @@ export function SettingsPage() {
     <Page>
       <PageHeader title="Settings" back />
       <div className="grid items-start gap-4 md:grid-cols-2">
+      {update && (
+        <div className="space-y-4 rounded-[1.5rem] border bg-card p-5 md:col-span-2">
+          <div className="flex items-center gap-3.5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted">
+              <CircleArrowUp className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold">Version {update.version} is available</p>
+              <p className="truncate text-sm text-muted-foreground">You have {version.replace(/^Stamp Card /, "")}</p>
+            </div>
+          </div>
+          <Button asChild variant="outline" className="h-12 w-full rounded-2xl font-bold">
+            <a href={update.url} target="_blank" rel="noreferrer">
+              <ExternalLink /> View the release
+            </a>
+          </Button>
+        </div>
+      )}
       <div className="rounded-[1.5rem] bg-foreground p-6 text-background md:col-span-2">
         <p className="text-2xl font-black tracking-tight">{me.name}</p>
         <p className="opacity-70">{me.email}</p>
