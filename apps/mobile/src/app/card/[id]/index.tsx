@@ -24,6 +24,7 @@ import { CircleButton } from "@/components/buttons";
 import { CardDetails } from "@/components/card-details";
 import { CardLogo } from "@/components/card-logo";
 import { T } from "@/components/text";
+import { digitsInBarcode } from "@/lib/barcode";
 import { markUsed, toggleFavorite, useCard } from "@/lib/cards";
 import { RADIUS } from "@/lib/theme";
 import { measure, peekOrigin, type Rect, setOpenCard, type ViewRef } from "@/lib/transition";
@@ -156,6 +157,7 @@ export default function CardScreen() {
   }
 
   const fg = readableOn(card.color);
+  const showDigits = !digitsInBarcode(card.barcodeFormat, card.number);
   const pretty = formatCardNumber(card.number, card.barcodeFormat);
   const copy = async () => {
     await Clipboard.setStringAsync(card.number);
@@ -222,7 +224,7 @@ export default function CardScreen() {
         <Animated.View style={[{ flex: 1, backgroundColor: "#fff", borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 28, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, minHeight: H * 0.6 }, panel]}>
           {card.barcodeFormat ? (
             <View style={{ alignItems: "center" }}>
-              <Barcode format={card.barcodeFormat} value={card.number} width={codeWidth} maxHeight={H * 0.42} />
+              <Barcode format={card.barcodeFormat} value={card.number} retailText width={codeWidth} maxHeight={H * 0.42} />
             </View>
           ) : (
             <T weight="semibold" size={14} color="#737373" style={{ textAlign: "center", paddingVertical: 24 }}>
@@ -230,13 +232,20 @@ export default function CardScreen() {
             </T>
           )}
 
-          <Pressable onPress={() => void copy()} style={{ marginTop: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 8 }}>
-            <T weight="monoBold" size={24} color="#0a0a0a" style={{ letterSpacing: 2, textAlign: "center", flexShrink: 1 }}>
-              {pretty}
-            </T>
-            <Copy size={16} color="#a3a3a3" />
-          </Pressable>
+          {showDigits && (
+            <Pressable onPress={() => void copy()} style={{ marginTop: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 8 }}>
+              <T weight="monoBold" size={24} color="#0a0a0a" style={{ letterSpacing: 2, textAlign: "center", flexShrink: 1 }}>
+                {pretty}
+              </T>
+              <Copy size={16} color="#a3a3a3" />
+            </Pressable>
+          )}
 
+          {!showDigits && (
+            <View style={{ marginTop: 24, flexDirection: "row", justifyContent: "center" }}>
+              <PillButton icon={Copy} title="Copy number" onPress={() => void copy()} />
+            </View>
+          )}
           <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
             <Sun size={14} color="#a3a3a3" />
             <T weight="medium" size={12} color="#a3a3a3">
@@ -265,6 +274,19 @@ export default function CardScreen() {
   );
 }
 
+function PillButton({ icon: Icon, title, onPress }: { icon: typeof Copy; title: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 99, borderWidth: 1, borderColor: "#e5e5e5", backgroundColor: pressed ? "#f5f5f5" : "#fff" })}
+    >
+      <Icon size={16} color="#171717" strokeWidth={2.5} />
+      <T weight="bold" size={14} color="#171717">
+        {title}
+      </T>
+    </Pressable>
+  );
+}
 
 function MoreInfo({ card }: { card: NonNullable<ReturnType<typeof useCard>> }) {
   const [open, setOpen] = useState(false);

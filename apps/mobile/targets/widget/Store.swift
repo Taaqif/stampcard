@@ -1,5 +1,21 @@
 import Foundation
 
+/// An EAN/UPC as geometry, in modules (one thin bar = 1), computed by the app (see retailBars in src/lib/barcode.ts).
+struct RetailBars: Codable, Hashable {
+  let w: Double
+  let h: Double
+  /// [x, width, bottom] for each bar; all bars start at the top.
+  let bars: [[Double]]
+  let digits: [RetailDigit]
+}
+
+struct RetailDigit: Codable, Hashable {
+  let c: String
+  /// Centre of the digit.
+  let x: Double
+  let s: Double
+}
+
 /// A card as the app shares it through the App Group (see src/widgets/ios.ts).
 struct WidgetCard: Codable, Identifiable, Hashable {
   let id: String
@@ -9,6 +25,8 @@ struct WidgetCard: Codable, Identifiable, Hashable {
   let number: String
   let format: String
   let favorite: Int
+  /// Only for EAN/UPC cards.
+  let bars: RetailBars?
 }
 
 /// How the widgets look, as chosen in the app's Settings (see widgetPrefs in src/lib/settings.ts).

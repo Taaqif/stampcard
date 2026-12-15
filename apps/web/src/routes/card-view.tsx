@@ -1,10 +1,10 @@
-import { BARCODE_LABELS, formatCardNumber } from "@stampcard/shared";
+import { BARCODE_LABELS, formatCardNumber, guessBarcodeFormat } from "@stampcard/shared";
 import { ArrowLeft, Copy, Expand, Globe, Pencil, Share, Star, Sun, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
-import { Barcode } from "@/components/barcode";
+import { Barcode, RETAIL } from "@/components/barcode";
 import { CardDetails } from "@/components/card-details";
 import { CardLogo } from "@/components/card-logo";
 import { FullPageSpinner } from "@/components/app-shell";
@@ -54,6 +54,10 @@ export function CardViewPage() {
 
   const fg = readableOn(card.color);
   const vt = cardTransition(card.id);
+  // EAN/UPC print their digits under the bars, so the big number below would just repeat them. (Only when the
+  // number is valid for the type: otherwise the barcode can't draw and the number is the fallback.)
+  const digitsInBarcode =
+    !!card.barcodeFormat && RETAIL.has(card.barcodeFormat) && guessBarcodeFormat(card.number) === card.barcodeFormat;
   const copy = () => copyText(card.number, "Card number");
   // System share sheet where available (phones, Safari, Edge); elsewhere copy the same text.
   const share = async () => {
@@ -153,12 +157,15 @@ export function CardViewPage() {
               <Barcode
                 format={card.barcodeFormat}
                 value={card.number}
+                retailText
                 // Page: compact (width set in <Barcode>). Fullscreen: as big as the screen allows.
                 className="[&>svg]:max-h-[45vh] [:fullscreen>&]:!max-w-[min(90vw,60rem)] [:fullscreen>&]:[&>svg]:max-h-[70vh]"
               />
-              <p className="mt-4 hidden text-center font-mono text-3xl font-bold tracking-wider [overflow-wrap:anywhere] text-neutral-950 [:fullscreen>&]:block">
-                {formatCardNumber(card.number, card.barcodeFormat)}
-              </p>
+              {!digitsInBarcode && (
+                <p className="mt-4 hidden text-center font-mono text-3xl font-bold tracking-wider [overflow-wrap:anywhere] text-neutral-950 [:fullscreen>&]:block">
+                  {formatCardNumber(card.number, card.barcodeFormat)}
+                </p>
+              )}
             </div>
           ) : (
             <p className="py-6 text-center text-sm font-semibold text-neutral-500">
@@ -166,15 +173,17 @@ export function CardViewPage() {
             </p>
           )}
 
-          <button
-            onClick={copy}
-            className="group mt-6 flex w-full items-center justify-center gap-2 rounded-xl py-2 hover:bg-neutral-100"
-          >
-            <span className="font-mono text-2xl font-bold tracking-wider [overflow-wrap:anywhere]">
-              {formatCardNumber(card.number, card.barcodeFormat)}
-            </span>
-            <Copy className="size-4 shrink-0 text-neutral-400 group-hover:text-neutral-700" />
-          </button>
+          {!digitsInBarcode && (
+            <button
+              onClick={copy}
+              className="group mt-6 flex w-full items-center justify-center gap-2 rounded-xl py-2 hover:bg-neutral-100"
+            >
+              <span className="font-mono text-2xl font-bold tracking-wider [overflow-wrap:anywhere]">
+                {formatCardNumber(card.number, card.barcodeFormat)}
+              </span>
+              <Copy className="size-4 shrink-0 text-neutral-400 group-hover:text-neutral-700" />
+            </button>
+          )}
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
             {card.barcodeFormat && (
@@ -184,6 +193,15 @@ export function CardViewPage() {
                 onClick={() => void barcodeRef.current?.requestFullscreen?.().catch(() => {})}
               >
                 <Expand /> Full screen
+              </Button>
+            )}
+            {digitsInBarcode && (
+              <Button
+                variant="outline"
+                className="rounded-full border-neutral-200 bg-white font-bold text-neutral-900 hover:bg-neutral-100 dark:border-neutral-200 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
+                onClick={copy}
+              >
+                <Copy /> Copy number
               </Button>
             )}
           </div>

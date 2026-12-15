@@ -164,7 +164,7 @@ export default function Settings() {
                   Number on the barcode
                 </T>
                 <T size={13} color={t.muted}>
-                  {Platform.OS === "ios" ? "Digits under Code 128 barcodes. Also applies to the Card widget." : "Also applies to the Card widget."}
+                  The digits printed on EAN/UPC barcodes. Also applies to the Card widget.
                 </T>
               </View>
               <Switch value={w.showNumber} onValueChange={(v) => setWidget({ showNumber: v })} />

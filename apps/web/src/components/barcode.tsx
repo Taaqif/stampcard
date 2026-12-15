@@ -1,4 +1,4 @@
-import { BARCODE_2D, type BarcodeFormat } from "@stampcard/shared";
+import { BARCODE_2D, guessBarcodeFormat, type BarcodeFormat } from "@stampcard/shared";
 import { toSVG } from "bwip-js/browser";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,10 @@ type Props = {
 
 /** Retail codes: drawn with their digits under the bars (see retailText). */
 export const RETAIL = new Set<BarcodeFormat>(["EAN_13", "EAN_8", "UPC_A", "UPC_E"]);
+
+/** EAN/UPC whose digits are already printed under the bars, so a separate number would just repeat them. */
+export const digitsInBarcode = (format: BarcodeFormat | null, number: string) =>
+  !!format && RETAIL.has(format) && guessBarcodeFormat(number) === format;
 
 export function Barcode({ format, value, className, stretch, tint, retailText }: Props) {
   const result = useMemo(() => {

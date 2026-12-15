@@ -36,7 +36,7 @@ struct CardEntry: TimelineEntry {
 
 struct CardProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> CardEntry {
-    CardEntry(date: .now, card: WidgetCard(id: "", name: "Bean & Bloom", color: "#6F4E37", fg: "#ffffff", number: "BB-20417733", format: "QR_CODE", favorite: 1))
+    CardEntry(date: .now, card: WidgetCard(id: "", name: "Bean & Bloom", color: "#6F4E37", fg: "#ffffff", number: "BB-20417733", format: "QR_CODE", favorite: 1, bars: nil))
   }
   func snapshot(for configuration: PickCardIntent, in context: Context) async -> CardEntry {
     CardEntry(date: .now, card: Store.card(id: configuration.card?.id) ?? placeholder(in: context).card)
@@ -151,7 +151,10 @@ struct BarcodePanel: View {
   var body: some View {
     let image = BarcodeImage.make(format: card.format, value: card.number)
     VStack(spacing: 4) {
-      if let image {
+      if let bars = card.bars {
+        // EAN/UPC: Core Image can't draw these, so they are drawn from the app's geometry, digits included.
+        RetailBarcode(code: bars, digits: showNumber)
+      } else if let image {
         Image(uiImage: image)
           .interpolation(.none)
           .resizable()
@@ -177,6 +180,37 @@ struct BarcodePanel: View {
     .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     .padding(borderWidth)
     .background(border ?? Color.clear, in: RoundedRectangle(cornerRadius: 20 + borderWidth, style: .continuous))
+  }
+}
+
+/// An EAN/UPC drawn from the app's geometry: the bars, with the long guard bars, and its digits.
+struct RetailBarcode: View {
+  let code: RetailBars
+  let digits: Bool
+
+  var body: some View {
+    Canvas { context, size in
+      let unit = min(size.width / code.w, size.height / code.h)
+      let originX = (size.width - code.w * unit) / 2
+      let originY = (size.height - code.h * unit) / 2
+      for bar in code.bars where bar.count == 3 {
+        let rect = CGRect(x: originX + bar[0] * unit, y: originY, width: bar[1] * unit, height: bar[2] * unit)
+        context.fill(Path(rect), with: .color(.black))
+      }
+      if digits {
+        for digit in code.digits {
+          let text = Text(digit.c)
+            .font(.system(size: digit.s * unit, weight: .medium, design: .monospaced))
+            .foregroundColor(.black)
+          context.draw(
+            context.resolve(text),
+            at: CGPoint(x: originX + digit.x * unit, y: originY + (code.h - 3.6) * unit),
+            anchor: .center
+          )
+        }
+      }
+    }
+    .aspectRatio(code.w / code.h, contentMode: .fit)
   }
 }
 
