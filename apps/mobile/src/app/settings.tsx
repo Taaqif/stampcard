@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Switch, View } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, CircleButton } from "@/components/buttons";
+import { Button, CircleButton, hexA } from "@/components/buttons";
 import { Input } from "@/components/form";
 import { PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { StampMark } from "@/components/stamp-mark";
@@ -89,9 +89,9 @@ export default function Settings() {
         </T>
 
         {update.available && (
-          <Panel>
+          <Panel highlight>
             <View style={{ gap: 14 }}>
-              <Row icon={CircleArrowUp} title={`Version ${update.available.version} is available`} detail={`You have ${appVersion}`} />
+              <Row icon={CircleArrowUp} dot title={`Version ${update.available.version} is available`} detail={`You have ${appVersion}`} />
               {installsFromGithub && update.available.apkUrl && installing ? (
                 <DownloadBar progress={progress} />
               ) : installsFromGithub && update.available.apkUrl ? (
@@ -342,17 +342,34 @@ function WidgetPreviewSlot() {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function Panel({ children }: { children: React.ReactNode }) {
+/** The coral of the dot on the home screen's settings button: the same colour marks the section it points to. */
+const CORAL = "#F27655";
+
+function Panel({ children, highlight }: { children: React.ReactNode; highlight?: boolean }) {
   const t = useTheme();
-  return <View style={{ backgroundColor: t.surface, borderRadius: RADIUS.sheet - 8, borderWidth: 1, borderColor: t.border, padding: 16 }}>{children}</View>;
+  return (
+    <View
+      style={{
+        backgroundColor: highlight ? hexA(CORAL, 0.1) : t.surface,
+        borderRadius: RADIUS.sheet - 8,
+        borderWidth: highlight ? 2 : 1,
+        borderColor: highlight ? CORAL : t.border,
+        padding: highlight ? 15 : 16,
+      }}
+    >
+      {children}
+    </View>
+  );
 }
 
-function Row({ icon: Icon, title, detail }: { icon: typeof Cloud; title: string; detail?: string }) {
+function Row({ icon: Icon, title, detail, dot }: { icon: typeof Cloud; title: string; detail?: string; dot?: boolean }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
       <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.subtle, alignItems: "center", justifyContent: "center" }}>
         <Icon size={20} color={t.text} />
+        {/* Same dot as on the home screen's settings button. */}
+        {dot && <View style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: CORAL, borderWidth: 2, borderColor: t.surface }} />}
       </View>
       <View style={{ flex: 1 }}>
         <T weight="bold" size={16}>
