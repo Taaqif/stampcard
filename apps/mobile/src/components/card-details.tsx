@@ -23,7 +23,7 @@ export function CardDetails({ card }: { card: LocalCard }) {
       {expiry && card.expiresOn && (
         <Row label="Expires" first>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <T weight="bold" size={16} color={expiry.state === "expired" ? "#dc2626" : expiry.state === "soon" ? "#c2410c" : "#0a0a0a"}>
+            <T weight="bold" size={18} color={expiry.state === "expired" ? "#dc2626" : expiry.state === "soon" ? "#c2410c" : "#0a0a0a"}>
               {expiry.state === "ok" ? formatDay(card.expiresOn) : expiry.label}
             </T>
           </View>
@@ -33,8 +33,8 @@ export function CardDetails({ card }: { card: LocalCard }) {
         const hidden = f.secret && !shown[i];
         return (
           <Row key={`${f.label}-${i}`} label={f.label} first={!expiry && i === 0}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
-              <T weight="bold" size={16} color="#0a0a0a" style={{ flexShrink: 1, textAlign: "right", letterSpacing: hidden ? 3 : 0 }} selectable={!hidden}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+              <T weight="bold" size={18} color="#0a0a0a" style={{ flex: 1, letterSpacing: hidden ? 3 : 0 }} selectable={!hidden}>
                 {hidden ? "••••" : f.value}
               </T>
               {f.secret && (
@@ -53,13 +53,14 @@ export function CardDetails({ card }: { card: LocalCard }) {
   );
 }
 
+/** Icon and label on one line, the value under it (full width, so long values wrap instead of squeezing the label). */
 function Row({ label, first, children, icon = true }: { label: string; first?: boolean; children: React.ReactNode; icon?: boolean }) {
   const Icon = icon ? fieldIcon(label) : undefined;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 60, borderTopWidth: first ? 0 : 1, borderColor: "#e5e5e5" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
-        {Icon && <Icon size={16} color="#737373" strokeWidth={2.25} />}
-        <T weight="medium" size={15} color="#737373">
+    <View style={{ paddingTop: 12, paddingBottom: 10, gap: 2, borderTopWidth: first ? 0 : 1, borderColor: "#e5e5e5" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+        {Icon && <Icon size={15} color="#737373" strokeWidth={2.25} />}
+        <T weight="medium" size={14} color="#737373">
           {label}
         </T>
       </View>

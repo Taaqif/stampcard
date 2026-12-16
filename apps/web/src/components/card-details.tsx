@@ -88,49 +88,58 @@ function FieldRow({ field, onSave }: { field: CardField; onSave?: (value: string
   if (draft !== null) {
     return (
       <form
-        className="flex items-center gap-2 py-3"
+        className="py-3"
         onSubmit={(e) => {
           e.preventDefault();
           commit();
         }}
       >
-        <label htmlFor={`field-${label}`} className="flex shrink-0 items-center gap-2 text-sm font-semibold text-neutral-500">
+        <label htmlFor={`field-${label}`} className="flex items-center gap-2 text-sm font-semibold text-neutral-500">
           <FieldIcon label={label} />
           {label}
         </label>
-        <input
-          id={`field-${label}`}
-          autoFocus
-          value={draft}
-          maxLength={500}
-          autoComplete="off"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
-          className={cn(
-            "ml-auto h-8 min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-3 text-right font-bold text-neutral-950 outline-none focus:border-neutral-900",
-            secret && "font-mono tracking-wider",
-            secret && !shown && "[-webkit-text-security:disc]",
-          )}
-        />
-        {eye}
-        <button type="submit" aria-label={`Save ${label}`} className={cn(iconBtn, "text-neutral-900")}>
-          <Check className="size-4" strokeWidth={3} />
-        </button>
-        <button type="button" onClick={() => setDraft(null)} aria-label="Cancel" className={iconBtn}>
-          <X className="size-4" />
-        </button>
+        <div className="mt-1.5 flex items-center gap-1">
+          <input
+            id={`field-${label}`}
+            autoFocus
+            value={draft}
+            maxLength={500}
+            autoComplete="off"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
+            className={cn(
+              "h-9 min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-3 font-bold text-neutral-950 outline-none focus:border-neutral-900",
+              secret && "font-mono tracking-wider",
+              secret && !shown && "[-webkit-text-security:disc]",
+            )}
+          />
+          {eye}
+          <button type="submit" aria-label={`Save ${label}`} className={cn(iconBtn, "text-neutral-900")}>
+            <Check className="size-4" strokeWidth={3} />
+          </button>
+          <button type="button" onClick={() => setDraft(null)} aria-label="Cancel" className={iconBtn}>
+            <X className="size-4" />
+          </button>
+        </div>
       </form>
     );
   }
 
+  // Label (with its icon) on one line, the value under it: long values get the full width, and every row reads
+  // the same way however long its label is.
   return (
-    <div className="flex items-center gap-3 py-3">
+    <div className="py-3">
       <dt className="flex items-center gap-2 text-sm font-semibold text-neutral-500">
         <FieldIcon label={label} />
         {label}
       </dt>
-      <dd className="ml-auto flex min-w-0 items-center gap-1">
-        <span className={cn("truncate text-right font-bold text-neutral-950", secret && "font-mono tracking-wider")}>
+      <dd className="mt-0.5 flex min-w-0 items-center gap-1">
+        <span
+          className={cn(
+            "min-w-0 flex-1 break-words text-lg font-bold leading-snug text-neutral-950",
+            secret && "font-mono tracking-wider",
+          )}
+        >
           {!value ? (
             <span className="font-medium text-neutral-400">—</span>
           ) : shown ? (
