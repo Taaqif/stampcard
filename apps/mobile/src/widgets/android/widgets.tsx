@@ -187,8 +187,7 @@ function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; 
 
 /**
  * The card's logo, like the app's CardLogo: square logos in a circle, wide or tall ones whole, in a box of their own
- * shape (no padding: white round a logo with its own background read as a border). White only shows behind
- * see-through logos. No logo: the initial on the card's colour.
+ * shape, with no padding and nothing behind it. No logo: the initial on the card's colour.
  */
 function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
   const logo = widgetLogo(card);
@@ -196,9 +195,7 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
     const round = logo.ratio > 0.85 && logo.ratio < 1.2;
     if (round) {
       return (
-        <FlexWidget style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#ffffff", overflow: "hidden" }}>
-          <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={size / 2} resizeMode="cover" />
-        </FlexWidget>
+        <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={size / 2} resizeMode="cover" />
       );
     }
     return <Plate uri={logo.uri} ratio={logo.ratio} w={size * Math.max(1, s.logoMaxRatio)} h={size} />;
@@ -226,15 +223,16 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
   );
 }
 
-/** A logo at the largest size that fits w × h, in a rounded box exactly its shape (white behind, for see-through logos). */
+/**
+ * A logo at the largest size that fits w × h, rounded, exactly its shape. Nothing behind it: a white box there bled
+ * out at the rounded edges as a faint ring.
+ */
 function Plate({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; w: number; h: number }) {
   const iw = Math.max(1, Math.round(Math.min(w, h * ratio)));
   const ih = Math.max(1, Math.round(iw / ratio));
   const r = Math.round(Math.min(iw, ih) * 0.24);
   return (
-    <FlexWidget style={{ width: iw, height: ih, borderRadius: r, backgroundColor: "#ffffff", overflow: "hidden" }}>
-      <ImageWidget image={uri} imageWidth={iw} imageHeight={ih} radius={r} resizeMode="contain" />
-    </FlexWidget>
+    <ImageWidget image={uri} imageWidth={iw} imageHeight={ih} radius={r} resizeMode="contain" />
   );
 }
 

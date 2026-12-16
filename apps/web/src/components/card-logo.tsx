@@ -35,8 +35,9 @@ function remember(src: string, ratio: number) {
 }
 
 /**
- * The card's logo: square ones in a circle, wide or tall ones in a rounded box of their own shape (whole image,
- * no padding, so nothing reads as a border). No logo: the initial in a ring like a stamp.
+ * The card's logo: square ones in a circle, wide or tall ones in a rounded box of their own shape (whole image, no
+ * padding, no background: white behind it bled out at the rounded edges as a faint ring). No logo: the initial in a
+ * ring like a stamp.
  */
 export function CardLogo({ card, className, style }: Props) {
   const fg = readableOn(card.color);
@@ -62,7 +63,7 @@ export function CardLogo({ card, className, style }: Props) {
           ...(ratio === undefined ? { opacity: 0 } : null),
           ...style,
         }}
-        className={cn("size-12 shrink-0 bg-white", round ? "rounded-full object-cover" : "rounded-xl object-contain", className)}
+        className={cn("size-12 shrink-0", round ? "rounded-full object-cover" : "rounded-xl object-contain", className)}
       />
     );
   }

@@ -40,7 +40,7 @@ export function CardLogo({
             width: round ? size : size * Math.min(Math.max(ratio, 0.6), 3),
             height: size,
             borderRadius: round ? size / 2 : size * 0.24,
-            backgroundColor: "#fff",
+            // No background: white behind the logo bled out at the rounded edges as a faint ring.
             overflow: "hidden",
           },
           style,
