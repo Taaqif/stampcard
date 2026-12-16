@@ -1,5 +1,5 @@
 import { BARCODE_2D, formatCardNumber, readableOn } from "@stampcard/shared";
-import { FlexWidget, ImageWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
+import { FlexWidget, ImageWidget, ListWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
 import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
 import { renderBarcode } from "@/lib/barcode";
 import type { LocalCard } from "@/lib/cards";
@@ -52,7 +52,7 @@ export const WIDGET_STYLE = {
   columns: "auto" as "auto" | 1 | 2 | 3,
   threeColumnsWidth: 320,
   maxRows: 3,
-  /** Most cards listed (the rows and columns above are the other limit). */
+  /** Cards in view before scrolling (the rows and columns above are the other limit); the list scrolls to the rest. */
   maxCards: 6,
   rowHeight: 41,
   rowGap: 5,
@@ -644,7 +644,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
     const r = widgetLogo(c)?.ratio ?? 1;
     return r > 0.85 && r < 1.2;
   };
-  const want = s.columns === "auto" ? (width >= s.threeColumnsWidth && cards.slice(0, s.maxCards).every(square) ? 3 : 2) : Number(s.columns) || 2;
+  const want = s.columns === "auto" ? (width >= s.threeColumnsWidth && cards.every(square) ? 3 : 2) : Number(s.columns) || 2;
   const cols = width >= 250 ? want : 1;
   const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
   // Room for the barcode panel once the list, the header and the padding (or the coloured block's border) are out.
@@ -666,19 +666,19 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
     rows = fit();
   }
   const panelH = codeH(rows, head);
-  const shownCards = cards.slice(0, Math.min(s.maxCards, rows * cols));
+  // Every card goes in the list; `rows` is how many are in view, the rest scroll.
   const grid: LocalCard[][] = [];
-  for (let i = 0; i < shownCards.length; i += cols) grid.push(shownCards.slice(i, i + cols));
+  if (rows) for (let i = 0; i < cards.length; i += cols) grid.push(cards.slice(i, i + cols));
   // Explicit widths: Android shares flex space out *after* each child's content size, so with `flex` a card
   // with a longer name came out wider than its neighbours (and rows didn't line up).
   const colW = Math.floor((width - s.pad * 2 - (cols - 1) * s.rowGap) / cols);
-  const list = grid.map((row, i) => (
+  const rowItems = grid.map((row, i) => (
     <FlexWidget
       key={i}
       style={{
         width: "match_parent",
         flexDirection: "row",
-        marginTop: i === 0 ? s.gap : s.rowGap,
+        paddingBottom: i === grid.length - 1 ? 0 : s.rowGap,
       }}
     >
       {row.map((c, j) => (
@@ -692,6 +692,14 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
       ))}
     </FlexWidget>
   ));
+  // A scrolling list when there are more rows than fit; plain rows otherwise (no scroll edge to drag).
+  const list = !rows
+    ? null
+    : grid.length > rows ? (
+        <ListWidget style={{ width: "match_parent", height: listH(rows) - s.gap, marginTop: s.gap }}>{rowItems}</ListWidget>
+      ) : (
+        <FlexWidget style={{ width: "match_parent", marginTop: s.gap }}>{rowItems}</FlexWidget>
+      );
 
   if (bleed) {
     // The card's colour runs to the widget's edges around the header and barcode; the list sits on the neutral
@@ -742,7 +750,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
             {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={width - fw * 2} />}
             <CodePanel card={shown} width={width - fw * 2} height={panelH} s={s} radius={panel} stamp={!head} />
           </FlexWidget>
-          {rows > 0 && (
+          {list && (
             <FlexWidget
               style={{
                 width: "match_parent",

@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "@/components/text";
 import { updateSettings, useSettings } from "@/lib/settings";
+import { refreshWidgets } from "@/widgets/refresh";
 import { useTheme } from "@/lib/theme";
 
 const LAYOUTS: { value: WalletLayout; label: string; icon: typeof LayoutGrid }[] = [
@@ -25,6 +26,8 @@ export default function ViewOptions() {
   const pick = (patch: Parameters<typeof updateSettings>[0]) => {
     void Haptics.selectionAsync();
     updateSettings(patch);
+    // The widgets list cards in the app's order.
+    if ("sort" in patch) refreshWidgets();
   };
   return (
     <View style={{ padding: 20, paddingTop: 28, paddingBottom: insets.bottom + 20, gap: 10, backgroundColor: t.surface }}>

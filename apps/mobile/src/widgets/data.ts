@@ -48,9 +48,10 @@ export function setWidgetPrefs(widgetId: number, prefs: WidgetPrefs | null) {
 
 /** Favourites first (in the wallet's order), then the rest, for the list widget. */
 export function widgetCards(): { cards: LocalCard[]; favourites: boolean } {
+  // Same order as the app's card list: favourites first, then the rest, each in the user's sort.
   const all = [...getCards()].sort(sortCards(getSettings().sort));
   const favs = all.filter((c) => c.favorite);
-  return favs.length ? { cards: favs, favourites: true } : { cards: all, favourites: false };
+  return { cards: [...favs, ...all.filter((c) => !c.favorite)], favourites: favs.length > 0 };
 }
 
 /** A logo for the widgets: a data: URI (widgets can't read app files directly) and its width ÷ height. */
@@ -65,10 +66,12 @@ export function widgetLogo(card: LocalCard): WidgetLogo | null {
   let out: WidgetLogo | null = null;
   try {
     const f = new File(card.logoUri);
-    if (f.exists && f.size <= 400_000) {
-      const ext = /\.(\w+)$/.exec(card.logoUri)?.[1]?.toLowerCase();
-      const mime = ext === "jpg" || ext === "jpeg" ? "jpeg" : ext === "webp" ? "webp" : ext === "gif" ? "gif" : "png";
+    if (f.exists && f.size <= 1_000_000) {
       const b64 = f.base64Sync();
+      // The type from the bytes (older logos have no extension); SVG isn't drawable in a widget.
+      const head = atob(b64.slice(0, 16));
+      const mime = head.startsWith("\x89PNG") ? "png" : head.startsWith("\xff\xd8") ? "jpeg" : head.startsWith("GIF") ? "gif" : head.startsWith("RIFF") ? "webp" : null;
+      if (!mime) throw new Error("not a bitmap");
       out = { uri: `data:image/${mime};base64,${b64}`, ratio: imageRatio(b64) };
     }
   } catch {

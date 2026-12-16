@@ -18,7 +18,7 @@ export function WidgetPrefsForm({ value: w, onChange, numberHint }: { value: Wid
           <Chip label="None" active={w.border === "none"} onPress={() => onChange({ border: "none" })} />
         </View>
       </Field>
-      <Field label="Cards shown" hint={Platform.OS === "ios" ? "Listed under the barcode in the large widget. Zero leaves just the barcode." : "Listed under the barcode. Zero leaves just the barcode."}>
+      <Field label="Cards shown" hint={Platform.OS === "ios" ? "Listed under the barcode in the large widget. Zero leaves just the barcode." : "In view under the barcode; scroll the list for the rest. Zero leaves just the barcode."}>
         <Stepper value={w.favourites} min={0} max={6} onChange={(v) => onChange({ favourites: v })} />
       </Field>
       {w.favourites > 0 && (

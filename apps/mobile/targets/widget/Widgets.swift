@@ -122,11 +122,10 @@ struct ListEntry: TimelineEntry {
   let prefs: WidgetPrefs
 }
 
-/// Favourites, or every card when none are favourites; the shown one is the card last tapped in the widget.
+/// Every card in the app's order (favourites first, then the rest, each in the user's sort: the snapshot is
+/// written that way); the shown one is the card last tapped in the widget.
 func listEntry(_ intent: WalletIntent?) -> ListEntry {
-  let all = Store.cards()
-  let favourites = all.filter { $0.favorite == 1 }
-  let cards = favourites.isEmpty ? all : favourites
+  let cards = Store.cards()
   let stored = UserDefaults(suiteName: Store.group)?.string(forKey: "shown")
   let shown = cards.first(where: { $0.id == stored }) ?? cards.first
   let prefs = intent.map { WidgetPrefs.load().applying($0) } ?? WidgetPrefs.load()
@@ -514,7 +513,7 @@ struct FavouritesWidget: Widget {
       ListWidgetView(entry: entry)
     }
     .configurationDisplayName("Favourites")
-    .description("Your favourite cards: tap one to show its barcode.")
+    .description("Your cards, favourites first: tap one to show its barcode.")
     .supportedFamilies([.systemMedium, .systemLarge])
     .contentMarginsDisabled()
   }
