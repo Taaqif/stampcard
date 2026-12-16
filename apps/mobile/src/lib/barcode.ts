@@ -51,12 +51,18 @@ export function renderBarcode(format: BarcodeFormat, value: string, opts: { colo
   return out;
 }
 
-/** An EAN/UPC as plain geometry for the iOS widget (Core Image can't draw these): see retailArt in the shared package. */
+/** A linear barcode as plain geometry for the iOS widget, which draws the bars itself: see retailArt in the shared package. */
 export type RetailBars = { w: number; h: number; bars: [number, number, number][] };
 
-export function retailBars(format: BarcodeFormat, value: string): RetailBars | null {
-  if (!RETAIL_FORMATS.has(format)) return null;
+/**
+ * Any linear code (EAN/UPC with their long guard bars, Code 128, Code 39, Codabar, ITF…) as bars, so the iOS widget
+ * can draw every format the app can, like the Android widget. Null for 2D codes and PDF417 (Core Image draws those).
+ */
+export function linearBars(format: BarcodeFormat, value: string): RetailBars | null {
+  if (BARCODE_2D.has(format) || format === "PDF_417") return null;
   const r = renderBarcode(format, value);
-  if ("error" in r || !r.bars) return null;
-  return { w: r.width / 3, h: r.height / 3, bars: r.bars };
+  if ("error" in r) return null;
+  const art = r.bars ? { width: r.width, height: r.height, bars: r.bars } : retailArt(r.svg, 3, QUIET);
+  if (!art) return null;
+  return { w: art.width / 3, h: art.height / 3, bars: art.bars };
 }

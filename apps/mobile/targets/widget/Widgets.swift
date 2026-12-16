@@ -47,27 +47,102 @@ struct CardProvider: AppIntentTimelineProvider {
   }
 }
 
+// MARK: - Wallet: its own look (long-press the widget → Edit Widget), like Android's widget settings
+
+enum LookOption: String, AppEnum {
+  case app, colourTop, frame, wholeWidget, plain
+  static var typeDisplayRepresentation: TypeDisplayRepresentation = "Border"
+  static var caseDisplayRepresentations: [LookOption: DisplayRepresentation] = [
+    .app: "Same as the app",
+    .colourTop: "Colour top",
+    .frame: "Frame",
+    .wholeWidget: "Whole widget",
+    .plain: "None",
+  ]
+  /// The app's name for it (WidgetPrefs.border), or nil for the app's own setting.
+  var border: String? {
+    switch self {
+    case .app: return nil
+    case .colourTop: return "bleed"
+    case .frame: return "frame"
+    case .wholeWidget: return "background"
+    case .plain: return "none"
+    }
+  }
+}
+
+enum ColumnsOption: String, AppEnum {
+  case app, auto, two, three
+  static var typeDisplayRepresentation: TypeDisplayRepresentation = "Columns"
+  static var caseDisplayRepresentations: [ColumnsOption: DisplayRepresentation] = [
+    .app: "Same as the app", .auto: "Auto", .two: "2", .three: "3",
+  ]
+}
+
+enum NumberOption: String, AppEnum {
+  case app, show, hide
+  static var typeDisplayRepresentation: TypeDisplayRepresentation = "Number"
+  static var caseDisplayRepresentations: [NumberOption: DisplayRepresentation] = [
+    .app: "Same as the app", .show: "Show", .hide: "Hide",
+  ]
+}
+
+struct WalletIntent: WidgetConfigurationIntent {
+  static var title: LocalizedStringResource = "Favourites widget"
+  static var description = IntentDescription("How this widget looks. Leave a setting on “Same as the app” to follow Settings → Favourites widget.")
+  @Parameter(title: "Border", default: .app) var look: LookOption
+  @Parameter(title: "Border width (2–12)") var borderWidth: Int?
+  @Parameter(title: "Cards shown (0–6)") var cards: Int?
+  @Parameter(title: "Columns", default: .app) var columns: ColumnsOption
+  @Parameter(title: "Number under the barcode", default: .app) var number: NumberOption
+}
+
+extension WidgetPrefs {
+  /// The app's settings with this widget's own choices on top.
+  func applying(_ i: WalletIntent) -> WidgetPrefs {
+    var p = self
+    if let b = i.look.border { p.border = b }
+    if let w = i.borderWidth { p.borderWidth = CGFloat(max(2, min(12, w))) }
+    if let n = i.cards { p.favourites = max(0, min(6, n)) }
+    switch i.columns {
+    case .app: break
+    case .auto: p.columns = "auto"
+    case .two: p.columns = "2"
+    case .three: p.columns = "3"
+    }
+    switch i.number {
+    case .app: break
+    case .show: p.showNumber = true
+    case .hide: p.showNumber = false
+    }
+    return p
+  }
+}
+
 struct ListEntry: TimelineEntry {
   let date: Date
   let cards: [WidgetCard]
   let shown: WidgetCard?
+  let prefs: WidgetPrefs
 }
 
 /// Favourites, or every card when none are favourites; the shown one is the card last tapped in the widget.
-func listEntry() -> ListEntry {
+func listEntry(_ intent: WalletIntent?) -> ListEntry {
   let all = Store.cards()
   let favourites = all.filter { $0.favorite == 1 }
   let cards = favourites.isEmpty ? all : favourites
   let stored = UserDefaults(suiteName: Store.group)?.string(forKey: "shown")
   let shown = cards.first(where: { $0.id == stored }) ?? cards.first
-  return ListEntry(date: .now, cards: cards, shown: shown)
+  let prefs = intent.map { WidgetPrefs.load().applying($0) } ?? WidgetPrefs.load()
+  return ListEntry(date: .now, cards: cards, shown: shown, prefs: prefs)
 }
 
-struct ListProvider: TimelineProvider {
-  func placeholder(in context: Context) -> ListEntry { ListEntry(date: .now, cards: [], shown: nil) }
-  func getSnapshot(in context: Context, completion: @escaping (ListEntry) -> Void) { completion(listEntry()) }
-  func getTimeline(in context: Context, completion: @escaping (Timeline<ListEntry>) -> Void) {
-    completion(Timeline(entries: [listEntry()], policy: .never))
+struct ListProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> ListEntry { ListEntry(date: .now, cards: [], shown: nil, prefs: WidgetPrefs()) }
+  func snapshot(for configuration: WalletIntent, in context: Context) async -> ListEntry { listEntry(configuration) }
+  func timeline(for configuration: WalletIntent, in context: Context) async -> Timeline<ListEntry> {
+    // The app reloads widgets whenever cards or settings change, so no schedule is needed.
+    Timeline(entries: [listEntry(configuration)], policy: .never)
   }
 }
 
@@ -88,19 +163,40 @@ struct ShowCardIntent: AppIntent {
 
 func cardURL(_ card: WidgetCard) -> URL { URL(string: "stampcard://card/\(card.id)")! }
 
+// MARK: - Look (the same numbers as WIDGET_STYLE in src/widgets/android/widgets.tsx)
+
+enum L {
+  /// Space between the widget's edge and its content.
+  static let pad: CGFloat = 8
+  /// Corners of the coloured area (colour top) where it meets the list; frame corners.
+  static let bleedRadius: CGFloat = 18.5
+  static let panelRadius: CGFloat = 20
+  /// Between the barcode and the list; under the list.
+  static let gap: CGFloat = 16
+  static let bottomPad: CGFloat = 12
+  /// Card tiles.
+  static let rowHeight: CGFloat = 41
+  static let rowGap: CGFloat = 5
+  static let maxRows = 3
+  static let tileInset: CGFloat = 4
+  /// Header: the shown card's logo and name over its barcode.
+  static let headerHeight: CGFloat = 40
+  static let headerLogo: CGFloat = 22
+  static let headerName: CGFloat = 15
+  static let headerPadX: CGFloat = 6
+  static let stampSize: CGFloat = 28
+  static let stampInset: CGFloat = 4
+}
+
 // MARK: - Views
 
 struct Palette {
-  let bg: Color, fg: Color, chip: Color, chipFg: Color, chipOn: Color, chipOnFg: Color
-  /// `card`: the widget takes that card's colours (the "Whole widget" border setting).
+  let bg: Color, fg: Color
+  /// `card`: the widget takes that card's colours (the "Whole widget" border).
   init(_ scheme: ColorScheme, card: WidgetCard? = nil) {
     let dark = scheme == .dark
     bg = card.map { Color(hex: $0.color) } ?? Color(hex: dark ? "#0F1115" : "#ffffff")
     fg = card.map { Color(hex: $0.fg) } ?? Color(hex: dark ? "#ffffff" : "#0F1115")
-    chip = Color(hex: dark ? "#1d1f26" : "#f1f1f3")
-    chipFg = Color(hex: dark ? "#f4f4f5" : "#0F1115")
-    chipOn = Color(hex: dark ? "#f5f3f0" : "#0F1115")
-    chipOnFg = Color(hex: dark ? "#0F1115" : "#ffffff")
   }
 }
 
@@ -109,7 +205,7 @@ struct Initial: View {
   let size: CGFloat
   var body: some View {
     Text(String(card.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-      .font(.system(size: size * 0.45, weight: .black))
+      .font(.system(size: size * 0.46, weight: .black))
       .foregroundStyle(Color(hex: card.fg))
       .frame(width: size, height: size)
       .background(Color(hex: card.color), in: Circle())
@@ -117,11 +213,11 @@ struct Initial: View {
 }
 
 /// The card's logo like the app draws it: square logos in a circle, wide or tall ones whole in a box of their own
-/// shape (at most `maxRatio` times `size` wide). No logo: the initial.
+/// shape (at most `maxRatio` times `size` wide), no padding. No logo: the initial.
 struct LogoBadge: View {
   let card: WidgetCard
   let size: CGFloat
-  var maxRatio: CGFloat = 2.2
+  var maxRatio: CGFloat = 3
 
   var body: some View {
     if let image = Store.logo(card) {
@@ -130,18 +226,15 @@ struct LogoBadge: View {
           .resizable()
           .scaledToFill()
           .frame(width: size, height: size)
-          .background(.white)
           .clipShape(Circle())
       } else {
-        // A box exactly the logo's shape, no padding: white round a logo with its own background read as a border.
-        // (White only shows behind see-through logos.)
+        // A box exactly the logo's shape, nothing behind it: white there showed round the edges as a ring.
         let ratio = CGFloat(max(card.logoRatio ?? 1, 0.1))
         let w = min(size * max(1, maxRatio), size * ratio)
         let h = w / ratio
         Image(uiImage: image)
           .resizable()
           .frame(width: w, height: h)
-          .background(.white)
           .clipShape(RoundedRectangle(cornerRadius: min(w, h) * 0.24, style: .continuous))
       }
     } else {
@@ -150,75 +243,78 @@ struct LogoBadge: View {
   }
 }
 
-struct WidgetHeader: View {
+/// The shown card's logo and name over its barcode. A wordmark stands alone (it spells the name).
+struct CardHeader: View {
   let card: WidgetCard
   let fg: Color
-  let badge: Bool
+  var height: CGFloat = L.headerHeight
   var body: some View {
-    HStack(spacing: 10) {
-      LogoBadge(card: card, size: 28)
-      Text(card.name)
-        .font(.system(size: 15, weight: .bold))
-        .foregroundStyle(fg)
-        .lineLimit(1)
-      Spacer(minLength: 4)
-      if badge {
-        Text("Stamp Card")
-          .font(.system(size: 13, weight: .black))
-          .tracking(-0.3)
-          .foregroundStyle(Color(hex: "#0F1115"))
-          .padding(.horizontal, 10)
-          .padding(.vertical, 6)
-          .background(Color(hex: "#F27655"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    HStack(spacing: 8) {
+      if card.wordmark {
+        LogoBadge(card: card, size: L.headerLogo, maxRatio: 12)
+      } else {
+        LogoBadge(card: card, size: L.headerLogo)
+        Text(card.name)
+          .font(.system(size: L.headerName, weight: .black))
+          .foregroundStyle(fg)
+          .lineLimit(1)
       }
+      Spacer(minLength: 0)
     }
+    .padding(.horizontal, L.headerPadX)
+    .frame(height: height)
   }
 }
 
-/// The barcode on white with its number centred underneath; formats Core Image can't draw show the number alone.
-/// `border`: a coloured frame around it.
+/// The barcode on white, as large as fits: linear codes span the width, 2D codes stay square. The number goes under
+/// linear codes (when on), and stands alone when there's no barcode to draw. The stamp sits in the corner.
 struct BarcodePanel: View {
   let card: WidgetCard
-  var border: Color? = nil
-  var borderWidth: CGFloat = 0
+  var radius: CGFloat = L.panelRadius
   var showNumber = true
+  var stamp = true
 
   var body: some View {
-    let image = BarcodeImage.make(format: card.format, value: card.number)
-    VStack(spacing: 6) {
+    let number = card.display ?? card.number
+    Group {
       if let bars = card.bars {
-        // EAN/UPC: Core Image can't draw these, so they are drawn from the app's geometry.
-        RetailBarcode(code: bars)
-        if showNumber { NumberLine(card: card) }
-      } else if let image {
-        Image(uiImage: image)
-          .interpolation(.none)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-        // Code 128 has no digits of its own. Square codes (QR, Aztec) keep the room.
-        if showNumber && card.format == "CODE_128" { NumberLine(card: card) }
+        LinearCode(code: bars, number: showNumber ? number : nil)
+      } else if let image = BarcodeImage.make(format: card.format, value: card.number) {
+        VStack(spacing: 4) {
+          Image(uiImage: image)
+            .interpolation(.none)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+          if showNumber && !card.is2D { NumberLine(text: number) }
+        }
       } else {
-        Text(card.number)
+        Text(number)
           .font(.system(size: 20, weight: .bold, design: .monospaced))
           .foregroundStyle(.black)
           .lineLimit(1)
           .minimumScaleFactor(0.5)
       }
     }
-    // Never to the edge: space either side of the barcode.
-    .padding(.horizontal, 12)
-    .padding(.vertical, 12)
+    // Never to the edge: a little white either side, more above and below.
+    .padding(.horizontal, 6)
+    .padding(.vertical, 10)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    .padding(borderWidth)
-    .background(border ?? Color.clear, in: RoundedRectangle(cornerRadius: 20 + borderWidth, style: .continuous))
+    .overlay(alignment: .bottomTrailing) {
+      if stamp {
+        Image("stamp")
+          .resizable()
+          .frame(width: L.stampSize, height: L.stampSize)
+          .padding(L.stampInset)
+      }
+    }
+    .background(.white, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
   }
 }
 
 struct NumberLine: View {
-  let card: WidgetCard
+  let text: String
   var body: some View {
-    Text(card.number)
+    Text(text)
       .font(.system(size: 12, weight: .bold, design: .monospaced))
       .foregroundStyle(.black)
       .lineLimit(1)
@@ -226,61 +322,44 @@ struct NumberLine: View {
   }
 }
 
-/// An EAN/UPC drawn from the app's geometry: the bars, with the long guard bars. (The number goes underneath.)
-struct RetailBarcode: View {
+/// A linear barcode from the app's geometry, spanning the width (stretching bars sideways keeps their ratios, so it
+/// still scans): shorter rather than narrower when space is tight. The number, if any, sits right under the bars.
+struct LinearCode: View {
   let code: RetailBars
+  let number: String?
 
   var body: some View {
-    Canvas { context, size in
-      let unit = min(size.width / code.w, size.height / code.h)
-      let originX = (size.width - code.w * unit) / 2
-      let originY = (size.height - code.h * unit) / 2
-      for bar in code.bars where bar.count == 3 {
-        let rect = CGRect(x: originX + bar[0] * unit, y: originY, width: bar[1] * unit, height: bar[2] * unit)
-        context.fill(Path(rect), with: .color(.black))
+    GeometryReader { geo in
+      let numberH: CGFloat = number == nil ? 0 : 18
+      let w = geo.size.width
+      let h = max(1, min(geo.size.height - numberH, code.h * w / code.w))
+      VStack(spacing: 4) {
+        Canvas { context, size in
+          let ux = size.width / code.w
+          let uy = size.height / code.h
+          for bar in code.bars where bar.count == 3 {
+            context.fill(Path(CGRect(x: bar[0] * ux, y: 0, width: bar[1] * ux, height: bar[2] * uy)), with: .color(.black))
+          }
+        }
+        .frame(width: w, height: h)
+        if let number { NumberLine(text: number) }
       }
+      .frame(width: geo.size.width, height: geo.size.height)
     }
-    .aspectRatio(code.w / code.h, contentMode: .fit)
   }
 }
 
-/// A card in the list: its logo on its own colour, then the name. Tap shows its barcode.
-struct CardChip: View {
-  let card: WidgetCard
-  let on: Bool
-  let p: Palette
-  var body: some View {
-    Button(intent: ShowCardIntent(cardId: card.id)) {
-      HStack(spacing: 10) {
-        LogoBadge(card: card, size: 26, maxRatio: 36 / 26)
-          .frame(width: 44)
-          .frame(maxHeight: .infinity)
-          .background(Color(hex: card.color))
-        Text(card.name)
-          .font(.system(size: 13, weight: .bold))
-          .foregroundStyle(on ? p.chipOnFg : p.chipFg)
-          .lineLimit(1)
-        Spacer(minLength: 0)
-      }
-      .frame(height: 36)
-      .background(on ? p.chipOn : p.chip)
-      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-    .buttonStyle(.plain)
-  }
-}
-
-/// A card as a tile: its own colour with the logo centred (wide logos as wide as the tile allows), or its name
-/// when it has no logo. The shown card is outlined. Tap shows its barcode.
+/// A card in the list: its own colour with the logo centred (or its name when it has none). The shown card is
+/// outlined. Tap shows its barcode.
 struct CardTile: View {
   let card: WidgetCard
   let on: Bool
-  let p: Palette
+  let ring: Color
   var body: some View {
     Button(intent: ShowCardIntent(cardId: card.id)) {
       Group {
         if card.logo != nil {
-          LogoBadge(card: card, size: 28, maxRatio: 6)
+          LogoBadge(card: card, size: L.rowHeight - L.tileInset * 2, maxRatio: 4)
         } else {
           Text(card.name)
             .font(.system(size: 13, weight: .bold))
@@ -290,11 +369,10 @@ struct CardTile: View {
         }
       }
       .frame(maxWidth: .infinity)
-      .frame(height: 36)
-      .background(Color(hex: card.color))
-      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .frame(height: L.rowHeight)
+      .background(Color(hex: card.color), in: Capsule())
       .overlay {
-        if on { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(p.fg, lineWidth: 2.5) }
+        if on { Capsule().strokeBorder(ring, lineWidth: 2.5) }
       }
     }
     .buttonStyle(.plain)
@@ -307,12 +385,14 @@ struct CardWidgetView: View {
   @Environment(\.colorScheme) var scheme
 
   var body: some View {
-    let p = Palette(scheme)
+    let p = Palette(scheme, card: entry.card)
     if let card = entry.card {
-      VStack(spacing: 10) {
-        WidgetHeader(card: card, fg: p.fg, badge: family != .systemSmall)
-        BarcodePanel(card: card, showNumber: WidgetPrefs.load().showNumber)
+      // Like the Android Card widget: on the card's colour, its logo and name over the barcode.
+      VStack(spacing: 0) {
+        CardHeader(card: card, fg: p.fg, height: family == .systemSmall ? 32 : 36)
+        BarcodePanel(card: card, radius: 14, showNumber: WidgetPrefs.load().showNumber)
       }
+      .padding(L.pad)
       .containerBackground(for: .widget) { p.bg }
       .widgetURL(cardURL(card))
     } else {
@@ -331,59 +411,31 @@ struct ListWidgetView: View {
   @Environment(\.colorScheme) var scheme
 
   var body: some View {
-    let prefs = WidgetPrefs.load()
+    let prefs = entry.prefs
     let p = Palette(scheme, card: prefs.border == "background" ? entry.shown : nil)
     if let shown = entry.shown {
-      // Large: rows of cards under the barcode (as many as the settings allow); medium has room for the barcode only.
-      let chips = Array(entry.cards.prefix(family == .systemLarge ? prefs.favourites : 0))
-      // Columns: auto = 3 when every listed logo is square (names stay readable beside a small badge), else 2.
-      let allSquare = chips.allSatisfy { $0.logo == nil || $0.roundLogo }
+      // Large: tiles under the barcode (as many as the settings allow); medium has room for the barcode only.
+      let wanted = Array(entry.cards.prefix(family == .systemLarge ? prefs.favourites : 0))
+      // Columns: auto = 3 when every listed logo is square, else 2.
+      let allSquare = wanted.allSatisfy { $0.logo == nil || $0.roundLogo }
       let cols = prefs.columns == "auto" ? (allSquare ? 3 : 2) : max(1, min(3, Int(prefs.columns) ?? 2))
+      let chips = Array(wanted.prefix(cols * L.maxRows))
       let rows = stride(from: 0, to: chips.count, by: cols).map { Array(chips[$0 ..< min($0 + cols, chips.count)]) }
-      let tiles = prefs.list == "logos"
-      // This widget turns the system margins off (see FavouritesWidget) so the colour can reach its edges.
-      let margin: CGFloat = 16
-      let bleed = prefs.border == "bleed"
-      let edge = bleed ? prefs.borderWidth + 8 : margin
-      let frame: CGFloat = prefs.border == "frame" ? prefs.borderWidth : 0
-      let curve: CGFloat = bleed && !rows.isEmpty ? 24 : 0
       VStack(spacing: 0) {
-        Link(destination: cardURL(shown)) {
-          VStack(spacing: 10) {
-            WidgetHeader(card: shown, fg: bleed ? Color(hex: shown.fg) : p.fg, badge: true)
-            BarcodePanel(
-              card: shown,
-              border: frame > 0 ? Color(hex: shown.color) : nil,
-              borderWidth: frame,
-              showNumber: prefs.showNumber
-            )
-          }
-          .padding(.horizontal, edge)
-          .padding(.top, edge)
-          .padding(.bottom, bleed || rows.isEmpty ? edge : 0)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(bleed ? Color(hex: shown.color) : Color.clear)
-          .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: curve, bottomTrailingRadius: curve, style: .continuous))
-        }
+        top(shown, prefs: prefs, p: p, list: !rows.isEmpty)
         if !rows.isEmpty {
-          VStack(spacing: 8) {
+          VStack(spacing: L.rowGap) {
             ForEach(rows, id: \.self) { row in
-              HStack(spacing: 8) {
-                ForEach(row) { card in
-                  if tiles {
-                    CardTile(card: card, on: card.id == shown.id, p: p)
-                  } else {
-                    CardChip(card: card, on: card.id == shown.id, p: p)
-                  }
-                }
-                // Keep a short last row's cards the same width as the rest.
+              HStack(spacing: L.rowGap) {
+                ForEach(row) { card in CardTile(card: card, on: card.id == shown.id, ring: p.fg) }
+                // Keep a short last row's tiles the same width as the rest.
                 ForEach(row.count ..< cols, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
               }
             }
           }
-          .padding(.horizontal, margin)
-          .padding(.top, 10)
-          .padding(.bottom, margin)
+          .padding(.horizontal, L.pad)
+          .padding(.top, L.gap)
+          .padding(.bottom, L.bottomPad)
         }
       }
       .containerBackground(for: .widget) { p.bg }
@@ -395,6 +447,56 @@ struct ListWidgetView: View {
       .padding(16)
       .containerBackground(for: .widget) { p.bg }
       .widgetURL(URL(string: "stampcard://new")!)
+    }
+  }
+
+  /// The shown card's header and barcode, by border: in the card's colour out to the widget's top edges (colour
+  /// top), in a coloured frame (frame), or straight on the widget's background (whole widget, none).
+  @ViewBuilder
+  func top(_ shown: WidgetCard, prefs: WidgetPrefs, p: Palette, list: Bool) -> some View {
+    let colour = Color(hex: shown.color)
+    let onColour = Color(hex: shown.fg)
+    let fw = prefs.borderWidth
+    // Colour top: bottom corners where the list starts; without a list the widget's own corners round it.
+    let outer: CGFloat = list ? L.bleedRadius : 0
+    switch prefs.border {
+    case "bleed":
+      Link(destination: cardURL(shown)) {
+        VStack(spacing: 0) {
+          CardHeader(card: shown, fg: onColour)
+          // Concentric: the panel's corners run parallel to the coloured area's, a frame-width in.
+          BarcodePanel(card: shown, radius: max(0, L.bleedRadius - fw), showNumber: prefs.showNumber)
+        }
+        .padding(fw)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(colour)
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: outer, bottomTrailingRadius: outer, style: .continuous))
+      }
+    case "frame":
+      Link(destination: cardURL(shown)) {
+        VStack(spacing: 0) {
+          CardHeader(card: shown, fg: onColour)
+          BarcodePanel(card: shown, radius: max(0, L.panelRadius - fw), showNumber: prefs.showNumber)
+        }
+        .padding(fw)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(colour, in: RoundedRectangle(cornerRadius: L.panelRadius, style: .continuous))
+      }
+      .padding(.horizontal, L.pad)
+      .padding(.top, L.pad)
+      .padding(.bottom, list ? 0 : L.pad)
+    default:
+      // Whole widget (on the card's colour) or none (on the widget's background).
+      Link(destination: cardURL(shown)) {
+        VStack(spacing: 0) {
+          CardHeader(card: shown, fg: p.fg)
+          BarcodePanel(card: shown, radius: L.panelRadius, showNumber: prefs.showNumber)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .padding(.horizontal, L.pad)
+      .padding(.top, L.pad)
+      .padding(.bottom, list ? 0 : L.pad)
     }
   }
 }
@@ -409,15 +511,16 @@ struct CardWidget: Widget {
     .configurationDisplayName("Card")
     .description("One card, ready to scan.")
     .supportedFamilies([.systemSmall, .systemMedium])
+    .contentMarginsDisabled()
   }
 }
 
 struct FavouritesWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "Favourites", provider: ListProvider()) { entry in
+    AppIntentConfiguration(kind: "Favourites", intent: WalletIntent.self, provider: ListProvider()) { entry in
       ListWidgetView(entry: entry)
     }
-    .configurationDisplayName("Wallet")
+    .configurationDisplayName("Favourites")
     .description("Your favourite cards: tap one to show its barcode.")
     .supportedFamilies([.systemMedium, .systemLarge])
     .contentMarginsDisabled()

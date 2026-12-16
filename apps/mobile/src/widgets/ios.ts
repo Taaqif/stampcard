@@ -1,7 +1,7 @@
-import { readableOn } from "@stampcard/shared";
+import { formatCardNumber, readableOn } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
-import { retailBars } from "@/lib/barcode";
+import { linearBars } from "@/lib/barcode";
 import { getCards, type LocalCard } from "@/lib/cards";
 import { getSettings, widgetPrefs } from "@/lib/settings";
 import { sortCards } from "@/lib/sort";
@@ -30,8 +30,10 @@ export function refreshIosWidgets() {
       number: c.number,
       format: c.barcodeFormat ?? "",
       favorite: c.favorite ? 1 : 0,
-      // EAN/UPC as geometry: Core Image can't draw them, so the widget draws the bars and digits itself.
-      bars: c.barcodeFormat ? retailBars(c.barcodeFormat, c.number) : null,
+      // Linear codes as geometry: the widget draws the bars itself (Core Image only does a few formats).
+      bars: c.barcodeFormat ? linearBars(c.barcodeFormat, c.number) : null,
+      // The number as printed under the barcode (grouped like the app and the Android widget).
+      display: formatCardNumber(c.number, c.barcodeFormat),
       // File name in the group's logos/ folder, and its width ÷ height.
       logo: logos.get(c.id) ?? null,
       logoRatio: logos.has(c.id) ? (widgetLogo(c)?.ratio ?? 1) : null,

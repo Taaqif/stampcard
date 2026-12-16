@@ -1,8 +1,8 @@
 import Foundation
 import UIKit
 
-/// An EAN/UPC as geometry, in modules (one thin bar = 1), computed by the app (see retailBars in src/lib/barcode.ts).
-/// The box includes the quiet zone either side. The number is drawn separately, under the bars.
+/// A linear barcode as geometry, in modules (one thin bar = 1), computed by the app (see linearBars in
+/// src/lib/barcode.ts). The box includes the quiet zone either side. The number is drawn separately, under the bars.
 struct RetailBars: Codable, Hashable {
   let w: Double
   let h: Double
@@ -19,14 +19,20 @@ struct WidgetCard: Codable, Identifiable, Hashable {
   let number: String
   let format: String
   let favorite: Int
-  /// Only for EAN/UPC cards.
+  /// Linear codes (EAN/UPC, Code 128, Code 39, Codabar, ITF…): the bars to draw. 2D codes are drawn by Core Image.
   let bars: RetailBars?
+  /// The number as printed under the barcode (grouped like the app).
+  var display: String? = nil
   /// File name in the App Group's logos/ folder, and the logo's width ÷ height (the app copies them there).
   var logo: String? = nil
   var logoRatio: Double? = nil
 
-  /// Square-ish logos go in a circle; wider or taller ones keep their shape on a white plate.
+  /// Square-ish logos go in a circle; wider or taller ones keep their shape.
   var roundLogo: Bool { (logoRatio ?? 1) > 0.85 && (logoRatio ?? 1) < 1.2 }
+  /// A logo this wide usually spells the name: shown on its own in the header.
+  var wordmark: Bool { logo != nil && (logoRatio ?? 0) >= 1.8 }
+  /// QR, Aztec, Data Matrix and PDF417 need the room: no number under them.
+  var is2D: Bool { ["QR_CODE", "AZTEC", "DATA_MATRIX", "PDF_417"].contains(format) }
 }
 
 /// How the widgets look, as chosen in the app's Settings (see widgetPrefs in src/lib/settings.ts).
