@@ -12,6 +12,13 @@ void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ fade: true, duration: 200 });
 bootstrap();
 
+/**
+ * Opened from a widget or link (stampcard://card/…), the card screen still gets the wallet underneath it. Without
+ * that the card was the only screen: closing had nothing to go back to, and the replace that followed could leave
+ * the see-through card screen behind on Android, invisible but catching every tap.
+ */
+export const unstable_settings = { initialRouteName: "index" };
+
 export default function RootLayout() {
   const t = useTheme();
   const { onboarded } = useSettings();
