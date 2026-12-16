@@ -50,12 +50,11 @@ struct CardProvider: AppIntentTimelineProvider {
 // MARK: - Wallet: its own look (long-press the widget → Edit Widget), like Android's widget settings
 
 enum LookOption: String, AppEnum {
-  case app, colourTop, frame, wholeWidget, plain
+  case app, colourTop, wholeWidget, plain
   static var typeDisplayRepresentation: TypeDisplayRepresentation = "Border"
   static var caseDisplayRepresentations: [LookOption: DisplayRepresentation] = [
     .app: "Same as the app",
     .colourTop: "Colour top",
-    .frame: "Frame",
     .wholeWidget: "Whole widget",
     .plain: "None",
   ]
@@ -64,7 +63,6 @@ enum LookOption: String, AppEnum {
     switch self {
     case .app: return nil
     case .colourTop: return "bleed"
-    case .frame: return "frame"
     case .wholeWidget: return "background"
     case .plain: return "none"
     }
@@ -91,7 +89,6 @@ struct WalletIntent: WidgetConfigurationIntent {
   static var title: LocalizedStringResource = "Favourites widget"
   static var description = IntentDescription("How this widget looks. Leave a setting on “Same as the app” to follow Settings → Favourites widget.")
   @Parameter(title: "Border", default: .app) var look: LookOption
-  @Parameter(title: "Border width (2–12)") var borderWidth: Int?
   @Parameter(title: "Cards shown (0–6)") var cards: Int?
   @Parameter(title: "Columns", default: .app) var columns: ColumnsOption
   @Parameter(title: "Number under the barcode", default: .app) var number: NumberOption
@@ -102,7 +99,6 @@ extension WidgetPrefs {
   func applying(_ i: WalletIntent) -> WidgetPrefs {
     var p = self
     if let b = i.look.border { p.border = b }
-    if let w = i.borderWidth { p.borderWidth = CGFloat(max(2, min(12, w))) }
     if let n = i.cards { p.favourites = max(0, min(6, n)) }
     switch i.columns {
     case .app: break
@@ -184,6 +180,10 @@ enum L {
   static let headerLogo: CGFloat = 22
   static let headerName: CGFloat = 15
   static let headerPadX: CGFloat = 6
+  /// The coloured border round the barcode (fixed: not a setting).
+  static let frameWidth: CGFloat = 6
+  /// The stamp mark at the end of the header (in the barcode panel's corner when there's no header).
+  static let headerStamp: CGFloat = 26
   static let stampSize: CGFloat = 28
   static let stampInset: CGFloat = 4
 }
@@ -243,7 +243,8 @@ struct LogoBadge: View {
   }
 }
 
-/// The shown card's logo and name over its barcode. A wordmark stands alone (it spells the name).
+/// The shown card's logo and name over its barcode, and the stamp mark at the right. A wordmark stands alone (it
+/// spells the name).
 struct CardHeader: View {
   let card: WidgetCard
   let fg: Color
@@ -260,6 +261,9 @@ struct CardHeader: View {
           .lineLimit(1)
       }
       Spacer(minLength: 0)
+      Image("stamp")
+        .resizable()
+        .frame(width: L.headerStamp, height: L.headerStamp)
     }
     .padding(.horizontal, L.headerPadX)
     .frame(height: height)
@@ -390,7 +394,7 @@ struct CardWidgetView: View {
       // Like the Android Card widget: on the card's colour, its logo and name over the barcode.
       VStack(spacing: 0) {
         CardHeader(card: card, fg: p.fg, height: family == .systemSmall ? 32 : 36)
-        BarcodePanel(card: card, radius: 14, showNumber: WidgetPrefs.load().showNumber)
+        BarcodePanel(card: card, radius: 14, showNumber: WidgetPrefs.load().showNumber, stamp: false)
       }
       .padding(L.pad)
       .containerBackground(for: .widget) { p.bg }
@@ -456,46 +460,35 @@ struct ListWidgetView: View {
   func top(_ shown: WidgetCard, prefs: WidgetPrefs, p: Palette, list: Bool) -> some View {
     let colour = Color(hex: shown.color)
     let onColour = Color(hex: shown.fg)
-    let fw = prefs.borderWidth
+    let fw = L.frameWidth
     // Colour top: bottom corners where the list starts; without a list the widget's own corners round it.
     let outer: CGFloat = list ? L.bleedRadius : 0
     switch prefs.border {
-    case "bleed":
+    case "bleed", "frame":
+      // ("frame" is no longer offered: widgets set up with it get the colour top.)
       Link(destination: cardURL(shown)) {
         VStack(spacing: 0) {
           CardHeader(card: shown, fg: onColour)
           // Concentric: the panel's corners run parallel to the coloured area's, a frame-width in.
-          BarcodePanel(card: shown, radius: max(0, L.bleedRadius - fw), showNumber: prefs.showNumber)
+          BarcodePanel(card: shown, radius: max(0, L.bleedRadius - fw), showNumber: prefs.showNumber, stamp: false)
         }
-        .padding(fw)
+        // No colour above the header: it has room of its own.
+        .padding(.horizontal, fw)
+        .padding(.bottom, fw)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(colour)
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: outer, bottomTrailingRadius: outer, style: .continuous))
       }
-    case "frame":
-      Link(destination: cardURL(shown)) {
-        VStack(spacing: 0) {
-          CardHeader(card: shown, fg: onColour)
-          BarcodePanel(card: shown, radius: max(0, L.panelRadius - fw), showNumber: prefs.showNumber)
-        }
-        .padding(fw)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(colour, in: RoundedRectangle(cornerRadius: L.panelRadius, style: .continuous))
-      }
-      .padding(.horizontal, L.pad)
-      .padding(.top, L.pad)
-      .padding(.bottom, list ? 0 : L.pad)
     default:
       // Whole widget (on the card's colour) or none (on the widget's background).
       Link(destination: cardURL(shown)) {
         VStack(spacing: 0) {
           CardHeader(card: shown, fg: p.fg)
-          BarcodePanel(card: shown, radius: L.panelRadius, showNumber: prefs.showNumber)
+          BarcodePanel(card: shown, radius: L.panelRadius, showNumber: prefs.showNumber, stamp: false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .padding(.horizontal, L.pad)
-      .padding(.top, L.pad)
       .padding(.bottom, list ? 0 : L.pad)
     }
   }

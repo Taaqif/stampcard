@@ -39,6 +39,7 @@ struct WidgetCard: Codable, Identifiable, Hashable {
 struct WidgetPrefs {
   /// "bleed" (colour around the barcode, out to the widget's top edges), "frame", "background" or "none".
   var border = "bleed"
+  /// No longer a setting (the widgets use L.frameWidth); still read so older saved settings parse.
   var borderWidth: CGFloat = 6
   var showNumber = true
   var favourites = 6

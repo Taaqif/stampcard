@@ -82,6 +82,8 @@ export const WIDGET_STYLE = {
   headerLogoSize: 22,
   headerNameSize: 15,
   headerPadX: 6,
+  /** The stamp mark at the end of the header (with no header it goes back to the barcode panel's corner). */
+  headerStamp: 26,
   /** Small stamp mark in the barcode panel's corner. */
   stamp: true,
   stampSize: 32,
@@ -252,7 +254,8 @@ function Wordmark({ card, w, h }: { card: LocalCard; w: number; h: number }) {
 }
 
 /**
- * The shown card's logo and name over its barcode. A wordmark stands alone (it spells the name). `fg`: text colour
+ * The shown card's logo and name over its barcode, and the stamp mark at the right. A wordmark stands alone (it
+ * spells the name). `fg`: text colour
  * for what it sits on (the card's colour, or the widget's background).
  */
 function Header({ card, fg, s, width }: { card: LocalCard; fg: string; s: WidgetStyle; width: number }) {
@@ -269,7 +272,9 @@ function Header({ card, fg, s, width }: { card: LocalCard; fg: string; s: Widget
       }}
     >
       {isWordmark(card, s) ? (
-        <Plate uri={widgetLogo(card)!.uri} ratio={widgetLogo(card)!.ratio} w={width - s.headerPadX * 2} h={size} />
+        <FlexWidget style={{ flex: 1 }}>
+          <Plate uri={widgetLogo(card)!.uri} ratio={widgetLogo(card)!.ratio} w={width - s.headerPadX * 2 - s.headerStamp - 8} h={size} />
+        </FlexWidget>
       ) : (
         // An array, not a fragment: react-native-android-widget calls each element's type as a function, and a
         // fragment's isn't one (the whole widget then fails to draw).
@@ -280,6 +285,8 @@ function Header({ card, fg, s, width }: { card: LocalCard; fg: string; s: Widget
           </FlexWidget>,
         ]
       )}
+      {/* The stamp mark, at the end of the header: in its text colour, with the coral star. */}
+      <SvgWidget svg={stampSvg(fg)} style={{ width: s.headerStamp, height: s.headerStamp, marginLeft: 8 }} />
     </FlexWidget>
   );
 }
@@ -643,7 +650,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   // Room for the barcode panel once the list, the header and the padding (or the coloured block's border) are out.
   const below = (r: number) => (r ? s.bottomPad : s.pad);
   const codeH = (r: number, head: number) =>
-    bleed ? height - fw * 2 - head - (r ? listH(r) + s.bottomPad : 0) : height - s.pad - below(r) - listH(r) - fw * 2 - head;
+    bleed
+      ? height - fw - (head ? 0 : fw) - head - (r ? listH(r) + s.bottomPad : 0)
+      : height - (head ? 0 : s.pad) - below(r) - listH(r) - fw * 2 - head;
   // The list gives way first, then the header: the barcode keeps a scannable size.
   let head = s.header ? s.headerHeight : 0;
   const fit = () => {
@@ -695,7 +704,8 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
     const panel = s.bleedConcentric
       ? { top: head ? inset : Math.max(0, top - fw), bottom: inset }
       : { top: s.bleedPanelTopRadius, bottom: s.bleedPanelBottomRadius };
-    const bleedH = panelH + head + fw * 2;
+    // With the header, no colour above it: it has room of its own, and a band there only added space.
+    const bleedH = panelH + head + fw + (head ? 0 : fw);
     // The neutral background starts below the coloured area's top corners: drawn under them with the same
     // curve, its edge pixels would show through as a dark rim around the colour.
     const under = Math.min(bleedH / 2, Math.max(top, s.radius));
@@ -726,10 +736,11 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
               backgroundColor: hex(shown.color),
               ...corners({ top, bottom }),
               padding: fw,
+              ...(head ? { paddingTop: 0 } : {}),
             }}
           >
             {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={width - fw * 2} />}
-            <CodePanel card={shown} width={width - fw * 2} height={panelH} s={s} radius={panel} />
+            <CodePanel card={shown} width={width - fw * 2} height={panelH} s={s} radius={panel} stamp={!head} />
           </FlexWidget>
           {rows > 0 && (
             <FlexWidget
@@ -762,12 +773,12 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
     >
       {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={inner - fw * 2} />}
       {/* Same curve as the frame, a frame-width in. */}
-      <CodePanel card={shown} width={inner - fw * 2} height={panelH} s={s} radius={Math.max(0, s.panelRadius - fw)} />
+      <CodePanel card={shown} width={inner - fw * 2} height={panelH} s={s} radius={Math.max(0, s.panelRadius - fw)} stamp={!head} />
     </FlexWidget>
   ) : (
     <FlexWidget {...open(shown.id)} style={{ width: "match_parent", height: panelH + head }}>
       {head > 0 && <Header card={shown} fg={p.fg} s={{ ...s, headerPadX: Math.max(0, s.headerPadX - 4) }} width={inner} />}
-      <CodePanel card={shown} width={inner} height={panelH} s={s} />
+      <CodePanel card={shown} width={inner} height={panelH} s={s} stamp={!head} />
     </FlexWidget>
   );
   return (
@@ -778,7 +789,8 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
         backgroundColor: hex(p.bg),
         borderRadius: s.radius,
         paddingHorizontal: s.pad,
-        paddingTop: s.pad,
+        // The header has room of its own: no padding above it.
+        paddingTop: head ? 0 : s.pad,
         paddingBottom: below(rows),
       }}
     >

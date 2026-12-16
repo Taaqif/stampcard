@@ -15,9 +15,10 @@ export type ServerLink = {
 
 /** How the Android widgets look. Local to this phone (never synced). */
 export type WidgetPrefs = {
-  /** Wallet widget: where the shown card's colour goes. "none" = a plain white barcode panel. */
+  /** Favourites widget: where the shown card's colour goes. "none" = a plain white barcode panel. ("frame" is no
+   * longer offered; saved ones show as "bleed".) */
   border: "bleed" | "frame" | "background" | "none";
-  /** Thickness of the coloured border, in dp (bleed and frame). */
+  /** No longer set by the user (the widgets use a fixed width); kept so older saved settings still parse. */
   borderWidth: number;
   /** Print the number under the barcode. */
   showNumber: boolean;

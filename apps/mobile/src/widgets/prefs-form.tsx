@@ -13,17 +13,11 @@ export function WidgetPrefsForm({ value: w, onChange, numberHint }: { value: Wid
     <>
       <Field label="Border" hint="Where the card's colour goes around the barcode.">
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Chip label="Colour top" active={w.border === "bleed"} onPress={() => onChange({ border: "bleed" })} />
-          <Chip label="Frame" active={w.border === "frame"} onPress={() => onChange({ border: "frame" })} />
+          <Chip label="Colour top" active={w.border === "bleed" || w.border === "frame"} onPress={() => onChange({ border: "bleed" })} />
           <Chip label="Whole widget" active={w.border === "background"} onPress={() => onChange({ border: "background" })} />
           <Chip label="None" active={w.border === "none"} onPress={() => onChange({ border: "none" })} />
         </View>
       </Field>
-      {(w.border === "bleed" || w.border === "frame") && (
-        <Field label="Border width">
-          <Stepper value={w.borderWidth} min={2} max={12} unit="dp" onChange={(v) => onChange({ borderWidth: v })} />
-        </Field>
-      )}
       <Field label="Cards shown" hint={Platform.OS === "ios" ? "Listed under the barcode in the large widget. Zero leaves just the barcode." : "Listed under the barcode. Zero leaves just the barcode."}>
         <Stepper value={w.favourites} min={0} max={6} onChange={(v) => onChange({ favourites: v })} />
       </Field>
