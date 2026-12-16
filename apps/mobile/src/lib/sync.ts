@@ -180,6 +180,7 @@ async function syncLogos(server: string) {
         const put = async (f: File) =>
           api<{ card: Card }>(server, `/cards/${r.id}/logo`, { method: "PUT", raw: (await f.bytes()) as unknown as BodyInit, token });
         let res: { card: Card };
+        let uploaded = r.logo_uri;
         try {
           res = await put(file);
         } catch (e) {
@@ -191,12 +192,16 @@ async function syncLogos(server: string) {
           const dest = new File(logoDir(), `${r.id}-${Date.now()}.png`);
           new File(png).copy(dest);
           deleteLogoFile(r.logo_uri);
-          db.runSync("UPDATE cards SET logo_uri = ? WHERE id = ?", [dest.uri, r.id]);
+          db.runSync("UPDATE cards SET logo_uri = ? WHERE id = ? AND logo_uri IS ?", [dest.uri, r.id, r.logo_uri]);
+          uploaded = dest.uri;
           res = await put(dest);
         }
-        db.runSync("UPDATE cards SET logo_dirty = 0, logo_version = ?, updated_at = ?, has_logo = 1 WHERE id = ?", [
-          res.card.updatedAt, res.card.updatedAt, r.id,
-        ]);
+        // A newer logo picked while this one uploaded stays dirty and goes next time.
+        const sent = db.getFirstSync<{ logo_uri: string | null }>("SELECT logo_uri FROM cards WHERE id = ?", [r.id])?.logo_uri;
+        db.runSync(
+          `UPDATE cards SET ${sent === uploaded ? "logo_dirty = 0, " : ""}logo_version = ?, updated_at = ?, has_logo = 1 WHERE id = ?`,
+          [res.card.updatedAt, res.card.updatedAt, r.id],
+        );
       } else if (r.logo_dirty === 2) {
         await api(server, `/cards/${r.id}/logo`, { method: "DELETE", token });
         db.runSync("UPDATE cards SET logo_dirty = 0, has_logo = 0, logo_version = NULL WHERE id = ?", [r.id]);
@@ -222,9 +227,11 @@ async function syncLogos(server: string) {
   let changed = up.length > 0;
   for (const r of down) {
     if (!r.has_logo) {
-      deleteLogoFile(r.logo_uri);
-      db.runSync("UPDATE cards SET logo_uri = NULL, logo_version = NULL WHERE id = ?", [r.id]);
-      changed = true;
+      const res = db.runSync("UPDATE cards SET logo_uri = NULL, logo_version = NULL WHERE id = ? AND logo_dirty = 0 AND logo_uri IS ?", [r.id, r.logo_uri]);
+      if (res.changes) {
+        deleteLogoFile(r.logo_uri);
+        changed = true;
+      }
       continue;
     }
     try {
@@ -256,9 +263,15 @@ async function syncLogos(server: string) {
       } catch {
         /* cache: cleared by the OS anyway */
       }
-      deleteLogoFile(r.logo_uri);
-      db.runSync("UPDATE cards SET logo_uri = ?, logo_version = ? WHERE id = ?", [dest.uri, r.updated_at, r.id]);
-      changed = true;
+      // Only if the logo is still the one we set out to replace: a logo picked on the phone while this was
+      // downloading wins (it goes up on the next sync).
+      const res = db.runSync("UPDATE cards SET logo_uri = ?, logo_version = ? WHERE id = ? AND logo_dirty = 0 AND logo_uri IS ?", [
+        dest.uri, r.updated_at, r.id, r.logo_uri,
+      ]);
+      if (res.changes) {
+        deleteLogoFile(r.logo_uri);
+        changed = true;
+      } else deleteLogoFile(dest.uri);
     } catch {
       /* try again next sync */
     }
