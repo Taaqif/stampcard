@@ -5,12 +5,16 @@ import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { bootstrap } from "@/lib/bootstrap";
+import { installCrashLog } from "@/lib/crash-log";
 import { useSettings } from "@/lib/settings";
 import { useTheme } from "@/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ fade: true, duration: 200 });
 bootstrap();
+
+// As early as possible: the last error that reached the top is kept for Settings to show (see lib/crash-log.ts).
+installCrashLog();
 
 /**
  * Opened from a widget or link (stampcard://card/…), the card screen still gets the wallet underneath it. Without
@@ -42,9 +46,10 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
-      {/* ios_from_right: a quick (short-duration) slide with the old screen easing aside; Android's slide_from_right
-          runs at the system's medium duration and felt sluggish. iOS uses its own push either way. */}
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: "ios_from_right" }}>
+      {/* slide_from_right, not ios_from_right: the latter also animates (and re-orders the drawing of) the screen
+          underneath, and with the see-through card screen there (edit → back, closing a card) Android crashed or left
+          the card screen behind, unresponsive. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: "slide_from_right" }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" options={{ animation: "fade" }} />
         {/* The card screen draws its own grow-out-of-the-tile animation over the wallet. */}
