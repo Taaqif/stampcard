@@ -3,6 +3,7 @@ import { randomUUID } from "expo-crypto";
 import type { SQLiteBindValue } from "expo-sqlite";
 import { Directory, File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
+import { sniff } from "./logo-lookup";
 import { db, migrate } from "./db";
 import { getSettings } from "./settings";
 
@@ -242,10 +243,12 @@ export function setLogo(id: string, source: { uri: string } | null) {
   const row = db.getFirstSync<Pick<Row, "logo_uri">>("SELECT logo_uri FROM cards WHERE id = ?", [id]);
   let uri: string | null = null;
   if (source) {
-    const ext = /\.(png|jpe?g|webp|gif)$/i.exec(source.uri)?.[1]?.toLowerCase() ?? "png";
+    const src = new File(source.uri);
+    // The extension from the bytes, not the name: a picked photo or a cached download may have none, or the wrong one.
+    const ext = sniff(src.bytesSync()) ?? "png";
     // New name per version so <Image> caches never show the old logo.
-    const dest = new File(logoDir(), `${id}-${Date.now()}.${ext === "jpeg" ? "jpg" : ext}`);
-    new File(source.uri).copy(dest);
+    const dest = new File(logoDir(), `${id}-${Date.now()}.${ext}`);
+    src.copy(dest);
     uri = dest.uri;
   }
   deleteLogoFile(row?.logo_uri);

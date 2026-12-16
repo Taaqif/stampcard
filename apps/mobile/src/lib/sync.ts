@@ -1,9 +1,10 @@
 import type { Card, ServerInfo, SyncChange, SyncResponse, User } from "@stampcard/shared";
-import { File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, getToken, normalizeServerUrl, setToken } from "./api";
 import { type CardRow, deleteLogoFile, logoDir, notifyCardsChanged } from "./cards";
 import { db, migrate } from "./db";
+import { shrinkLogo, sniff } from "./logo-lookup";
 import { getSettings, updateServer, updateSettings } from "./settings";
 
 /**
@@ -169,28 +170,55 @@ function applyServerCard(c: Card) {
 async function syncLogos(server: string) {
   const token = await getToken();
   const up = db.getAllSync<CardRow>("SELECT * FROM cards WHERE logo_dirty != 0 AND deleted_at IS NULL AND is_owner = 1");
+  // One logo at a time, each on its own: a logo the server turns down (or a network hiccup) mustn't hold up the
+  // rest of the uploads, or the downloads after them.
   for (const r of up) {
-    if (r.logo_dirty === 1 && r.logo_uri) {
-      const file = new File(r.logo_uri);
-      if (!file.exists) continue;
-      const res = await api<{ card: Card }>(server, `/cards/${r.id}/logo`, {
-        method: "PUT",
-        raw: (await file.bytes()) as unknown as BodyInit,
-        token,
-      });
-      db.runSync("UPDATE cards SET logo_dirty = 0, logo_version = ?, updated_at = ?, has_logo = 1 WHERE id = ?", [
-        res.card.updatedAt, res.card.updatedAt, r.id,
-      ]);
-    } else if (r.logo_dirty === 2) {
-      await api(server, `/cards/${r.id}/logo`, { method: "DELETE", token });
-      db.runSync("UPDATE cards SET logo_dirty = 0, has_logo = 0, logo_version = NULL WHERE id = ?", [r.id]);
+    try {
+      if (r.logo_dirty === 1 && r.logo_uri) {
+        const file = new File(r.logo_uri);
+        if (!file.exists) continue;
+        const put = async (f: File) =>
+          api<{ card: Card }>(server, `/cards/${r.id}/logo`, { method: "PUT", raw: (await f.bytes()) as unknown as BodyInit, token });
+        let res: { card: Card };
+        try {
+          res = await put(file);
+        } catch (e) {
+          // Too big or a format the server doesn't take (a photo straight from the library, an older logo):
+          // re-encode as a small PNG and try once more.
+          if (!(e instanceof ApiError && (e.status === 413 || e.status === 415))) throw e;
+          const png = await shrinkLogo(r.logo_uri);
+          if (png === r.logo_uri) throw e;
+          const dest = new File(logoDir(), `${r.id}-${Date.now()}.png`);
+          new File(png).copy(dest);
+          deleteLogoFile(r.logo_uri);
+          db.runSync("UPDATE cards SET logo_uri = ? WHERE id = ?", [dest.uri, r.id]);
+          res = await put(dest);
+        }
+        db.runSync("UPDATE cards SET logo_dirty = 0, logo_version = ?, updated_at = ?, has_logo = 1 WHERE id = ?", [
+          res.card.updatedAt, res.card.updatedAt, r.id,
+        ]);
+      } else if (r.logo_dirty === 2) {
+        await api(server, `/cards/${r.id}/logo`, { method: "DELETE", token });
+        db.runSync("UPDATE cards SET logo_dirty = 0, has_logo = 0, logo_version = NULL WHERE id = ?", [r.id]);
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) throw e;
+      /* this one goes again next sync */
     }
   }
 
   // has_logo = server has one; logo_version = server updatedAt when we fetched it.
-  const down = db.getAllSync<CardRow>(
-    "SELECT * FROM cards WHERE logo_dirty = 0 AND deleted_at IS NULL AND ((has_logo = 1 AND (logo_uri IS NULL OR logo_version IS NULL OR logo_version != updated_at)) OR (has_logo = 0 AND logo_uri IS NOT NULL))",
-  );
+  // Also again: logos older versions saved with no extension, in whatever format the server sent.
+  const untyped = (uri: string | null) => !!uri && !/\.(png|jpe?g|webp|gif)$/i.test(uri);
+  const down = db
+    .getAllSync<CardRow>(
+      "SELECT * FROM cards WHERE logo_dirty = 0 AND deleted_at IS NULL AND (has_logo = 1 OR logo_uri IS NOT NULL)",
+    )
+    .filter((r) =>
+      r.has_logo
+        ? !r.logo_uri || !r.logo_version || r.logo_version !== r.updated_at || untyped(r.logo_uri)
+        : !!r.logo_uri,
+    );
   let changed = up.length > 0;
   for (const r of down) {
     if (!r.has_logo) {
@@ -200,14 +228,36 @@ async function syncLogos(server: string) {
       continue;
     }
     try {
-      const dest = new File(logoDir(), `${r.id}-${Date.now()}`);
-      const task = File.createDownloadTask(`${server}/api/cards/${r.id}/logo`, dest, {
+      // Into the cache first: what the server holds may be WebP, JPEG, GIF or a big PNG (uploaded from the web).
+      // It's kept on the phone as a small PNG, like every logo set here, so the app, both widgets and a later
+      // upload all get the same well-known format (and a file name that says what it is).
+      const tmp = new Directory(Paths.cache, "logo-download");
+      if (!tmp.exists) tmp.create({ intermediates: true, idempotent: true });
+      const raw = new File(tmp, `${r.id}-${Date.now()}`);
+      const task = File.createDownloadTask(`${server}/api/cards/${r.id}/logo`, raw, {
         headers: { Authorization: `Bearer ${token ?? ""}`, "X-Stampcard-Client": "app" },
       });
       const file = await task.downloadAsync();
       if (!file) continue;
+      const ext = sniff(await file.bytes());
+      if (!ext) {
+        file.delete();
+        continue;
+      }
+      // A name with the right extension, so whatever reads it next (and the fallback below) knows the format.
+      const typed = new File(tmp, `${file.name}.${ext}`);
+      file.move(typed);
+      const png = await shrinkLogo(typed.uri);
+      const dest = new File(logoDir(), `${r.id}-${Date.now()}.${png === typed.uri ? ext : "png"}`);
+      new File(png).copy(dest);
+      try {
+        typed.delete();
+        if (png !== typed.uri) new File(png).delete();
+      } catch {
+        /* cache: cleared by the OS anyway */
+      }
       deleteLogoFile(r.logo_uri);
-      db.runSync("UPDATE cards SET logo_uri = ?, logo_version = ? WHERE id = ?", [file.uri, r.updated_at, r.id]);
+      db.runSync("UPDATE cards SET logo_uri = ?, logo_version = ? WHERE id = ?", [dest.uri, r.updated_at, r.id]);
       changed = true;
     } catch {
       /* try again next sync */

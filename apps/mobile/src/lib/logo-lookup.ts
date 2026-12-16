@@ -1,5 +1,6 @@
 import { BOT_CHALLENGE_MESSAGE, isBotChallenge, logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoSource } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
+import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { api, ApiError } from "./api";
 import { trimLogo } from "./logo-trim";
@@ -9,7 +10,7 @@ import { getSettings } from "./settings";
  * Find a merchant's logo by reading its own website. Connected to a server, the server looks, so phone and web find
  * the same. Otherwise (or when the server can't be reached) the phone looks itself, with no third-party favicon
  * service: same sources and ranking as the server's lookup (apps/server/src/lib/logo-lookup.ts). Every candidate is re-encoded as a PNG of at most 256px, so it
- * shows everywhere (ICO included) and the server accepts it when the card syncs.
+ * shows everywhere (ICO and SVG included) and the server accepts it when the card syncs.
  */
 
 export type LogoCandidate = { uri: string; width: number; height: number; kind: LogoSource["kind"]; source: string };
@@ -41,12 +42,50 @@ async function get(url: string, timeoutMs: number, accept: string) {
   }
 }
 
-function sniff(b: Uint8Array): "png" | "jpg" | "gif" | "webp" | "ico" | null {
+export function sniff(b: Uint8Array): "png" | "jpg" | "gif" | "webp" | "ico" | "svg" | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
   if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "gif";
   if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45) return "webp";
   if (b[0] === 0x00 && b[1] === 0x00 && b[2] === 0x01 && b[3] === 0x00) return "ico";
+  // SVG: text with an <svg> element near the start (after any XML prolog, comments or doctype).
+  const head = new TextDecoder().decode(b.subarray(0, 1024)).trimStart().toLowerCase();
+  if ((head.startsWith("<") && head.includes("<svg")) || head.startsWith("<svg")) return "svg";
+  return null;
+}
+
+/** Decode cap: big enough for a 256px logo from any crop, small enough not to run a phone out of memory. */
+const DECODE_MAX = 1024;
+
+/**
+ * Any image file → a PNG of at most OUT px. Decoded by expo-image first (the same decoders the app draws with:
+ * WebP, animated WebP/GIF's first frame, SVG, large PNGs downsampled as they load), falling back to the image
+ * manipulator's own loader. Returns the PNG's uri and the decoded size, or null if neither can read it.
+ */
+export async function toPng(uri: string): Promise<{ uri: string; width: number; height: number } | null> {
+  const attempts: (() => Promise<Parameters<typeof ImageManipulator.manipulate>[0]>)[] = [
+    () => Image.loadAsync(uri, { maxWidth: DECODE_MAX, maxHeight: DECODE_MAX }),
+    async () => uri,
+  ];
+  for (const load of attempts) {
+    try {
+      const src = await load();
+      const opts = typeof src === "string" ? { maxWidth: DECODE_MAX, maxHeight: DECODE_MAX } : undefined;
+      const img = await ImageManipulator.manipulate(src, opts).renderAsync();
+      const { width, height } = img;
+      if (!width || !height) continue;
+      const scale = Math.min(1, OUT / Math.max(width, height));
+      const out =
+        scale < 1
+          ? await ImageManipulator.manipulate(src, opts)
+              .resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) })
+              .renderAsync()
+          : img;
+      return { uri: (await out.saveAsync({ format: SaveFormat.PNG })).uri, width, height };
+    } catch {
+      /* try the next decoder */
+    }
+  }
   return null;
 }
 
@@ -72,17 +111,9 @@ async function storeImage(bytes: Uint8Array, dir: Directory, name: string): Prom
   if (!ext || bytes.length < 100) return null;
   const raw = new File(dir, `${name}.${ext}`);
   raw.write(bytes);
-  const img = await ImageManipulator.manipulate(raw.uri).renderAsync();
-  const { width, height } = img;
-  if (width < 16 || height < 16) return null;
-  const scale = Math.min(1, OUT / Math.max(width, height));
-  const out = await (scale < 1
-    ? ImageManipulator.manipulate(raw.uri)
-        .resize({ width: Math.round(width * scale), height: Math.round(height * scale) })
-        .renderAsync()
-    : Promise.resolve(img)
-  ).then((r) => r.saveAsync({ format: SaveFormat.PNG }));
-  return { uri: await trimLogo(out.uri), width, height, ext };
+  const png = await toPng(raw.uri);
+  if (!png || png.width < 16 || png.height < 16) return null;
+  return { uri: await trimLogo(png.uri), width: png.width, height: png.height, ext };
 }
 
 async function fetchCandidate(c: LogoSource, dir: Directory, i: number): Promise<Got | null> {
@@ -198,22 +229,15 @@ async function lookupOnPhone(website: string): Promise<LogoLookup> {
 
 /** Shrink a picked photo the same way (max 256px PNG, see-through margins trimmed), so logos stay small in the DB and on the server. */
 export async function shrinkLogo(uri: string): Promise<string> {
-  try {
-    const img = await ImageManipulator.manipulate(uri).renderAsync();
-    const scale = Math.min(1, OUT / Math.max(img.width, img.height));
-    const ctx = ImageManipulator.manipulate(uri);
-    if (scale < 1) ctx.resize({ width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
-    return await trimLogo((await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.PNG })).uri);
-  } catch {
-    return uri;
-  }
+  const png = await toPng(uri);
+  return png ? trimLogo(png.uri) : uri;
 }
 
 /** Download an image from a direct link and store it as a small PNG (same treatment as a picked photo). */
 export async function logoFromUrl(raw: string): Promise<string> {
   const viaServerResult = await viaServer<ServerLookup["candidates"][number]>("/logos/fetch", { url: raw });
   if (viaServerResult) {
-    const img = await storeImage(fromDataUrl(viaServerResult.dataUrl), workDir(), "url-server");
+    const img = await storeImage(fromDataUrl(viaServerResult.dataUrl), workDir(), "url-server").catch(() => null);
     if (!img) throw new Error("Couldn't read that image.");
     return img.uri;
   }
@@ -227,7 +251,7 @@ export async function logoFromUrl(raw: string): Promise<string> {
   if (!res.ok) throw new Error(`The link returned an error (${res.status}).`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   const ext = sniff(bytes);
-  if (!ext || bytes.length < 100) throw new Error("That link isn't a PNG, JPG, GIF, WebP or ICO image.");
+  if (!ext || bytes.length < 100) throw new Error("That link isn't a PNG, JPG, GIF, WebP, SVG or ICO image.");
   if (bytes.length > 5 * MAX_IMAGE) throw new Error("That image is too large (over 5 MB).");
   const dir = workDir();
   const file = new File(dir, `url.${ext}`);
