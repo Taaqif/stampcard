@@ -46,10 +46,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
-      {/* slide_from_right, not ios_from_right: the latter also animates (and re-orders the drawing of) the screen
-          underneath, and with the see-through card screen there (edit → back, closing a card) Android crashed or left
-          the card screen behind, unresponsive. */}
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: "slide_from_right" }}>
+      {/* ios_from_right: a quick (short-duration) slide with the old screen easing aside; Android's slide_from_right
+          runs at the system's medium duration and felt sluggish. iOS uses its own push either way. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: "ios_from_right" }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" options={{ animation: "fade" }} />
         {/* The card screen draws its own grow-out-of-the-tile animation over the wallet. */}
