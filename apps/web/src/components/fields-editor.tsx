@@ -27,7 +27,9 @@ type Props = {
 /** Mask with CSS where supported: a real password input makes browsers offer to "save password". */
 const cssMasking = typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc");
 
-const rowLabel = "flex h-12 w-32 shrink-0 items-center gap-2 rounded-md bg-muted px-3 text-sm font-semibold sm:w-40";
+/** Each detail: label (with its icon) and its actions on one line, the value under it at full width. */
+const group = "space-y-2 rounded-2xl border p-2.5";
+const rowLabel = "flex h-10 min-w-0 flex-1 items-center gap-2 px-1.5 text-sm font-semibold";
 
 export function FieldsEditor({ fields, onFieldsChange, expiresOn, onExpiresOnChange, showExpiry, onShowExpiryChange }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -51,85 +53,90 @@ export function FieldsEditor({ fields, onFieldsChange, expiresOn, onExpiresOnCha
   return (
     <div className="space-y-2" ref={listRef}>
       {showExpiry && (
-        <div className="flex gap-2">
-          <span className={rowLabel}>Expiry</span>
-          <div className="min-w-0 flex-1">
-            <ExpiryPicker value={expiresOn} onChange={onExpiresOnChange} defaultOpen={!expiresOn} />
+        <div className={group}>
+          <div className="flex items-center gap-1">
+            <span className={rowLabel}>
+              <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              Expiry
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-10 shrink-0"
+              aria-label="Remove expiry"
+              onClick={() => {
+                onExpiresOnChange(null);
+                onShowExpiryChange(false);
+              }}
+            >
+              <X />
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-12 shrink-0"
-            aria-label="Remove expiry"
-            onClick={() => {
-              onExpiresOnChange(null);
-              onShowExpiryChange(false);
-            }}
-          >
-            <X />
-          </Button>
+          <ExpiryPicker value={expiresOn} onChange={onExpiresOnChange} defaultOpen={!expiresOn} />
         </div>
       )}
 
       {fields.map((f) => {
         const preset = FIELD_PRESETS.find((p) => p.label === f.label);
         return (
-          <div key={f.key} data-row={f.key} className="flex gap-2">
-            {f.custom ? (
-              <Input
-                data-label
-                value={f.label}
-                onChange={(e) => update(f.key, { label: e.target.value })}
-                placeholder="Label"
-                maxLength={40}
-                aria-label="Field label"
-                className="h-12 w-32 shrink-0 font-semibold sm:w-40"
-              />
-            ) : (
-              <span className={rowLabel}>
-                {(() => {
-                  const Icon = fieldIcon(f.label);
-                  return Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
-                })()}
-                <span className="truncate">{f.label}</span>
-              </span>
-            )}
-            <div className="relative min-w-0 flex-1">
-              <Input
-                data-value
-                value={f.value}
-                onChange={(e) => update(f.key, { value: e.target.value })}
-                placeholder={(!f.custom && preset?.placeholder) || "Value"}
-                maxLength={500}
-                aria-label={`${f.label || "Field"} value`}
-                type={f.secret && !cssMasking ? "password" : "text"}
-                autoComplete="off"
-                data-1p-ignore
-                data-lpignore="true"
-                className={cn("h-12 pr-11 text-base", f.secret && "font-mono [-webkit-text-security:disc]")}
-              />
-              <button
+          <div key={f.key} data-row={f.key} className={group}>
+            <div className="flex items-center gap-1">
+              {f.custom ? (
+                <Input
+                  data-label
+                  value={f.label}
+                  onChange={(e) => update(f.key, { label: e.target.value })}
+                  placeholder="Label"
+                  maxLength={40}
+                  aria-label="Field label"
+                  className="h-10 min-w-0 flex-1 font-semibold"
+                />
+              ) : (
+                <span className={rowLabel}>
+                  {(() => {
+                    const Icon = fieldIcon(f.label);
+                    return Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+                  })()}
+                  <span className="truncate">{f.label}</span>
+                </span>
+              )}
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
+                className="size-10 shrink-0 text-muted-foreground"
                 onClick={() => update(f.key, { secret: !f.secret })}
                 aria-pressed={f.secret}
                 aria-label={f.secret ? `Show ${f.label || "value"}` : `Hide ${f.label || "value"}`}
                 title={f.secret ? "Sensitive: masked here and on the card until revealed" : "Mark as sensitive"}
-                className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                {f.secret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
+                {f.secret ? <EyeOff /> : <Eye />}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-10 shrink-0"
+                aria-label={`Remove ${f.label || "field"}`}
+                onClick={() => remove(f.key)}
+              >
+                <X />
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-12 shrink-0"
-              aria-label={`Remove ${f.label || "field"}`}
-              onClick={() => remove(f.key)}
-            >
-              <X />
-            </Button>
+            <Input
+              data-value
+              value={f.value}
+              onChange={(e) => update(f.key, { value: e.target.value })}
+              placeholder={(!f.custom && preset?.placeholder) || "Value"}
+              maxLength={500}
+              aria-label={`${f.label || "Field"} value`}
+              type={f.secret && !cssMasking ? "password" : "text"}
+              autoComplete="off"
+              data-1p-ignore
+              data-lpignore="true"
+              className={cn("h-12 text-base", f.secret && "font-mono [-webkit-text-security:disc]")}
+            />
           </div>
         );
       })}
