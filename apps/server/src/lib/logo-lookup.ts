@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoLookupResult, type LogoSource } from "@stampcard/shared";
+import { BOT_CHALLENGE_MESSAGE, isBotChallenge, logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoLookupResult, type LogoSource } from "@stampcard/shared";
 import { sniffImage } from "./image";
 import { extractLargestPngFromIco, imageSize } from "./image-size";
 import { safeFetch, SafeFetchError, validateUrl } from "./safe-fetch";
@@ -70,6 +70,7 @@ export async function lookupLogos(website: string): Promise<LogoLookupResult> {
   if (page.status >= 400) throw new SafeFetchError(`The website returned an error (${page.status})`);
   const base = page.url;
   const html = page.body.toString("utf8");
+  if (isBotChallenge(page.status, html)) throw new SafeFetchError(BOT_CHALLENGE_MESSAGE);
   const found = logoSourcesFromHtml(html, base.href);
   const candidates = found.sources;
   let themeColor = found.themeColor;

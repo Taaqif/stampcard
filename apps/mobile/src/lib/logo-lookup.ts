@@ -1,19 +1,31 @@
-import { logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoSource } from "@stampcard/shared";
+import { BOT_CHALLENGE_MESSAGE, isBotChallenge, logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoSource } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { api, ApiError } from "./api";
 import { trimLogo } from "./logo-trim";
+import { getSettings } from "./settings";
 
 /**
- * Find a merchant's logo by reading its own website, from the phone itself (no Stamp Card server or
- * third-party favicon service needed): same sources and ranking as the server's lookup
- * (apps/server/src/lib/logo-lookup.ts). Every candidate is re-encoded as a PNG of at most 256px, so it
+ * Find a merchant's logo by reading its own website. Connected to a server, the server looks, so phone and web find
+ * the same. Otherwise (or when the server can't be reached) the phone looks itself, with no third-party favicon
+ * service: same sources and ranking as the server's lookup (apps/server/src/lib/logo-lookup.ts). Every candidate is re-encoded as a PNG of at most 256px, so it
  * shows everywhere (ICO included) and the server accepts it when the card syncs.
  */
 
 export type LogoCandidate = { uri: string; width: number; height: number; kind: LogoSource["kind"]; source: string };
 export type LogoLookup = { themeColor: string | null; candidates: LogoCandidate[] };
+/** The server's answer (POST /api/logos/lookup): images as data URLs. */
+type ServerLookup = {
+  themeColor: string | null;
+  candidates: { dataUrl: string; width: number; height: number; kind: LogoSource["kind"]; source: string }[];
+};
 
 const MAX_HTML = 5 * 1024 * 1024;
+/**
+ * Same as the server's lookup. Without one, Android sends "okhttp/…", which some sites answer with an empty page
+ * (flybuys.com.au) though they serve this the real one.
+ */
+const USER_AGENT = "Mozilla/5.0 (compatible; StampCard/1.0; +self-hosted logo lookup)";
 const MAX_IMAGE = 1024 * 1024;
 const OUT = 256;
 
@@ -23,7 +35,7 @@ async function get(url: string, timeoutMs: number, accept: string) {
   try {
     // Ask for uncompressed bodies: Android's HTTP stack fails with "Brotli stream decoding failed" on some
     // sites' compressed responses. These pages and icons are small, so compression buys little.
-    return await fetch(url, { signal: ctrl.signal, headers: { accept, "accept-encoding": "identity" } });
+    return await fetch(url, { signal: ctrl.signal, headers: { accept, "accept-encoding": "identity", "user-agent": USER_AGENT } });
   } finally {
     clearTimeout(timer);
   }
@@ -54,26 +66,34 @@ const workDir = () => {
 
 type Got = LogoCandidate & { quality: number; hint: number; key: string };
 
+/** Image bytes → a PNG of at most OUT px with see-through margins trimmed, and the original's size. Null if unusable. */
+async function storeImage(bytes: Uint8Array, dir: Directory, name: string): Promise<{ uri: string; width: number; height: number; ext: string } | null> {
+  const ext = sniff(bytes);
+  if (!ext || bytes.length < 100) return null;
+  const raw = new File(dir, `${name}.${ext}`);
+  raw.write(bytes);
+  const img = await ImageManipulator.manipulate(raw.uri).renderAsync();
+  const { width, height } = img;
+  if (width < 16 || height < 16) return null;
+  const scale = Math.min(1, OUT / Math.max(width, height));
+  const out = await (scale < 1
+    ? ImageManipulator.manipulate(raw.uri)
+        .resize({ width: Math.round(width * scale), height: Math.round(height * scale) })
+        .renderAsync()
+    : Promise.resolve(img)
+  ).then((r) => r.saveAsync({ format: SaveFormat.PNG }));
+  return { uri: await trimLogo(out.uri), width, height, ext };
+}
+
 async function fetchCandidate(c: LogoSource, dir: Directory, i: number): Promise<Got | null> {
   try {
     const res = await get(c.url, 6000, "image/*");
     if (!res.ok) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const ext = sniff(bytes);
-    if (!ext || bytes.length < 100 || bytes.length > MAX_IMAGE) return null;
-    const raw = new File(dir, `raw-${i}.${ext}`);
-    raw.write(bytes);
-    const img = await ImageManipulator.manipulate(raw.uri).renderAsync();
-    const { width, height } = img;
-    if (width < 16 || height < 16) return null;
-    const scale = Math.min(1, OUT / Math.max(width, height));
-    const out = await (scale < 1
-      ? ImageManipulator.manipulate(raw.uri)
-          .resize({ width: Math.round(width * scale), height: Math.round(height * scale) })
-          .renderAsync()
-      : Promise.resolve(img)
-    ).then((r) => r.saveAsync({ format: SaveFormat.PNG }));
-    const uri = await trimLogo(out.uri);
+    if (bytes.length > MAX_IMAGE) return null;
+    const img = await storeImage(bytes, dir, `raw-${i}`);
+    if (!img) return null;
+    const { uri, width, height, ext } = img;
     const short = Math.min(width, height);
     let quality = Math.min(short, 512);
     if (Math.max(width, height) / short > 1.25) quality *= 0.25;
@@ -85,7 +105,51 @@ async function fetchCandidate(c: LogoSource, dir: Directory, i: number): Promise
   }
 }
 
+// ---------- through the connected server ----------
+
+/**
+ * Connected to a server: ask it, so the phone finds exactly what the web app finds (same code, a server's
+ * network rather than a phone's, no CORS or HTTP-stack quirks). Returns null when the phone should look itself:
+ * no server, lookup turned off there, or the server can't be reached.
+ */
+async function viaServer<T>(path: string, body: unknown): Promise<T | null> {
+  const server = getSettings().server;
+  if (!server || server.needsReconnect) return null;
+  try {
+    return await api<T>(server.url, path, { method: "POST", body, timeoutMs: 30_000 });
+  } catch (e) {
+    // 0: unreachable; 401: signed out there; 404: lookup turned off. The server's own answer otherwise
+    // (e.g. "No logo found on that website") stands.
+    if (e instanceof ApiError && (e.status === 0 || e.status === 401 || e.status === 404 || e.status === 429 || e.status >= 500)) return null;
+    throw e;
+  }
+}
+
+const fromDataUrl = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+
+async function lookupViaServer(website: string): Promise<LogoLookup | null> {
+  const r = await viaServer<ServerLookup>("/logos/lookup", { website });
+  if (!r) return null;
+  const dir = workDir();
+  const candidates: LogoCandidate[] = [];
+  for (const [i, c] of r.candidates.entries()) {
+    try {
+      const img = await storeImage(fromDataUrl(c.dataUrl), dir, `server-${i}`);
+      if (img) candidates.push({ uri: img.uri, width: c.width, height: c.height, kind: c.kind, source: c.source });
+    } catch {
+      /* skip this one */
+    }
+  }
+  if (!candidates.length) throw new Error("No logo found on that website.");
+  return { themeColor: r.themeColor, candidates };
+}
+
+/** Logos from a merchant's website, best first: through the connected server when there is one, else from the phone. */
 export async function lookupLogos(website: string): Promise<LogoLookup> {
+  return (await lookupViaServer(website)) ?? lookupOnPhone(website);
+}
+
+async function lookupOnPhone(website: string): Promise<LogoLookup> {
   const url = /^https?:\/\//i.test(website.trim()) ? website.trim() : `https://${website.trim()}`;
   let page: Response;
   try {
@@ -100,6 +164,7 @@ export async function lookupLogos(website: string): Promise<LogoLookup> {
   } catch {
     throw new Error("Couldn't read that website's page. Try again, or pick a logo from your photos.");
   }
+  if (isBotChallenge(page.status, html)) throw new Error(BOT_CHALLENGE_MESSAGE);
   const base = page.url || url;
 
   const found = logoSourcesFromHtml(html, base);
@@ -146,6 +211,12 @@ export async function shrinkLogo(uri: string): Promise<string> {
 
 /** Download an image from a direct link and store it as a small PNG (same treatment as a picked photo). */
 export async function logoFromUrl(raw: string): Promise<string> {
+  const viaServerResult = await viaServer<ServerLookup["candidates"][number]>("/logos/fetch", { url: raw });
+  if (viaServerResult) {
+    const img = await storeImage(fromDataUrl(viaServerResult.dataUrl), workDir(), "url-server");
+    if (!img) throw new Error("Couldn't read that image.");
+    return img.uri;
+  }
   const url = /^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`;
   let res: Response;
   try {

@@ -128,3 +128,18 @@ export function pickLogoSources(sources: LogoSource[], icons = 8, social = 2): L
   const ordered = [...sources].sort((a, b) => b.score - a.score).filter((c) => !seen.has(c.url) && seen.add(c.url));
   return [...ordered.filter((c) => c.kind === "icon").slice(0, icons), ...ordered.filter((c) => c.kind === "social").slice(0, social)];
 }
+
+/**
+ * A bot-protection check (AWS WAF, Cloudflare, Imperva, Akamai…) instead of the real page: a script that only a
+ * browser runs. Nothing to read in it, and no logo can be found that way, from the phone or the server.
+ */
+export function isBotChallenge(status: number, html: string): boolean {
+  const head = html.slice(0, 50_000);
+  if (html.length > 200_000) return false; // a real page
+  // AWS WAF answers 202 with an empty or tiny challenge page.
+  if (status === 202 && html.length < 50_000) return true;
+  return /awsWafCookieDomainList|gokuProps|challenges\.cloudflare\.com|cf-chl-|_Incapsula_Resource|Just a moment\.\.\./i.test(head);
+}
+
+export const BOT_CHALLENGE_MESSAGE =
+  "This website blocks automated lookups, so its logo can't be found. Paste a link to the logo image, or pick a picture instead.";
