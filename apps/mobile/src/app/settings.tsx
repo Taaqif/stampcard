@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { ArrowLeft, CircleArrowUp, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { ArrowLeft, Bug, CircleArrowUp, Copy, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Switch, View } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -11,6 +12,7 @@ import { PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { StampMark } from "@/components/stamp-mark";
 import { SectionTitle, T } from "@/components/text";
 import { errorMessage } from "@/lib/api";
+import { clearCrash, type CrashLog, crashText, lastCrash } from "@/lib/crash-log";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
 import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
@@ -28,6 +30,7 @@ export default function Settings() {
     scrollY.value = e.contentOffset.y;
   });
   const barH = useBarHeight();
+  const [crash, setCrash] = useState<CrashLog | null>(lastCrash);
   const s = useSettings();
   const sync = useSyncState();
   const cards = useCards();
@@ -223,6 +226,38 @@ export default function Settings() {
             </View>
           </Panel>
         </View>
+
+        {crash && (
+          <View>
+            <SectionTitle>Last error</SectionTitle>
+            <Panel>
+              <View style={{ gap: 12 }}>
+                <Row icon={Bug} title={crash.message || "Unknown error"} detail={`${crash.fatal ? "Crashed" : "Error"} · ${new Date(crash.at).toLocaleString()} · ${crash.version}`} />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Button
+                    title="Copy details"
+                    icon={Copy}
+                    variant="outline"
+                    style={{ flex: 1 }}
+                    onPress={() => {
+                      void Clipboard.setStringAsync(crashText(crash));
+                      Alert.alert("Copied", "Paste it to whoever is helping you fix it.");
+                    }}
+                  />
+                  <Button
+                    title="Clear"
+                    variant="ghost"
+                    style={{ flex: 1 }}
+                    onPress={() => {
+                      clearCrash();
+                      setCrash(null);
+                    }}
+                  />
+                </View>
+              </View>
+            </Panel>
+          </View>
+        )}
 
         <View style={{ alignItems: "center", gap: 8, marginTop: 8 }}>
           <StampMark size={44} color={t.text} />
