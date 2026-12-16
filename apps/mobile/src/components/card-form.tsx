@@ -22,7 +22,7 @@ import { StatusBar } from "expo-status-bar";
 import { CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LogoCandidate, logoFromUrl, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
 import { dominantColor } from "@/lib/logo-color";
@@ -34,6 +34,7 @@ import { Barcode } from "./barcode";
 import { Button, Chip, CircleButton, hexA } from "./buttons";
 import { CardLogo } from "./card-logo";
 import { Field, Input } from "./form";
+import { PinnedBar, useBarHeight } from "./pinned-bar";
 import { T } from "./text";
 
 export type FormValues = CardInput & { logo: { uri: string } | null };
@@ -97,8 +98,20 @@ export function CardForm({
   const effectiveFormat: BarcodeFormat | null = format === "auto" ? (number.trim() ? guessBarcodeFormat(number) : "CODE_128") : format;
   const cardColor = color || "#171717";
   const fg = readableOn(cardColor);
-  // The coloured header scrolls away: its contrasting status bar only applies while it is at the top.
-  const [atTop, setAtTop] = useState(true);
+  // Same layout as the card: actions pinned at the top, the coloured preview held nearly still under them, and the
+  // form coming up over it as a sheet that tucks in under the bar.
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const barH = useBarHeight();
+  const [previewH, setPreviewH] = useState(320);
+  const collapse = Math.max(0, previewH - RADIUS.sheet - barH);
+  const parallax = useAnimatedStyle(() => ({
+    // Moves at a third of the scroll: it stays put under the sheet rather than sliding off with it.
+    transform: [{ translateY: Math.max(0, scrollY.value) * 0.66 }],
+    opacity: interpolate(scrollY.value, [0, collapse], [1, 0.4], "clamp"),
+  }));
 
   // Coming back from the scanner: take what it read.
   useFocusEffect(
@@ -219,23 +232,21 @@ export function CardForm({
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior="padding">
-      <StatusBar style={(atTop ? fg === "#ffffff" : t.scheme === "dark") ? "light" : "dark"} />
-      <ScrollView
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: cardColor }} behavior="padding">
+      <StatusBar style={fg === "#ffffff" ? "light" : "dark"} />
+      <Animated.ScrollView
         keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={32}
-        onScroll={(e) => setAtTop(e.nativeEvent.contentOffset.y < insets.top + 8)}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+        showsVerticalScrollIndicator={false}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1 }}
       >
         {/* Live preview in the card's colour. */}
-        <Animated.View layout={LinearTransition} style={{ backgroundColor: cardColor, paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 24 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-            <CircleButton icon={X} color={fg} label="Cancel" onPress={() => router.back()} />
-            <T weight="extrabold" size={16} color={fg}>
-              {title}
-            </T>
-            <CircleButton icon={Check} color={fg} label="Save" onPress={save} />
-          </View>
+        <Animated.View
+          onLayout={(e) => setPreviewH(Math.round(e.nativeEvent.layout.height))}
+          style={[{ paddingTop: barH + 10, paddingHorizontal: 16, paddingBottom: 24 + RADIUS.sheet }, parallax]}
+        >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <Pressable onPress={() => void pickLogo()} accessibilityLabel="Choose a logo">
               <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null }} size={64} />
@@ -270,252 +281,269 @@ export function CardForm({
           )}
         </Animated.View>
 
-        <View style={{ padding: 16, gap: 22 }}>
-          {error && (
-            <Animated.View entering={FadeIn} exiting={FadeOut} style={{ backgroundColor: hexA("#dc2626", 0.12), borderRadius: 14, padding: 12 }}>
-              <T weight="semibold" size={14} color={t.danger}>
-                {error}
-              </T>
-            </Animated.View>
-          )}
-
-          <Field
-            label="Card number"
-            hint={number.trim() ? `${effectiveFormat ? BARCODE_LABELS[effectiveFormat] : "No barcode"}${format === "auto" ? " · detected from the number" : ""} — change under Advanced` : undefined}
-            right={
-              <Pressable onPress={() => router.push("/scan")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} hitSlop={8}>
-                <ScanLine size={16} color={t.text} />
-                <T weight="bold" size={14}>
-                  Scan
+        <Animated.View
+          layout={LinearTransition}
+          style={{ flexGrow: 1, marginTop: -RADIUS.sheet, backgroundColor: t.bg, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 8, paddingBottom: insets.bottom + 40 }}
+        >
+          <View style={{ padding: 16, gap: 22 }}>
+            {error && (
+              <Animated.View entering={FadeIn} exiting={FadeOut} style={{ backgroundColor: hexA("#dc2626", 0.12), borderRadius: 14, padding: 12 }}>
+                <T weight="semibold" size={14} color={t.danger}>
+                  {error}
                 </T>
-              </Pressable>
-            }
-          >
-            <Input value={number} onChangeText={(v) => (setNumber(v), setError(null))} placeholder="Type or scan the number" mono autoCapitalize="characters" autoCorrect={false} />
-          </Field>
+              </Animated.View>
+            )}
 
-          <Field label="Website" hint="Optional. Finds the logo and brand colour on the site; shown as a link on the card.">
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <View style={{ flex: 1, justifyContent: "center" }}>
-                <Input
-                  value={website}
-                  onChangeText={(v) => (setWebsite(v), setLookupNote(null))}
-                  // First time only: fill the logo automatically if there isn't one yet.
-                  onEndEditing={() => !logo && void findLogo(true)}
-                  placeholder="coffeeclub.com"
-                  autoCapitalize="none"
-                  keyboardType="url"
-                  autoCorrect={false}
-                  style={{ paddingLeft: 42 }}
-                />
-                <View pointerEvents="none" style={{ position: "absolute", left: 14 }}>
-                  <Globe size={18} color={t.muted} />
+            <Field
+              label="Card number"
+              hint={number.trim() ? `${effectiveFormat ? BARCODE_LABELS[effectiveFormat] : "No barcode"}${format === "auto" ? " · detected from the number" : ""} — change under Advanced` : undefined}
+              right={
+                <Pressable onPress={() => router.push("/scan")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} hitSlop={8}>
+                  <ScanLine size={16} color={t.text} />
+                  <T weight="bold" size={14}>
+                    Scan
+                  </T>
+                </Pressable>
+              }
+            >
+              <Input value={number} onChangeText={(v) => (setNumber(v), setError(null))} placeholder="Type or scan the number" mono autoCapitalize="characters" autoCorrect={false} />
+            </Field>
+
+            <Field label="Website" hint="Optional. Finds the logo and brand colour on the site; shown as a link on the card.">
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1, justifyContent: "center" }}>
+                  <Input
+                    value={website}
+                    onChangeText={(v) => (setWebsite(v), setLookupNote(null))}
+                    // First time only: fill the logo automatically if there isn't one yet.
+                    onEndEditing={() => !logo && void findLogo(true)}
+                    placeholder="coffeeclub.com"
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    autoCorrect={false}
+                    style={{ paddingLeft: 42 }}
+                  />
+                  <View pointerEvents="none" style={{ position: "absolute", left: 14 }}>
+                    <Globe size={18} color={t.muted} />
+                  </View>
                 </View>
-              </View>
-              <Pressable
-                onPress={() => void findLogo()}
-                disabled={!website.trim() || lookingUp}
-                style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6, opacity: website.trim() ? 1 : 0.5 }}
-              >
-                {lookingUp ? <ActivityIndicator size="small" color={t.text} /> : <Sparkles size={18} color={t.text} />}
-                <T weight="bold" size={14}>
-                  Find logo
-                </T>
-              </Pressable>
-            </View>
-            {lookupNote && (
-              <T size={13} color={t.danger}>
-                {lookupNote}
-              </T>
-            )}
-            {candidates.length > 0 && (
-              <Animated.View entering={FadeIn} style={{ gap: 8 }}>
-                <T weight="semibold" size={12} color={t.muted}>
-                  {candidates.length > 1 ? "Found on the website — tap to choose" : "Found on the website"}
-                </T>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 8 }}>
-                  {candidates.map((c, i) => {
-                    const active = logo?.uri === c.uri;
-                    return (
-                      <Pressable
-                        key={c.uri}
-                        onPress={() => void applyLogo(c.uri)}
-                        accessibilityLabel={`Use logo ${i + 1} (${c.width}×${c.height})`}
-                        style={{ width: 80, alignItems: "center", gap: 6, padding: 8, borderRadius: 18, borderWidth: active ? 2 : 1, borderColor: active ? t.text : t.border }}
-                      >
-                        <View style={{ width: 56, height: 56, borderRadius: c.kind === "social" ? 10 : 28, backgroundColor: "#fff", overflow: "hidden" }}>
-                          <Image source={{ uri: c.uri }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
-                        </View>
-                        <T weight="semibold" size={11} color={t.muted}>
-                          {c.width}×{c.height}
-                        </T>
-                        {i === 0 && (
-                          <View style={{ position: "absolute", top: -8, backgroundColor: t.text, borderRadius: 99, paddingHorizontal: 6, paddingVertical: 1 }}>
-                            <T weight="bold" size={10} color={t.bg}>
-                              Best
-                            </T>
-                          </View>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </Animated.View>
-            )}
-          </Field>
-
-          <Field label="Colour">
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-              {[...brandColors, ...CARD_COLORS.filter((c) => !brandColors.includes(c))].map((c) => (
                 <Pressable
-                  key={c}
-                  onPress={() => pickColor(c)}
-                  accessibilityLabel={brandColors.includes(c) ? `Brand colour ${c}` : `Colour ${c}`}
-                  style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border }}
+                  onPress={() => void findLogo()}
+                  disabled={!website.trim() || lookingUp}
+                  style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6, opacity: website.trim() ? 1 : 0.5 }}
                 >
-                  {color.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
-                  {brandColors.includes(c) && (
-                    <View style={{ position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
-                      <Sparkles size={11} color={t.text} strokeWidth={2.5} />
-                    </View>
-                  )}
+                  {lookingUp ? <ActivityIndicator size="small" color={t.text} /> : <Sparkles size={18} color={t.text} />}
+                  <T weight="bold" size={14}>
+                    Find logo
+                  </T>
                 </Pressable>
-              ))}
-            </View>
-            <Input
-              value={hexText}
-              onChangeText={setHexText}
-              onEndEditing={applyHex}
-              returnKeyType="done"
-              placeholder="Custom colour, e.g. #3949ab"
-              mono
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={7}
-            />
-          </Field>
-
-          <Field label="Logo">
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button title={logo ? "Replace" : "Upload"} icon={ImagePlus} variant="outline" onPress={() => void pickLogo()} style={{ flex: 1 }} />
-              {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => setLogo(null)} style={{ flex: 1 }} />}
-            </View>
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  value={logoUrl}
-                  onChangeText={setLogoUrl}
-                  onSubmitEditing={() => void useLogoUrl()}
-                  placeholder="…or paste an image link"
-                  autoCapitalize="none"
-                  keyboardType="url"
-                  autoCorrect={false}
-                  returnKeyType="go"
-                />
               </View>
-              <Pressable
-                onPress={() => void useLogoUrl()}
-                disabled={!logoUrl.trim() || fetchingUrl}
-                style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, justifyContent: "center", opacity: logoUrl.trim() ? 1 : 0.5 }}
-              >
-                {fetchingUrl ? <ActivityIndicator size="small" color={t.text} /> : <T weight="bold" size={14}>Download</T>}
-              </Pressable>
-            </View>
-          </Field>
-
-          <Field label="Expiry date">
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Pressable
-                onPress={() => setPicking(true)}
-                style={{ flex: 1, height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}
-              >
-                <CalendarClock size={18} color={t.muted} />
-                <T size={16} color={expiresOn ? t.text : t.muted}>
-                  {expiresOn ? formatDay(expiresOn) : "No expiry"}
+              {lookupNote && (
+                <T size={13} color={t.danger}>
+                  {lookupNote}
                 </T>
-              </Pressable>
-              {expiresOn && <CircleButton icon={X} color={t.text} label="Clear expiry" onPress={() => setExpiresOn(null)} size={50} />}
-            </View>
-            {picking && (
-              <DateTimePicker
-                value={expiresOn ? parseDate(expiresOn) : new Date()}
-                mode="date"
-                onChange={(e, d) => {
-                  setPicking(Platform.OS === "ios");
-                  if (e.type === "set" && d) setExpiresOn(toIsoDate(d));
-                }}
+              )}
+              {candidates.length > 0 && (
+                <Animated.View entering={FadeIn} style={{ gap: 8 }}>
+                  <T weight="semibold" size={12} color={t.muted}>
+                    {candidates.length > 1 ? "Found on the website — tap to choose" : "Found on the website"}
+                  </T>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 8 }}>
+                    {candidates.map((c, i) => {
+                      const active = logo?.uri === c.uri;
+                      return (
+                        <Pressable
+                          key={c.uri}
+                          onPress={() => void applyLogo(c.uri)}
+                          accessibilityLabel={`Use logo ${i + 1} (${c.width}×${c.height})`}
+                          style={{ width: 80, alignItems: "center", gap: 6, padding: 8, borderRadius: 18, borderWidth: active ? 2 : 1, borderColor: active ? t.text : t.border }}
+                        >
+                          <View style={{ width: 56, height: 56, borderRadius: c.kind === "social" ? 10 : 28, backgroundColor: "#fff", overflow: "hidden" }}>
+                            <Image source={{ uri: c.uri }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
+                          </View>
+                          <T weight="semibold" size={11} color={t.muted}>
+                            {c.width}×{c.height}
+                          </T>
+                          {i === 0 && (
+                            <View style={{ position: "absolute", top: -8, backgroundColor: t.text, borderRadius: 99, paddingHorizontal: 6, paddingVertical: 1 }}>
+                              <T weight="bold" size={10} color={t.bg}>
+                                Best
+                              </T>
+                            </View>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </Animated.View>
+              )}
+            </Field>
+
+            <Field label="Colour">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {[...brandColors, ...CARD_COLORS.filter((c) => !brandColors.includes(c))].map((c) => (
+                  <Pressable
+                    key={c}
+                    onPress={() => pickColor(c)}
+                    accessibilityLabel={brandColors.includes(c) ? `Brand colour ${c}` : `Colour ${c}`}
+                    style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border }}
+                  >
+                    {color.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
+                    {brandColors.includes(c) && (
+                      <View style={{ position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
+                        <Sparkles size={11} color={t.text} strokeWidth={2.5} />
+                      </View>
+                    )}
+                  </Pressable>
+                ))}
+              </View>
+              <Input
+                value={hexText}
+                onChangeText={setHexText}
+                onEndEditing={applyHex}
+                returnKeyType="done"
+                placeholder="Custom colour, e.g. #3949ab"
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={7}
               />
-            )}
-          </Field>
+            </Field>
 
-          <Field label="Details" hint="Points, PIN, member number… Secret ones stay hidden until you tap them.">
-            {fields.map((f, i) => (
-              <Animated.View key={i} entering={FadeIn} layout={LinearTransition} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                <LabelInput value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
-                <Input
-                  value={f.value}
-                  onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, value: v } : x)))}
-                  placeholder="Value"
-                  secureTextEntry={f.secret}
-                  style={{ flex: 1.3 }}
+            <Field label="Logo">
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button title={logo ? "Replace" : "Upload"} icon={ImagePlus} variant="outline" onPress={() => void pickLogo()} style={{ flex: 1 }} />
+                {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => setLogo(null)} style={{ flex: 1 }} />}
+              </View>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Input
+                    value={logoUrl}
+                    onChangeText={setLogoUrl}
+                    onSubmitEditing={() => void useLogoUrl()}
+                    placeholder="…or paste an image link"
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    autoCorrect={false}
+                    returnKeyType="go"
+                  />
+                </View>
+                <Pressable
+                  onPress={() => void useLogoUrl()}
+                  disabled={!logoUrl.trim() || fetchingUrl}
+                  style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, justifyContent: "center", opacity: logoUrl.trim() ? 1 : 0.5 }}
+                >
+                  {fetchingUrl ? <ActivityIndicator size="small" color={t.text} /> : <T weight="bold" size={14}>Download</T>}
+                </Pressable>
+              </View>
+            </Field>
+
+            <Field label="Expiry date">
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Pressable
+                  onPress={() => setPicking(true)}
+                  style={{ flex: 1, height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}
+                >
+                  <CalendarClock size={18} color={t.muted} />
+                  <T size={16} color={expiresOn ? t.text : t.muted}>
+                    {expiresOn ? formatDay(expiresOn) : "No expiry"}
+                  </T>
+                </Pressable>
+                {expiresOn && <CircleButton icon={X} color={t.text} label="Clear expiry" onPress={() => setExpiresOn(null)} size={50} />}
+              </View>
+              {picking && (
+                <DateTimePicker
+                  value={expiresOn ? parseDate(expiresOn) : new Date()}
+                  mode="date"
+                  onChange={(e, d) => {
+                    setPicking(Platform.OS === "ios");
+                    if (e.type === "set" && d) setExpiresOn(toIsoDate(d));
+                  }}
                 />
-                <Pressable onPress={() => setFields(fields.map((x, j) => (j === i ? { ...x, secret: !x.secret } : x)))} hitSlop={6} accessibilityLabel={f.secret ? "Make visible" : "Make secret"}>
-                  {f.secret ? <EyeOff size={20} color={t.muted} /> : <Eye size={20} color={t.muted} />}
-                </Pressable>
-                <Pressable onPress={() => setFields(fields.filter((_, j) => j !== i))} hitSlop={6} accessibilityLabel="Remove detail">
-                  <X size={20} color={t.muted} />
-                </Pressable>
-              </Animated.View>
-            ))}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-              {FIELD_PRESETS.filter((p) => !fields.some((f) => f.label === p.label)).map((p) => (
-                <Chip key={p.label} label={p.label} icon={fieldIcon(p.label) ?? Plus} onPress={() => setFields([...fields, { label: p.label, value: "", secret: !!p.secret }])} />
+              )}
+            </Field>
+
+            <Field label="Details" hint="Points, PIN, member number… Secret ones stay hidden until you tap them.">
+              {fields.map((f, i) => (
+                <Animated.View key={i} entering={FadeIn} layout={LinearTransition} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+                  <LabelInput value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
+                  <Input
+                    value={f.value}
+                    onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, value: v } : x)))}
+                    placeholder="Value"
+                    secureTextEntry={f.secret}
+                    style={{ flex: 1.3 }}
+                  />
+                  <Pressable onPress={() => setFields(fields.map((x, j) => (j === i ? { ...x, secret: !x.secret } : x)))} hitSlop={6} accessibilityLabel={f.secret ? "Make visible" : "Make secret"}>
+                    {f.secret ? <EyeOff size={20} color={t.muted} /> : <Eye size={20} color={t.muted} />}
+                  </Pressable>
+                  <Pressable onPress={() => setFields(fields.filter((_, j) => j !== i))} hitSlop={6} accessibilityLabel="Remove detail">
+                    <X size={20} color={t.muted} />
+                  </Pressable>
+                </Animated.View>
               ))}
-              <Chip label="Other" icon={Plus} onPress={() => setFields([...fields, { label: "", value: "", secret: false }])} />
-            </ScrollView>
-          </Field>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+                {FIELD_PRESETS.filter((p) => !fields.some((f) => f.label === p.label)).map((p) => (
+                  <Chip key={p.label} label={p.label} icon={fieldIcon(p.label) ?? Plus} onPress={() => setFields([...fields, { label: p.label, value: "", secret: !!p.secret }])} />
+                ))}
+                <Chip label="Other" icon={Plus} onPress={() => setFields([...fields, { label: "", value: "", secret: false }])} />
+              </ScrollView>
+            </Field>
 
-          <Field label="Notes">
-            <Input value={notes} onChangeText={setNotes} placeholder="Anything else" multiline style={{ minHeight: 100, textAlignVertical: "top" }} />
-          </Field>
+            <Field label="Notes">
+              <Input value={notes} onChangeText={setNotes} placeholder="Anything else" multiline style={{ minHeight: 100, textAlignVertical: "top" }} />
+            </Field>
 
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Star size={20} color={t.text} />
-              <T weight="bold" size={16}>
-                Favourite
-              </T>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Star size={20} color={t.text} />
+                <T weight="bold" size={16}>
+                  Favourite
+                </T>
+              </View>
+              <Switch value={favorite} onValueChange={setFavorite} />
             </View>
-            <Switch value={favorite} onValueChange={setFavorite} />
+
+            <View style={{ borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, overflow: "hidden" }}>
+              <Pressable onPress={() => setAdvanced((a) => !a)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, height: 54 }}>
+                <T weight="bold" size={16}>
+                  Advanced
+                </T>
+                <ChevronDown size={20} color={t.muted} style={{ transform: [{ rotate: advanced ? "180deg" : "0deg" }] }} />
+              </Pressable>
+              {advanced && (
+                <Animated.View entering={FadeIn} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+            <Field label="Barcode type" hint="Picked automatically from a scan or the number you type. Change it only if the till can't read the barcode.">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+                <Chip label="Auto" active={format === "auto"} onPress={() => setFormat("auto")} />
+                {BARCODE_FORMATS.map((f) => (
+                  <Chip key={f} label={BARCODE_LABELS[f]} active={format === f} onPress={() => setFormat(f)} />
+                ))}
+                <Chip label="No barcode" active={format === null} onPress={() => setFormat(null)} />
+              </ScrollView>
+            </Field>
+
+                </Animated.View>
+              )}
+            </View>
+
+            <Button title="Save card" icon={Check} onPress={save} />
+            {onDelete && <Button title="Delete card" icon={Trash2} variant="ghost" onPress={onDelete} style={{ marginTop: -8 }} />}
           </View>
+        </Animated.View>
+      </Animated.ScrollView>
 
-          <View style={{ borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, overflow: "hidden" }}>
-            <Pressable onPress={() => setAdvanced((a) => !a)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, height: 54 }}>
-              <T weight="bold" size={16}>
-                Advanced
-              </T>
-              <ChevronDown size={20} color={t.muted} style={{ transform: [{ rotate: advanced ? "180deg" : "0deg" }] }} />
-            </Pressable>
-            {advanced && (
-              <Animated.View entering={FadeIn} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-          <Field label="Barcode type" hint="Picked automatically from a scan or the number you type. Change it only if the till can't read the barcode.">
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-              <Chip label="Auto" active={format === "auto"} onPress={() => setFormat("auto")} />
-              {BARCODE_FORMATS.map((f) => (
-                <Chip key={f} label={BARCODE_LABELS[f]} active={format === f} onPress={() => setFormat(f)} />
-              ))}
-              <Chip label="No barcode" active={format === null} onPress={() => setFormat(null)} />
-            </ScrollView>
-          </Field>
-
-              </Animated.View>
-            )}
-          </View>
-
-          <Button title="Save card" icon={Check} onPress={save} />
-          {onDelete && <Button title="Delete card" icon={Trash2} variant="ghost" onPress={onDelete} style={{ marginTop: -8 }} />}
-        </View>
-      </ScrollView>
+      <PinnedBar
+        y={scrollY}
+        from={collapse - 28}
+        to={collapse}
+        bg={cardColor}
+        fg={fg}
+        title={title}
+        titleAlways
+        left={<CircleButton icon={X} color={fg} label="Cancel" onPress={() => router.back()} />}
+        right={<CircleButton icon={Check} color={fg} label="Save" onPress={save} />}
+      />
     </KeyboardAvoidingView>
   );
 }

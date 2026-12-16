@@ -7,14 +7,17 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from "react-native";
+import { BackHandler, Linking, Platform, Pressable, Share, useWindowDimensions, View } from "react-native";
+import { GestureDetector, ScrollView, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   FadeIn,
   interpolate,
   runOnJS,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -23,6 +26,7 @@ import { Barcode } from "@/components/barcode";
 import { CircleButton } from "@/components/buttons";
 import { CardDetails } from "@/components/card-details";
 import { CardLogo } from "@/components/card-logo";
+import { PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { T } from "@/components/text";
 import { markUsed, toggleFavorite, useCard } from "@/lib/cards";
 import { RADIUS } from "@/lib/theme";
@@ -33,6 +37,8 @@ const OPEN_MS = 420;
 const CLOSE_MS = 340;
 const LOGO = 64;
 const TITLE = 32;
+/** Gesture handler's ScrollView (it works with the swipe-to-dismiss pan), with scroll events on the UI thread. */
+const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView);
 
 /** Checkout view: the card's colour fills the screen, big barcode on white, screen bright and awake. */
 export default function CardScreen() {
@@ -80,12 +86,69 @@ export default function CardScreen() {
     p.value = withTiming(1, { duration: origin ? OPEN_MS : 320, easing: EASE });
   }, [target, p, origin]);
 
+  // Swipe down to dismiss: how far the card has been pulled down (already rubber-banded), and the scroll position
+  // (a pull only starts with the content scrolled to the top).
+  const pull = useSharedValue(0);
+  const scrollY = useSharedValue(0);
+  const fromTop = useSharedValue(false);
+  const armed = useSharedValue(false);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+
+  // Layout: the bar of actions is pinned at the top; the logo and name sit still under it, and the white panel
+  // scrolls up over them until it tucks in under the bar. `headH` is the logo-and-name block's measured height.
+  const barH = useBarHeight();
+  const [headH, setHeadH] = useState(LOGO);
+  const headTop = barH + 10;
+  const spacer = headTop + headH + 28;
+  /** Scrolled this far, the panel's top meets the bar. */
+  const collapse = spacer - barH;
+
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
     const done = () => (router.canGoBack() ? router.back() : router.replace("/"));
+    // From a pull: let go of it in step with the card shrinking back to its tile.
+    pull.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
     p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE }, (fin) => fin && runOnJS(done)());
-  }, [origin, p]);
+  }, [origin, p, pull]);
+
+  // The pull gets harder the further it goes and never passes PULL_MAX (about half the screen). Far enough
+  // (CLOSE_AT) or quick enough (a flick) closes the card on release; otherwise it springs back.
+  const PULL_MAX = H * 0.45;
+  const CLOSE_AT = Math.min(140, H * 0.18);
+  const buzz = useCallback(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), []);
+  const dismiss = usePanGesture({
+    // Downward only: an upward drag never starts it, so scrolling up through the card is untouched.
+    activeOffsetY: 12,
+    failOffsetX: [-24, 24],
+    onActivate: () => {
+      "worklet";
+      fromTop.value = scrollY.value <= 0.5;
+      armed.value = false;
+    },
+    onUpdate: (e) => {
+      "worklet";
+      if (!fromTop.value) return;
+      const d = Math.max(0, e.translationY);
+      pull.value = PULL_MAX * (1 - 1 / ((d * 0.55) / PULL_MAX + 1));
+      // A tap of haptics when it's far enough to close (and again if it goes back under).
+      const past = pull.value >= CLOSE_AT;
+      if (past !== armed.value) {
+        armed.value = past;
+        if (past) runOnJS(buzz)();
+      }
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      if (!fromTop.value) return;
+      fromTop.value = false;
+      if (pull.value >= CLOSE_AT || (e.velocityY > 900 && pull.value > 24)) runOnJS(close)();
+      else pull.value = withSpring(0, { damping: 20, stiffness: 260 });
+    },
+  });
+  const pulled = useAnimatedStyle(() => ({ transform: [{ translateY: pull.value }] }));
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -122,7 +185,13 @@ export default function CardScreen() {
   const morph = (from: Rect | null | undefined, to: Rect | null | undefined, ratio: number | null) =>
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useAnimatedStyle(() => {
-      if (!from || !to) return { opacity: target ? 1 : 0 };
+      // Nothing to morph from (opened from a widget or a link): fade and rise with the rest of the screen, both ways,
+      // so closing doesn't leave the logo and name on screen after the card has gone.
+      if (!from || !to)
+        return {
+          opacity: target ? interpolate(p.value, [0.35, 0.85], [0, 1], "clamp") : 0,
+          transform: [{ translateY: interpolate(p.value, [0, 1], [16, 0], "clamp") }],
+        };
       const start = ratio ?? (to.height > 0 ? from.height / to.height : 1);
       const s = interpolate(p.value, [0, 1], [start, 1]);
       // Scale around the top-left corner so text lands exactly where it starts and ends (no drift to the edge).
@@ -142,6 +211,11 @@ export default function CardScreen() {
     opacity: interpolate(p.value, [0.25, 0.7], [0, 1], "clamp"),
     transform: [{ translateY: interpolate(p.value, [0, 1], [H * 0.25, 0]) }],
   }));
+  // The header stays where it is as the panel covers it, settling back a touch (smaller, fainter) for depth.
+  const head = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [0, collapse], [1, 0.35], "clamp"),
+    transform: [{ scale: interpolate(scrollY.value, [0, collapse], [1, 0.94], "clamp") }],
+  }));
 
   if (!card) {
     return (
@@ -151,7 +225,7 @@ export default function CardScreen() {
         </T>
         <Pressable onPress={() => router.replace("/")}>
           <T weight="bold" color="#fff">
-            Back to wallet
+            Back to your cards
           </T>
         </Pressable>
       </View>
@@ -173,34 +247,18 @@ export default function CardScreen() {
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ flexGrow: 1 }}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-        overScrollMode="never"
-        onLayout={() => void onContentLayout()}
-      >
-        <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 28 }}>
-          <Animated.View style={[{ flexDirection: "row", justifyContent: "space-between", marginBottom: 20 }, controls]}>
-            <CircleButton icon={ArrowLeft} color={fg} label="Back" onPress={close} />
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <CircleButton icon={ShareIcon} color={fg} label="Share card" onPress={share} />
-              <CircleButton
-                icon={Star}
-                color={fg}
-                filled={card.favorite}
-                label={card.favorite ? "Unfavourite" : "Favourite"}
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  toggleFavorite(card);
-                }}
-              />
-              {card.isOwner && <CircleButton icon={Pencil} color={fg} label="Edit card" onPress={() => router.push(`/card/${card.id}/edit`)} />}
-            </View>
-          </Animated.View>
-
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+      {/* Pulled down, the whole card moves with the finger: more of its colour shows above the header. */}
+      <GestureDetector gesture={dismiss}>
+        <Animated.View style={[{ flex: 1 }, pulled]}>
+          {/* Logo and name: still, under the panel as it scrolls up. */}
+          <Animated.View
+            pointerEvents="none"
+            onLayout={(e) => {
+              setHeadH(Math.round(e.nativeEvent.layout.height));
+              void onContentLayout();
+            }}
+            style={[{ position: "absolute", top: headTop, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 16, transformOrigin: "top" }, head]}
+          >
             <Animated.View ref={logoRef} collapsable={false} style={logoStyle}>
               <CardLogo card={card} size={LOGO} />
             </Animated.View>
@@ -219,51 +277,94 @@ export default function CardScreen() {
                 </Animated.View>
               )}
             </View>
-          </View>
-        </View>
+          </Animated.View>
 
-        <Animated.View style={[{ flex: 1, backgroundColor: "#fff", borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 28, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, minHeight: H * 0.6 }, panel]}>
-          {card.barcodeFormat ? (
-            <View style={{ alignItems: "center" }}>
-              <Barcode format={card.barcodeFormat} value={card.number} width={codeWidth} maxHeight={H * 0.42} />
-            </View>
-          ) : (
-            <T weight="semibold" size={14} color="#737373" style={{ textAlign: "center", paddingVertical: 24 }}>
-              No barcode — show this number at the till
-            </T>
-          )}
+          <AnimatedScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexGrow: 1 }}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
+            simultaneousWith={dismiss}
+            scrollEventThrottle={16}
+            onScroll={onScroll}
+            // Rests either open (header showing) or with the panel tucked under the bar, never half way.
+            snapToOffsets={[0, collapse]}
+            snapToEnd={false}
+          >
+            <View style={{ height: spacer }} />
+            <Animated.View style={[{ flex: 1, backgroundColor: "#fff", borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 28, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, minHeight: H - barH }, panel]}>
+              {card.barcodeFormat ? (
+                <View style={{ alignItems: "center" }}>
+                  <Barcode format={card.barcodeFormat} value={card.number} width={codeWidth} maxHeight={H * 0.42} />
+                </View>
+              ) : (
+                <T weight="semibold" size={14} color="#737373" style={{ textAlign: "center", paddingVertical: 24 }}>
+                  No barcode — show this number at the till
+                </T>
+              )}
 
-          <Pressable onPress={() => void copy()} style={{ marginTop: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 8 }}>
-            <T weight="monoBold" size={24} color="#0a0a0a" style={{ letterSpacing: 2, textAlign: "center", flexShrink: 1 }}>
-              {pretty}
-            </T>
-            <Copy size={16} color="#a3a3a3" />
-          </Pressable>
+              <Pressable onPress={() => void copy()} style={{ marginTop: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 8 }}>
+                <T weight="monoBold" size={24} color="#0a0a0a" style={{ letterSpacing: 2, textAlign: "center", flexShrink: 1 }}>
+                  {pretty}
+                </T>
+                <Copy size={16} color="#a3a3a3" />
+              </Pressable>
 
-          <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <Sun size={14} color="#a3a3a3" />
-            <T weight="medium" size={12} color="#a3a3a3">
-              Screen brightness is turned up for scanners
-            </T>
-          </View>
+              <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                <Sun size={14} color="#a3a3a3" />
+                <T weight="medium" size={12} color="#a3a3a3">
+                  Screen brightness is turned up for scanners
+                </T>
+              </View>
 
-          <CardDetails card={card} />
+              <CardDetails card={card} />
 
-          {card.notes !== "" && (
-            <View style={{ marginTop: 24, backgroundColor: "#f5f5f5", borderRadius: 18, padding: 16 }}>
-              <T weight="extrabold" size={11} color="#737373" style={{ letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>
-                Notes
-              </T>
-              <T size={14} color="#0a0a0a">
-                {card.notes}
-              </T>
-            </View>
-          )}
+              {card.notes !== "" && (
+                <View style={{ marginTop: 24, backgroundColor: "#f5f5f5", borderRadius: 18, padding: 16 }}>
+                  <T weight="extrabold" size={11} color="#737373" style={{ letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>
+                    Notes
+                  </T>
+                  <T size={14} color="#0a0a0a">
+                    {card.notes}
+                  </T>
+                </View>
+              )}
 
-          <MoreInfo card={card} />
+              <MoreInfo card={card} />
+            </Animated.View>
+          </AnimatedScrollView>
+
+          {/* Actions, pinned: the panel tucks in under them, and the card's name takes their middle. */}
+          <PinnedBar
+            y={scrollY}
+            from={collapse - 28}
+            to={collapse}
+            bg={card.color}
+            fg={fg}
+            style={controls}
+            title={card.name}
+            icon={<CardLogo card={card} size={26} />}
+            left={<CircleButton icon={ArrowLeft} color={fg} label="Back" onPress={close} />}
+            right={
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <CircleButton icon={ShareIcon} color={fg} label="Share card" onPress={share} />
+                <CircleButton
+                  icon={Star}
+                  color={fg}
+                  filled={card.favorite}
+                  label={card.favorite ? "Unfavourite" : "Favourite"}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    toggleFavorite(card);
+                  }}
+                />
+                {card.isOwner && <CircleButton icon={Pencil} color={fg} label="Edit card" onPress={() => router.push(`/card/${card.id}/edit`)} />}
+              </View>
+            }
+          />
         </Animated.View>
-      </ScrollView>
-
+      </GestureDetector>
     </View>
   );
 }

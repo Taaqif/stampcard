@@ -1,0 +1,169 @@
+import type { ComponentProps, ReactNode } from "react";
+import { View } from "react-native";
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  type SharedValue,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { T } from "./text";
+
+/** The round buttons' size, and the space under them before the content. */
+export const BAR_BUTTON = 44;
+const BELOW = 10;
+
+/** Height of the pinned bar: the status bar, 12 of air, the buttons and a little under them. */
+export function useBarHeight() {
+  return useSafeAreaInsets().top + 12 + BAR_BUTTON + BELOW;
+}
+
+/**
+ * The bar of actions pinned to the top of a scrolling screen (the same on the card, its edit form and settings).
+ * Nothing behind it at first, so the screen's own header shows through. Its background fades in as content
+ * scrolls up to it, between `from` and `to` scrolled, so whatever passes under it disappears cleanly, and a compact
+ * title takes the place of the big one that scrolled away.
+ */
+export function PinnedBar({
+  y,
+  from,
+  to,
+  bg,
+  fg,
+  left,
+  right,
+  title,
+  titleAlways,
+  icon,
+  line,
+  style,
+}: {
+  /** How far the screen has scrolled. */
+  y: SharedValue<number>;
+  from: number;
+  to: number;
+  bg: string;
+  fg: string;
+  left: ReactNode;
+  right?: ReactNode;
+  /** Compact title, shown once the screen's own title has scrolled under the bar (or always). */
+  title?: string;
+  titleAlways?: boolean;
+  icon?: ReactNode;
+  /** A hairline under the bar once content is passing under it (plain screens; coloured ones need none). */
+  line?: string;
+  style?: ComponentProps<typeof Animated.View>["style"];
+}) {
+  const insets = useSafeAreaInsets();
+  const height = useBarHeight();
+  const backdrop = useAnimatedStyle(() => ({
+    opacity: interpolate(y.value, [from, to], [0, 1], "clamp"),
+  }));
+  const compact = useAnimatedStyle(() =>
+    titleAlways
+      ? { opacity: 1 }
+      : {
+          opacity: interpolate(
+            y.value,
+            [from + (to - from) * 0.4, to + 12],
+            [0, 1],
+            "clamp",
+          ),
+          transform: [
+            {
+              translateY: interpolate(
+                y.value,
+                [from + (to - from) * 0.4, to + 12],
+                [8, 0],
+                "clamp",
+              ),
+            },
+          ],
+        },
+  );
+  const hairline = useAnimatedStyle(() => ({
+    opacity: interpolate(y.value, [to, to + 24], [0, 1], "clamp"),
+  }));
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        { position: "absolute", top: 0, left: 0, right: 0, height, zIndex: 10 },
+        style,
+      ]}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: bg,
+          },
+          backdrop,
+        ]}
+      />
+      {line && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 1,
+              backgroundColor: line,
+            },
+            hairline,
+          ]}
+        />
+      )}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          top: insets.top + 12,
+          left: 16,
+          right: 16,
+          height: BAR_BUTTON,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+        }}
+      >
+        {left}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              flex: 1,
+              minWidth: 0,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            },
+            compact,
+          ]}
+        >
+          {icon}
+          {title !== undefined && (
+            <T
+              weight="extrabold"
+              size={16}
+              color={fg}
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+            >
+              {title}
+            </T>
+          )}
+        </Animated.View>
+        {right ?? <View style={{ width: BAR_BUTTON }} />}
+      </View>
+    </Animated.View>
+  );
+}

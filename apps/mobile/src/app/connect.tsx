@@ -3,11 +3,12 @@ import * as WebBrowser from "expo-web-browser";
 import { router, useFocusEffect } from "expo-router";
 import { ArrowLeft, KeyRound, LogIn, QrCode, Server } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, ScrollView, View } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { KeyboardAvoidingView, View } from "react-native";
+import Animated, { FadeIn, FadeInDown, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, CircleButton, hexA } from "@/components/buttons";
 import { Field, Input } from "@/components/form";
+import { PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { T } from "@/components/text";
 import { errorMessage } from "@/lib/api";
 import { takeScan } from "@/lib/scan";
@@ -32,6 +33,11 @@ export function parsePairUrl(raw: string): { server: string; code: string } | nu
 export default function Connect() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const barH = useBarHeight();
   const settings = useSettings();
   const [url, setUrl] = useState(settings.server?.url ?? "");
   const [server, setServer] = useState<{ url: string; info: ServerInfo } | null>(null);
@@ -87,8 +93,12 @@ export default function Connect() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior="padding">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 20 }}>
-        <CircleButton icon={ArrowLeft} color={t.text} label="Back" onPress={() => router.back()} />
+      <Animated.ScrollView
+        keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingTop: barH + 6, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, gap: 20 }}
+      >
         <View style={{ gap: 8 }}>
           <T weight="black" size={36} tight>
             {settings.server?.needsReconnect ? "Reconnect" : "Connect to a server"}
@@ -166,7 +176,17 @@ export default function Connect() {
             </T>
           </Animated.View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+      <PinnedBar
+        y={scrollY}
+        from={4}
+        to={44}
+        bg={t.bg}
+        fg={t.text}
+        line={t.border}
+        title={settings.server?.needsReconnect ? "Reconnect" : "Connect"}
+        left={<CircleButton icon={ArrowLeft} color={t.text} label="Back" onPress={() => router.back()} />}
+      />
     </KeyboardAvoidingView>
   );
 }
