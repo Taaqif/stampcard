@@ -543,17 +543,22 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
   );
 }
 
-/** Downscale logos client-side to keep the DB small (max 256px, PNG keeps transparency). */
-async function shrinkImage(file: File, max = 256): Promise<File> {
+/**
+ * Downscale logos client-side to keep the DB small: at most 640px on the long side and 384 on the short one (same as
+ * the phone; wide wordmarks keep their detail), PNG to keep transparency.
+ */
+async function shrinkImage(file: File, long = 640, short = 384): Promise<File> {
   try {
     const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const scale = Math.min(1, long / Math.max(bmp.width, bmp.height), short / Math.min(bmp.width, bmp.height));
     // ICO always converts to PNG so every client (incl. native apps) can display it.
     if (scale === 1 && file.size < 200_000 && !file.type.includes("icon")) return file;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
     return blob ? new File([blob], "logo.png", { type: "image/png" }) : file;
   } catch {

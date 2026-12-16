@@ -9,7 +9,7 @@ import { getSettings } from "./settings";
 /**
  * Find a merchant's logo by reading its own website. Connected to a server, the server looks, so phone and web find
  * the same. Otherwise (or when the server can't be reached) the phone looks itself, with no third-party favicon
- * service: same sources and ranking as the server's lookup (apps/server/src/lib/logo-lookup.ts). Every candidate is re-encoded as a PNG of at most 256px, so it
+ * service: same sources and ranking as the server's lookup (apps/server/src/lib/logo-lookup.ts). Every candidate is re-encoded as a PNG of at most 640×384px, so it
  * shows everywhere (ICO and SVG included) and the server accepts it when the card syncs.
  */
 
@@ -28,7 +28,13 @@ const MAX_HTML = 5 * 1024 * 1024;
  */
 const USER_AGENT = "Mozilla/5.0 (compatible; StampCard/1.0; +self-hosted logo lookup)";
 const MAX_IMAGE = 1024 * 1024;
-const OUT = 256;
+/**
+ * Stored logo size: at most LONG px on the long side and SHORT on the short one. A wide wordmark keeps real detail
+ * (640×213 for 3:1, where a plain 256px cap left 256×85 to be stretched across the card), square ones are 384px:
+ * sharp at the sizes they're drawn (64pt card header at 3×), still small in the DB and the widgets.
+ */
+const LONG = 640;
+const SHORT = 384;
 
 async function get(url: string, timeoutMs: number, accept: string) {
   const ctrl = new AbortController();
@@ -54,13 +60,13 @@ export function sniff(b: Uint8Array): "png" | "jpg" | "gif" | "webp" | "ico" | "
   return null;
 }
 
-/** Decode cap: big enough for a 256px logo from any crop, small enough not to run a phone out of memory. */
-const DECODE_MAX = 1024;
+/** Decode cap: room to trim margins before the final fit, small enough not to run a phone out of memory. */
+const DECODE_MAX = 900;
 
 /**
- * Any image file → a PNG of at most OUT px. Decoded by expo-image first (the same decoders the app draws with:
- * WebP, animated WebP/GIF's first frame, SVG, large PNGs downsampled as they load), falling back to the image
- * manipulator's own loader. Returns the PNG's uri and the decoded size, or null if neither can read it.
+ * Any image file → a PNG, decoded at no more than DECODE_MAX px. Decoded by expo-image first (the same decoders the
+ * app draws with: WebP, animated WebP/GIF's first frame, SVG, large PNGs downsampled as they load), falling back to
+ * the image manipulator's own loader. Returns the PNG's uri and the decoded size, or null if neither can read it.
  */
 export async function toPng(uri: string): Promise<{ uri: string; width: number; height: number } | null> {
   const attempts: (() => Promise<Parameters<typeof ImageManipulator.manipulate>[0]>)[] = [
@@ -74,19 +80,38 @@ export async function toPng(uri: string): Promise<{ uri: string; width: number; 
       const img = await ImageManipulator.manipulate(src, opts).renderAsync();
       const { width, height } = img;
       if (!width || !height) continue;
-      const scale = Math.min(1, OUT / Math.max(width, height));
-      const out =
-        scale < 1
-          ? await ImageManipulator.manipulate(src, opts)
-              .resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) })
-              .renderAsync()
-          : img;
-      return { uri: (await out.saveAsync({ format: SaveFormat.PNG })).uri, width, height };
+      return { uri: (await img.saveAsync({ format: SaveFormat.PNG })).uri, width, height };
     } catch {
       /* try the next decoder */
     }
   }
   return null;
+}
+
+/** Shrink a PNG to the stored logo size (never enlarged). */
+async function fit(uri: string): Promise<string> {
+  try {
+    const img = await ImageManipulator.manipulate(uri).renderAsync();
+    const { width: w, height: h } = img;
+    const scale = Math.min(1, LONG / Math.max(w, h), SHORT / Math.min(w, h));
+    if (scale >= 1) return uri;
+    const out = await ImageManipulator.manipulate(uri)
+      .resize({ width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) })
+      .renderAsync();
+    return (await out.saveAsync({ format: SaveFormat.PNG })).uri;
+  } catch {
+    return uri;
+  }
+}
+
+/**
+ * Any image → the stored logo: decoded, see-through margins trimmed at full detail, then fitted to LONG × SHORT.
+ * Null if it can't be read.
+ */
+async function normalize(uri: string): Promise<{ uri: string; width: number; height: number } | null> {
+  const png = await toPng(uri);
+  if (!png) return null;
+  return { uri: await fit(await trimLogo(png.uri)), width: png.width, height: png.height };
 }
 
 /** Cheap content hash (FNV-1a) to drop the same image served under two URLs. */
@@ -96,24 +121,29 @@ function hash(b: Uint8Array) {
   return `${b.length}:${h >>> 0}`;
 }
 
+/**
+ * A fresh folder per lookup (the last one's is cleared). Fresh *paths* matter, not just fresh files: image
+ * decoders cache by URI, so reusing "server-0.png" for a new search showed the previous search's logos.
+ */
 const workDir = () => {
-  const d = new Directory(Paths.cache, "logo-lookup");
-  if (d.exists) d.delete();
+  const root = new Directory(Paths.cache, "logo-lookup");
+  if (root.exists) root.delete();
+  const d = new Directory(root, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   d.create({ intermediates: true });
   return d;
 };
 
 type Got = LogoCandidate & { quality: number; hint: number; key: string };
 
-/** Image bytes → a PNG of at most OUT px with see-through margins trimmed, and the original's size. Null if unusable. */
+/** Image bytes → the stored logo PNG (trimmed, fitted), and the decoded size. Null if unusable. */
 async function storeImage(bytes: Uint8Array, dir: Directory, name: string): Promise<{ uri: string; width: number; height: number; ext: string } | null> {
   const ext = sniff(bytes);
   if (!ext || bytes.length < 100) return null;
   const raw = new File(dir, `${name}.${ext}`);
   raw.write(bytes);
-  const png = await toPng(raw.uri);
+  const png = await normalize(raw.uri);
   if (!png || png.width < 16 || png.height < 16) return null;
-  return { uri: await trimLogo(png.uri), width: png.width, height: png.height, ext };
+  return { ...png, ext };
 }
 
 async function fetchCandidate(c: LogoSource, dir: Directory, i: number): Promise<Got | null> {
@@ -227,10 +257,9 @@ async function lookupOnPhone(website: string): Promise<LogoLookup> {
   };
 }
 
-/** Shrink a picked photo the same way (max 256px PNG, see-through margins trimmed), so logos stay small in the DB and on the server. */
+/** A picked photo (or any image) as a stored logo: same treatment as found ones (trimmed, fitted to LONG × SHORT PNG). */
 export async function shrinkLogo(uri: string): Promise<string> {
-  const png = await toPng(uri);
-  return png ? trimLogo(png.uri) : uri;
+  return (await normalize(uri))?.uri ?? uri;
 }
 
 /** Download an image from a direct link and store it as a small PNG (same treatment as a picked photo). */
