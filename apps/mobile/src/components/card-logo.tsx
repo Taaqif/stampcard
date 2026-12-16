@@ -37,7 +37,7 @@ export function CardLogo({
         style={[
           {
             // The box takes the logo's own shape, so no white shows round it (it read as a border).
-            width: round ? size : size * Math.min(Math.max(ratio, 0.6), 2.2),
+            width: round ? size : size * Math.min(Math.max(ratio, 0.6), 3),
             height: size,
             borderRadius: round ? size / 2 : size * 0.24,
             backgroundColor: "#fff",
@@ -46,12 +46,7 @@ export function CardLogo({
           style,
         ]}
       >
-        {/* Behind the image: shows through if the logo is blank or fully transparent. */}
-        <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
-          <T weight="black" size={size * 0.42} color="#111" style={{ lineHeight: size * 0.5 }}>
-            {initial}
-          </T>
-        </View>
+        {/* Nothing behind the image: an initial there showed through see-through parts of logos as a ghost. */}
         <Image
           source={{ uri: card.logoUri }}
           style={{ width: "100%", height: "100%" }}
