@@ -211,8 +211,8 @@ struct Initial: View {
   }
 }
 
-/// The card's logo like the app draws it: square logos in a circle, wide or tall ones whole in a box of their own
-/// shape (at most `maxRatio` times `size` wide), no padding. No logo: the initial.
+/// The card's logo like the app draws it, in the card's shape: a circle or rounded square it fills, or (rectangle)
+/// the whole logo in a box of its own shape (at most `maxRatio` times `size` wide), no padding. No logo: the initial.
 struct LogoBadge: View {
   let card: WidgetCard
   let size: CGFloat
@@ -220,12 +220,18 @@ struct LogoBadge: View {
 
   var body: some View {
     if let image = Store.logo(card) {
-      if card.roundLogo {
+      if card.shape == "circle" {
         Image(uiImage: image)
           .resizable()
           .scaledToFill()
           .frame(width: size, height: size)
           .clipShape(Circle())
+      } else if card.shape == "rounded" {
+        Image(uiImage: image)
+          .resizable()
+          .scaledToFill()
+          .frame(width: size, height: size)
+          .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
       } else {
         // A box exactly the logo's shape, nothing behind it: white there showed round the edges as a ring.
         let ratio = CGFloat(max(card.logoRatio ?? 1, 0.1))

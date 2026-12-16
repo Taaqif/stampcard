@@ -6,6 +6,9 @@ import {
   type Card,
   type CardInput,
   type LogoLookupResult,
+  type LogoShape,
+  guessLogoShape,
+  LOGO_SHAPE_LABELS,
 } from "@stampcard/shared";
 import { Check, Globe, ImagePlus, Loader2, ScanLine, Sparkles, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -22,6 +25,7 @@ import { CARD_COLORS, colorFor, dominantColor, isUsableCardColor, readableOn, si
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Barcode } from "./barcode";
+import { knownLogoRatio, LogoImage } from "./card-logo";
 import { ColorPicker } from "./color-picker";
 import { FieldsEditor, toEditable, type EditableField } from "./fields-editor";
 import type { ScanResult } from "./scanner";
@@ -81,6 +85,9 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
   });
 
   useEffect(() => () => void (logo.preview?.startsWith("blob:") && URL.revokeObjectURL(logo.preview)), [logo.preview]);
+  /** How the logo is framed: "auto" until the user picks one (the best guess is shown pre-selected). */
+  const [logoShape, setLogoShape] = useState<LogoShape>(initial?.logoShape ?? "auto");
+  const [logoRatio, setLogoRatio] = useState<number | undefined>(() => knownLogoRatio(logo.preview));
 
   const effectiveColor = color;
 
@@ -102,6 +109,9 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
   async function applyLogo(file: File, themeColor?: string | null) {
     const preview = URL.createObjectURL(file);
     setLogo({ file, preview, changed: true });
+    // A new logo gets a fresh best guess (a shape picked for the old one may not suit it).
+    setLogoShape("auto");
+    setLogoRatio(undefined);
     suggestBrandColors([themeColor, await dominantColor(preview)]);
   }
 
@@ -219,6 +229,7 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
       fields: fields
         .filter((f) => f.value.trim())
         .map(({ label, value, secret }) => ({ label: label.trim() || "Detail", value: value.trim(), secret })),
+      logoShape,
       favorite: initial?.favorite ?? false,
       sharedWithHousehold: shared,
       logo,
@@ -249,11 +260,7 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
       >
         <div className="flex items-center gap-4 px-5 py-5">
           {logo.preview ? (
-            <img
-              src={logo.preview}
-              alt=""
-              className="size-14 rounded-full bg-white object-cover"
-            />
+            <LogoImage src={logo.preview} shape={logoShape} className="size-14" onRatio={setLogoRatio} />
           ) : (
             <div
               className="grid size-14 place-items-center rounded-full border-2 text-2xl font-black"
@@ -442,6 +449,42 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
               </Button>
             )}
           </div>
+          {logo.preview && (
+            <div role="radiogroup" aria-label="Logo shape" className="space-y-2 pt-2">
+              <div className="grid grid-cols-3 gap-2">
+                {(["circle", "rounded", "rect"] as const).map((sh) => {
+                  const guess = guessLogoShape(logoRatio);
+                  const on = logoShape === sh || (logoShape === "auto" && guess === sh);
+                  return (
+                    <button
+                      key={sh}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setLogoShape(sh)}
+                      className={cn(
+                        "relative flex flex-col items-center gap-2 rounded-2xl border bg-card px-2 pt-3 pb-2 text-sm font-semibold transition-colors hover:bg-accent",
+                        on && "border-2 border-foreground",
+                      )}
+                    >
+                      {guess === sh && (
+                        <span className="absolute -top-2.5 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-bold text-background">
+                          Best guess
+                        </span>
+                      )}
+                      <span className="grid h-14 w-full place-items-center rounded-xl" style={{ backgroundColor: effectiveColor }}>
+                        <LogoImage src={logo.preview!} shape={sh} className="size-9" />
+                      </span>
+                      {LOGO_SHAPE_LABELS[sh]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {logoShape === "auto" ? "Our best guess is selected. Pick a shape to choose it." : "Shown this way in the app, on the web and in widgets."}
+              </p>
+            </div>
+          )}
           {logoLookup && (
             <div className="flex gap-2">
               <Input

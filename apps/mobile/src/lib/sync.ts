@@ -34,6 +34,7 @@ const OWNER_FIELDS = [
   ["notes", "notes"],
   ["website", "website"],
   ["expiresOn", "expires_on"],
+  ["logoShape", "logo_shape"],
 ] as const;
 
 function toChange(r: CardRow): SyncChange {
@@ -137,12 +138,12 @@ function applyServerCard(c: Card) {
     db.runSync(
       `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
          expires_on, fields, favorite, shared_with_household, has_logo, last_used_at, created_at, updated_at,
-         dirty, fav_dirty, logo_dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+         logo_shape, dirty, fav_dirty, logo_dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
       [
         c.id, c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes,
         c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
-        c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt,
+        c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt, c.logoShape ?? "auto",
       ],
     );
     return;
@@ -155,11 +156,11 @@ function applyServerCard(c: Card) {
     db.runSync(
       `UPDATE cards SET owner_id = ?, owner_name = ?, is_owner = ?, name = ?, number = ?, barcode_format = ?, color = ?,
          notes = ?, website = ?, expires_on = ?, fields = ?, shared_with_household = ?, has_logo = ?, last_used_at = ?,
-         created_at = ?, updated_at = ?, dirty = 0 WHERE id = ?`,
+         created_at = ?, updated_at = ?, logo_shape = ?, dirty = 0 WHERE id = ?`,
       [
         c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes, c.website,
         c.expiresOn, JSON.stringify(c.fields), c.sharedWithHousehold ? 1 : 0, c.hasLogo ? 1 : 0, lastUsed,
-        c.createdAt, c.updatedAt, c.id,
+        c.createdAt, c.updatedAt, c.logoShape ?? "auto", c.id,
       ],
     );
   }

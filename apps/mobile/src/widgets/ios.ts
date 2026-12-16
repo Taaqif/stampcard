@@ -1,4 +1,4 @@
-import { formatCardNumber, readableOn } from "@stampcard/shared";
+import { formatCardNumber, readableOn, resolveLogoShape } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import { linearBars } from "@/lib/barcode";
@@ -37,6 +37,8 @@ export function refreshIosWidgets() {
       // File name in the group's logos/ folder, and its width ÷ height.
       logo: logos.get(c.id) ?? null,
       logoRatio: logos.has(c.id) ? (widgetLogo(c)?.ratio ?? 1) : null,
+      // circle | rounded | rect: the card's choice, or the best guess (as the app draws it).
+      logoShape: resolveLogoShape(c.logoShape, widgetLogo(c)?.ratio),
     }));
     const storage = new ExtensionStorage(APP_GROUP);
     storage.set("cards", JSON.stringify(snapshot));

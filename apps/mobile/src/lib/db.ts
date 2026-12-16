@@ -37,6 +37,8 @@ const MIGRATIONS: string[] = [
   CREATE TABLE kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
   CREATE TABLE widget_cards (widget_id INTEGER PRIMARY KEY NOT NULL, card_id TEXT NOT NULL);
   `,
+  // How the logo is framed: auto | circle | rounded | rect.
+  `ALTER TABLE cards ADD COLUMN logo_shape TEXT NOT NULL DEFAULT 'auto';`,
 ];
 
 let migrated = false;

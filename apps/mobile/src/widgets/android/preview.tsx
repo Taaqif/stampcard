@@ -21,6 +21,7 @@ const sample = (id: string, name: string, color: string, number: string, format:
   notes: "",
   website: "",
   expiresOn: null,
+  logoShape: "auto",
   fields: [],
   favorite,
   sharedWithHousehold: false,

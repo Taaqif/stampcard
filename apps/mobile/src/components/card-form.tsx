@@ -15,7 +15,11 @@ import {
   type BarcodeFormat,
   type CardField,
   type CardInput,
+  guessLogoShape,
+  LOGO_SHAPE_LABELS,
+  type LogoShape,
 } from "@stampcard/shared";
+import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -32,7 +36,7 @@ import { FONT, RADIUS, useTheme } from "@/lib/theme";
 import { Image } from "expo-image";
 import { Barcode } from "./barcode";
 import { Button, Chip, CircleButton, hexA } from "./buttons";
-import { CardLogo } from "./card-logo";
+import { CardLogo, knownLogoRatio } from "./card-logo";
 import { Field, Input } from "./form";
 import { PinnedBar, useBarHeight } from "./pinned-bar";
 import { T } from "./text";
@@ -75,6 +79,9 @@ export function CardForm({
   const [fetchingUrl, setFetchingUrl] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [logo, setLogo] = useState<{ uri: string } | null>(initial?.logo ?? null);
+  /** How the logo is framed: "auto" until the user picks one (the best guess is shown pre-selected). */
+  const [logoShape, setLogoShape] = useState<LogoShape>(initial?.logoShape ?? "auto");
+  const [logoRatio, setLogoRatio] = useState<number | undefined>(() => knownLogoRatio(initial?.logo?.uri));
   const [expiresOn, setExpiresOn] = useState<string | null>(initial?.expiresOn ?? null);
   const [fields, setFields] = useState<CardField[]>(initial?.fields ?? []);
   const [notes, setNotes] = useState(initial?.notes ?? "");
@@ -179,6 +186,9 @@ export function CardForm({
   /** Every logo change (found on the website, a link, a photo, a candidate): set it and pick up its colour. */
   const applyLogo = async (uri: string, themeColor?: string | null) => {
     setLogo({ uri });
+    // A new logo gets a fresh best guess (any shape picked for the old one may not suit it).
+    setLogoShape("auto");
+    setLogoRatio(knownLogoRatio(uri));
     suggestColors([themeColor, await dominantColor(uri)]);
   };
 
@@ -225,6 +235,7 @@ export function CardForm({
       website: website.trim(),
       expiresOn,
       fields: fields.filter((f) => f.label.trim()).map((f) => ({ ...f, label: f.label.trim(), value: f.value.trim() })),
+      logoShape,
       favorite,
       sharedWithHousehold: initial?.sharedWithHousehold ?? false,
       logo,
@@ -249,7 +260,7 @@ export function CardForm({
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <Pressable onPress={() => void pickLogo()} accessibilityLabel="Choose a logo">
-              <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null }} size={64} />
+              <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null, logoShape }} size={64} onRatio={setLogoRatio} />
               <View style={{ position: "absolute", right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}>
                 <ImagePlus size={14} color="#171717" />
               </View>
@@ -438,6 +449,54 @@ export function CardForm({
               </View>
             </Field>
 
+            {logo && (
+              <Field label="Logo shape" hint={logoShape === "auto" ? "Our best guess is selected. Tap a shape to choose it." : "Shown this way in the app, on the web and in widgets."}>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {(["circle", "rounded", "rect"] as const).map((sh) => {
+                    const guess = guessLogoShape(logoRatio);
+                    const on = logoShape === sh || (logoShape === "auto" && guess === sh);
+                    return (
+                      <Pressable
+                        key={sh}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setLogoShape(sh);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={`${LOGO_SHAPE_LABELS[sh]} logo${guess === sh ? ", best guess" : ""}`}
+                        style={{
+                          flex: 1,
+                          alignItems: "center",
+                          gap: 8,
+                          paddingTop: 14,
+                          paddingBottom: 10,
+                          borderRadius: RADIUS.field,
+                          borderWidth: on ? 2 : 1,
+                          borderColor: on ? t.text : t.border,
+                          backgroundColor: t.surface,
+                        }}
+                      >
+                        <View style={{ height: 56, width: "100%", alignItems: "center", justifyContent: "center", backgroundColor: cardColor, borderRadius: 12, marginHorizontal: 10, maxWidth: "86%" }}>
+                          <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo.uri }} shape={sh} size={38} />
+                        </View>
+                        <T weight="bold" size={13}>
+                          {LOGO_SHAPE_LABELS[sh]}
+                        </T>
+                        {guess === sh && (
+                          <View style={{ position: "absolute", top: -9, alignSelf: "center", backgroundColor: t.text, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 }}>
+                            <T weight="bold" size={10} color={t.bg}>
+                              Best guess
+                            </T>
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Field>
+            )}
+
             <Field label="Expiry date">
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Pressable
@@ -465,21 +524,29 @@ export function CardForm({
 
             <Field label="Details" hint="Points, PIN, member number… Secret ones stay hidden until you tap them.">
               {fields.map((f, i) => (
-                <Animated.View key={i} entering={FadeIn} layout={LinearTransition} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                  <LabelInput value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
+                // Label (with its icon) and its actions on one line, the value under it at full width: the same
+                // reading order as the card's details.
+                <Animated.View key={i} entering={FadeIn} layout={LinearTransition} style={{ gap: 8, padding: 10, borderRadius: RADIUS.field + 4, borderWidth: 1, borderColor: t.border }}>
+                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                    <LabelInput value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
+                    <Pressable
+                      onPress={() => setFields(fields.map((x, j) => (j === i ? { ...x, secret: !x.secret } : x)))}
+                      hitSlop={6}
+                      style={{ padding: 8 }}
+                      accessibilityLabel={f.secret ? "Make visible" : "Make secret"}
+                    >
+                      {f.secret ? <EyeOff size={20} color={t.muted} /> : <Eye size={20} color={t.muted} />}
+                    </Pressable>
+                    <Pressable onPress={() => setFields(fields.filter((_, j) => j !== i))} hitSlop={6} style={{ padding: 8 }} accessibilityLabel="Remove detail">
+                      <X size={20} color={t.muted} />
+                    </Pressable>
+                  </View>
                   <Input
                     value={f.value}
                     onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, value: v } : x)))}
-                    placeholder="Value"
+                    placeholder={FIELD_PRESETS.find((p) => p.label === f.label)?.placeholder ?? "Value"}
                     secureTextEntry={f.secret}
-                    style={{ flex: 1.3 }}
                   />
-                  <Pressable onPress={() => setFields(fields.map((x, j) => (j === i ? { ...x, secret: !x.secret } : x)))} hitSlop={6} accessibilityLabel={f.secret ? "Make visible" : "Make secret"}>
-                    {f.secret ? <EyeOff size={20} color={t.muted} /> : <Eye size={20} color={t.muted} />}
-                  </Pressable>
-                  <Pressable onPress={() => setFields(fields.filter((_, j) => j !== i))} hitSlop={6} accessibilityLabel="Remove detail">
-                    <X size={20} color={t.muted} />
-                  </Pressable>
                 </Animated.View>
               ))}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>

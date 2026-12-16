@@ -1,4 +1,4 @@
-import type { Card, CardField, CardInput, CardPatch } from "@stampcard/shared";
+import { type Card, type CardField, type CardInput, type CardPatch, LOGO_SHAPES, type LogoShape } from "@stampcard/shared";
 import { randomUUID } from "expo-crypto";
 import type { SQLiteBindValue } from "expo-sqlite";
 import { Directory, File, Paths } from "expo-file-system";
@@ -23,6 +23,7 @@ type Row = {
   website: string;
   expires_on: string | null;
   fields: string;
+  logo_shape: string;
   favorite: number;
   shared_with_household: number;
   logo_uri: string | null;
@@ -62,6 +63,7 @@ export function toCard(r: Row): LocalCard {
     website: r.website,
     expiresOn: r.expires_on,
     fields: parseFields(r.fields),
+    logoShape: (LOGO_SHAPES as readonly string[]).includes(r.logo_shape) ? (r.logo_shape as LogoShape) : "auto",
     favorite: r.favorite === 1,
     sharedWithHousehold: r.shared_with_household === 1,
     hasLogo: !!r.logo_uri,
@@ -140,8 +142,8 @@ export function createCard(input: CardInput & { id?: string }): string {
   const o = owner();
   db.runSync(
     `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
-       expires_on, fields, favorite, shared_with_household, created_at, updated_at, dirty, fav_dirty)
-     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+       expires_on, fields, logo_shape, favorite, shared_with_household, created_at, updated_at, dirty, fav_dirty)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
     [
       id,
       o.id,
@@ -154,6 +156,7 @@ export function createCard(input: CardInput & { id?: string }): string {
       input.website ?? "",
       input.expiresOn ?? null,
       JSON.stringify(input.fields ?? []),
+      input.logoShape ?? "auto",
       input.favorite ? 1 : 0,
       input.sharedWithHousehold ? 1 : 0,
       t,
@@ -173,6 +176,7 @@ const COLUMNS: Record<Exclude<keyof CardPatch, "favorite">, string> = {
   website: "website",
   expiresOn: "expires_on",
   fields: "fields",
+  logoShape: "logo_shape",
   sharedWithHousehold: "shared_with_household",
 };
 

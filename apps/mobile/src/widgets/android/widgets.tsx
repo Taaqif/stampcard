@@ -1,4 +1,4 @@
-import { BARCODE_2D, formatCardNumber, readableOn } from "@stampcard/shared";
+import { BARCODE_2D, formatCardNumber, readableOn, resolveLogoShape } from "@stampcard/shared";
 import { FlexWidget, ImageWidget, ListWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
 import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
 import { renderBarcode } from "@/lib/barcode";
@@ -183,7 +183,10 @@ function palette(s: WidgetStyle, shown: LocalCard | null, dark: boolean): Palett
 
 /** Width ÷ height of a box that fits the logo: square for round and tall logos, wider (up to a limit) for wide ones. */
 const logoRatio = (r: number, max: number) => (r >= 1.2 ? Math.min(r, max) : 1);
-const isWordmark = (card: LocalCard, s: WidgetStyle) => s.wordmarks === "fill" && (widgetLogo(card)?.ratio ?? 0) >= s.wordmarkRatio;
+/** The card's logo shape (its own choice, or the best guess from the logo's proportions), as the app draws it. */
+const shapeOf = (card: LocalCard) => resolveLogoShape(card.logoShape, widgetLogo(card)?.ratio);
+const isWordmark = (card: LocalCard, s: WidgetStyle) =>
+  s.wordmarks === "fill" && shapeOf(card) === "rect" && (widgetLogo(card)?.ratio ?? 0) >= s.wordmarkRatio;
 
 /** The image fitted inside a w × h box, keeping its shape. */
 function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; w: number; h: number }) {
@@ -193,16 +196,17 @@ function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; 
 }
 
 /**
- * The card's logo, like the app's CardLogo: square logos in a circle, wide or tall ones whole, in a box of their own
- * shape, with no padding and nothing behind it. No logo: the initial on the card's colour.
+ * The card's logo, like the app's CardLogo, in the card's shape: a circle or rounded square it fills, or (rectangle)
+ * the whole logo in a box of its own shape. No padding and nothing behind it. No logo: the initial on the card's
+ * colour.
  */
 function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
   const logo = widgetLogo(card);
   if (logo) {
-    const round = logo.ratio > 0.85 && logo.ratio < 1.2;
-    if (round) {
+    const shape = shapeOf(card);
+    if (shape !== "rect") {
       return (
-        <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={size / 2} resizeMode="cover" />
+        <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={shape === "circle" ? size / 2 : Math.round(size * 0.24)} resizeMode="cover" />
       );
     }
     return <Plate uri={logo.uri} ratio={logo.ratio} w={size * Math.max(1, s.logoMaxRatio)} h={size} />;
@@ -436,7 +440,7 @@ function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palet
       </FlexWidget>
     );
   }
-  const r = widgetLogo(card)?.ratio ?? 1;
+  const r = shapeOf(card) === "rect" ? (widgetLogo(card)?.ratio ?? 1) : 1;
   // A wide logo gets its own width plus the same margin a round one has in the standard slot.
   const slot = Math.max(s.logoSlot, Math.round(s.logoSize * logoRatio(r, s.logoMaxRatio)) + (s.logoSlot - s.logoSize));
   return (
@@ -640,10 +644,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   // Frame and bleed: the barcode sits in a block of the card's colour (with the header in it). Frame: fw 0 = none.
   const fw = s.colour === "frame" || bleed ? s.frameWidth : 0;
   const block = fw > 0;
-  const square = (c: LocalCard) => {
-    const r = widgetLogo(c)?.ratio ?? 1;
-    return r > 0.85 && r < 1.2;
-  };
+  const square = (c: LocalCard) => shapeOf(c) !== "rect" || ((widgetLogo(c)?.ratio ?? 1) > 0.85 && (widgetLogo(c)?.ratio ?? 1) < 1.2);
   const want = s.columns === "auto" ? (width >= s.threeColumnsWidth && cards.every(square) ? 3 : 2) : Number(s.columns) || 2;
   const cols = width >= 250 ? want : 1;
   const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);

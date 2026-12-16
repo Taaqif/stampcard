@@ -1,0 +1,1 @@
+ALTER TABLE "cards" ADD COLUMN "logo_shape" text DEFAULT 'auto' NOT NULL;

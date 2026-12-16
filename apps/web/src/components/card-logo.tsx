@@ -1,10 +1,10 @@
 import { useState } from "react";
-import type { Card } from "@stampcard/shared";
+import { type Card, type LogoShape, resolveLogoShape } from "@stampcard/shared";
 import { readableOn } from "@/lib/color";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  card: Pick<Card, "id" | "name" | "color" | "hasLogo" | "updatedAt">;
+  card: Pick<Card, "id" | "name" | "color" | "hasLogo" | "updatedAt"> & { logoShape?: LogoShape };
   className?: string;
   style?: React.CSSProperties;
 };
@@ -34,36 +34,69 @@ function remember(src: string, ratio: number) {
   }
 }
 
+/** Width ÷ height of a logo already seen (by URL). */
+export const knownLogoRatio = (src: string | null | undefined) => (src ? ratios.get(src) : undefined);
+
 /**
- * The card's logo: square ones in a circle, wide or tall ones in a rounded box of their own shape (whole image, no
- * padding, no background: white behind it bled out at the rounded edges as a faint ring). No logo: the initial in a
- * ring like a stamp.
+ * A logo image in a shape: the given one, or the best guess (square-ish logos in a circle, others in a rounded box
+ * of their own proportions). Circle and rounded fill a square; rectangle shows the whole image. No padding and no
+ * background: white behind it bled out at the rounded edges as a faint ring.
  */
+export function LogoImage({
+  src,
+  shape,
+  className,
+  style,
+  onRatio,
+}: {
+  src: string;
+  shape?: LogoShape;
+  className?: string;
+  style?: React.CSSProperties;
+  onRatio?: (ratio: number) => void;
+}) {
+  const [ratio, setRatio] = useState<number | undefined>(() => ratios.get(src));
+  const known = ratios.get(src) ?? ratio;
+  const r = known ?? 1;
+  const drawn = resolveLogoShape(shape, known);
+  return (
+    <img
+      onLoad={(e) => {
+        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+        if (!w || !h) return;
+        remember(src, w / h);
+        setRatio(w / h);
+        onRatio?.(w / h);
+      }}
+      src={src}
+      alt=""
+      loading="lazy"
+      style={{
+        ...(drawn === "rect" ? { width: "auto", aspectRatio: Math.min(Math.max(r, 0.6), 3) } : null),
+        ...(drawn === "rounded" ? { borderRadius: "24%" } : null),
+        // Shape not known yet (first time this logo is seen): show it once it is, rather than resize it in view.
+        ...(known === undefined && (!shape || shape === "auto" || shape === "rect") ? { opacity: 0 } : null),
+        ...style,
+      }}
+      className={cn(
+        "size-12 shrink-0",
+        drawn === "circle" ? "rounded-full object-cover" : drawn === "rounded" ? "object-cover" : "rounded-xl object-contain",
+        className,
+      )}
+    />
+  );
+}
+
+/** The card's logo in its shape (see LogoImage); no logo: the initial in a ring like a stamp. */
 export function CardLogo({ card, className, style }: Props) {
   const fg = readableOn(card.color);
-  const src = `/api/cards/${card.id}/logo?v=${encodeURIComponent(card.updatedAt)}`;
-  const [ratio, setRatio] = useState<number | undefined>(() => ratios.get(src));
   if (card.hasLogo) {
-    const r = ratio ?? 1;
-    const round = r > 0.85 && r < 1.2;
     return (
-      <img
-        onLoad={(e) => {
-          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-          if (!w || !h) return;
-          remember(src, w / h);
-          setRatio(w / h);
-        }}
-        src={src}
-        alt=""
-        loading="lazy"
-        style={{
-          ...(round ? null : { width: "auto", aspectRatio: Math.min(Math.max(r, 0.6), 3) }),
-          // Shape not known yet (first time this logo is seen): show it once it is, rather than resize it in view.
-          ...(ratio === undefined ? { opacity: 0 } : null),
-          ...style,
-        }}
-        className={cn("size-12 shrink-0", round ? "rounded-full object-cover" : "rounded-xl object-contain", className)}
+      <LogoImage
+        src={`/api/cards/${card.id}/logo?v=${encodeURIComponent(card.updatedAt)}`}
+        shape={card.logoShape}
+        className={className}
+        style={style}
       />
     );
   }

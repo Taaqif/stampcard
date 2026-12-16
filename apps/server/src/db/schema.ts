@@ -90,6 +90,8 @@ export const cards = pgTable(
     website: text("website").notNull().default(""),
     expiresOn: date("expires_on", { mode: "string" }),
     fields: jsonb("fields").$type<CardField[]>().notNull().default([]),
+    /** circle | rounded | rect, or auto (best guess from the logo's proportions). */
+    logoShape: text("logo_shape").notNull().default("auto"),
     sharedWithHousehold: boolean("shared_with_household").notNull().default(false),
     logo: bytea("logo"),
     logoMime: text("logo_mime"),

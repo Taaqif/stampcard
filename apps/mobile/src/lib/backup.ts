@@ -38,6 +38,7 @@ export async function exportBackup() {
       website: c.website,
       expiresOn: c.expiresOn,
       fields: c.fields,
+      logoShape: c.logoShape,
       favorite: c.favorite,
       sharedWithHousehold: c.sharedWithHousehold,
       logo,

@@ -26,11 +26,18 @@ struct WidgetCard: Codable, Identifiable, Hashable {
   /// File name in the App Group's logos/ folder, and the logo's width ÷ height (the app copies them there).
   var logo: String? = nil
   var logoRatio: Double? = nil
+  /// "circle", "rounded" or "rect": the card's choice, or the app's best guess. Older snapshots have none.
+  var logoShape: String? = nil
 
-  /// Square-ish logos go in a circle; wider or taller ones keep their shape.
-  var roundLogo: Bool { (logoRatio ?? 1) > 0.85 && (logoRatio ?? 1) < 1.2 }
-  /// A logo this wide usually spells the name: shown on its own in the header.
-  var wordmark: Bool { logo != nil && (logoRatio ?? 0) >= 1.8 }
+  /// How the logo is framed (falls back to the guess: square-ish in a circle, others in their own shape).
+  var shape: String {
+    if let s = logoShape, ["circle", "rounded", "rect"].contains(s) { return s }
+    return (logoRatio ?? 1) > 0.85 && (logoRatio ?? 1) < 1.2 ? "circle" : "rect"
+  }
+  /// Filled square-ish frames (circle, rounded) rather than the logo's own proportions.
+  var roundLogo: Bool { shape != "rect" }
+  /// A logo this wide usually spells the name: shown on its own in the header (only when drawn whole).
+  var wordmark: Bool { logo != nil && shape == "rect" && (logoRatio ?? 0) >= 1.8 }
   /// QR, Aztec, Data Matrix and PDF417 need the room: no number under them.
   var is2D: Bool { ["QR_CODE", "AZTEC", "DATA_MATRIX", "PDF_417"].contains(format) }
 }

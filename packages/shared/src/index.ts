@@ -5,4 +5,5 @@ export * from "./expiry";
 export * from "./search";
 export * from "./stamp.mjs";
 export * from "./logo-sources";
+export * from "./logo-shape";
 export * from "./version";

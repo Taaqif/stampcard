@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BARCODE_FORMATS } from "./barcode";
+import { LOGO_SHAPES, type LogoShape } from "./logo-shape";
 
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Must be a #RRGGBB colour");
 
@@ -34,6 +35,8 @@ const cardShape = {
   /** Expiry date (YYYY-MM-DD), if the card has one. */
   expiresOn: isoDate.nullable(),
   fields: z.array(cardField).max(20),
+  /** How the logo is framed ("auto" = best guess from its proportions). */
+  logoShape: z.enum(LOGO_SHAPES),
   favorite: z.boolean(),
   sharedWithHousehold: z.boolean(),
 };
@@ -45,6 +48,7 @@ export const cardInput = z.object({
   website: cardShape.website.default(""),
   expiresOn: cardShape.expiresOn.default(null),
   fields: cardShape.fields.default([]),
+  logoShape: cardShape.logoShape.default("auto"),
   favorite: cardShape.favorite.default(false),
   sharedWithHousehold: cardShape.sharedWithHousehold.default(false),
 });
@@ -70,6 +74,7 @@ export type Card = {
   website: string;
   expiresOn: string | null;
   fields: CardField[];
+  logoShape: LogoShape;
   favorite: boolean;
   sharedWithHousehold: boolean;
   hasLogo: boolean;
