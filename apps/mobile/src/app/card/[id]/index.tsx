@@ -55,8 +55,14 @@ export default function CardScreen() {
   const logoRef = useRef<ViewRef>(null);
   const nameRef = useRef<ViewRef>(null);
   const closing = useRef(false);
-  /** Closed: let touches through, in case the screen lingers a moment after it navigates away. */
-  const [gone, setGone] = useState(false);
+  /** Still on screen: nothing (a late measurement, the close timer) touches the screen once it has gone. */
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   // Brightness up while the card is open (Android: this screen only; restored when it closes).
   useEffect(() => {
@@ -86,6 +92,7 @@ export default function CardScreen() {
   const started = useRef(false);
   const onContentLayout = useCallback(async () => {
     const [logo, name] = await Promise.all([measure(logoRef), measure(nameRef)]);
+    if (!mounted.current) return;
     // Only with the header at rest (not scrolled under or pulled): its own transform would skew the reading.
     if (closing.current || (started.current && (scrollY.value > 0.5 || pull.value > 0.5))) return;
     setTarget((t) => (t && same(t.logo, logo) && same(t.name, name) ? t : { logo, name }));
@@ -116,21 +123,18 @@ export default function CardScreen() {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    let left = false;
-    const done = () => {
-      if (left) return;
-      left = true;
-      setGone(true);
-      if (router.canGoBack()) router.back();
-      else router.replace("/");
-    };
     // From a pull: let go of it in step with the card shrinking back to its tile.
     pull.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
-    // Leave when the shrink ends, whether or not it ran to the end (an interrupted animation used to leave the
-    // screen stuck, with every later close ignored), and in any case shortly after it should have.
-    p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE }, () => runOnJS(done)());
-    setTimeout(done, CLOSE_MS + 120);
-  }, [origin, p, pull]);
+    p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
+    // Leave on a plain timer once the shrink has run. Not from the animation's finish callback: that runs on the UI
+    // thread, also when an animation is cancelled (as the screen is torn down), and calling into navigation from
+    // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
+    setTimeout(() => {
+      if (!mounted.current) return;
+      if (router.canGoBack()) router.back();
+      else router.replace("/");
+    }, CLOSE_MS + 16);
+  }, [p, pull]);
 
   // The pull gets harder the further it goes and never passes PULL_MAX (about half the screen). Far enough
   // (CLOSE_AT) or quick enough (a flick) closes the card on release; otherwise it springs back.
@@ -278,7 +282,7 @@ export default function CardScreen() {
   const codeWidth = Math.min(W - 40, 520);
 
   return (
-    <View style={{ flex: 1 }} pointerEvents={gone ? "none" : "auto"}>
+    <View style={{ flex: 1 }}>
       <StatusBar style={fg === "#ffffff" ? "light" : "dark"} />
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
