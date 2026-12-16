@@ -37,7 +37,7 @@ export function NewCardPage() {
       />
       <CardForm
         canShare={!!me.householdId}
-        submitLabel="Add to wallet"
+        submitLabel="Add card"
         submitting={busy}
         startWithScanner={params.get("scan") === "1"}
         onSubmit={async ({ logo, ...values }) => {

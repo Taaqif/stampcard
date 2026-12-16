@@ -105,8 +105,8 @@ export type WalletSort = (typeof WALLET_SORTS)[number];
 
 export const userPreferences = z.object({
   // "compact" was merged into "list".
-  walletLayout: z.preprocess((v) => (v === "compact" ? "list" : v), z.enum(WALLET_LAYOUTS).catch("centered")).default(
-    "centered",
+  walletLayout: z.preprocess((v) => (v === "compact" ? "list" : v), z.enum(WALLET_LAYOUTS).catch("list")).default(
+    "list",
   ),
   walletSort: z.enum(WALLET_SORTS).catch("name").default("name"),
 });

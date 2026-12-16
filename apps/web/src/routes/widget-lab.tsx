@@ -161,7 +161,7 @@ export function WidgetLabPage() {
 
           {(
             [
-              ["Wallet widget", (k: string) => !k.startsWith("card")],
+              ["Favourites widget", (k: string) => !k.startsWith("card")],
               ["Card widget", (k: string) => k.startsWith("card")],
             ] as const
           ).map(([title, pick]) => (
@@ -215,7 +215,7 @@ export function WidgetLabPage() {
               : "radial-gradient(120% 80% at 20% 0%, #fde7d6 0%, #dfe7f3 50%, #c9d4e6 100%)",
           }}
         >
-          <Section title="Wallet widget">
+          <Section title="Favourites widget">
             {SIZES.wallet.map((sz) => {
               const key = `wallet-${sz.label}`;
               const current = list.find((c) => c.id === shown[key]) ?? list[0] ?? null;
@@ -234,7 +234,7 @@ export function WidgetLabPage() {
             ))}
           </Section>
           <Section title="Empty">
-            <Frame label="Wallet, no cards" w={250} h={170} onClick={onClick("empty-wallet")}>
+            <Frame label="Favourites, no cards" w={250} h={170} onClick={onClick("empty-wallet")}>
               <FavouritesWidget shown={null} cards={[]} width={250} height={170} dark={dark} style={style} />
             </Frame>
             <Frame label="Card, none chosen" w={250} h={170} onClick={onClick("empty-card")}>

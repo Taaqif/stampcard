@@ -69,7 +69,7 @@ Shared logic (barcode formats, search, expiry, colours, the stamp logo geometry,
 
 - **Card** — one card: logo and name on top, its barcode on a big white panel (resizable). Android asks which
   card when you add it (long-press → reconfigure to change); iOS: long-press → Edit Widget.
-- **Wallet** (`Favourites` internally) — the same barcode panel plus a grid of your favourite cards (or all cards
+- **Favourites** — the same barcode panel plus a grid of your favourite cards (or all cards
   if none are favourites) underneath. Tap one and the widget shows its barcode, without opening the app (Android;
   on iOS the cards open in the app).
 - Tapping the barcode or name opens `stampcard://card/<id>`: the full checkout view with the screen brightened.

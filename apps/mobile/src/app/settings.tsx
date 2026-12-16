@@ -147,7 +147,7 @@ export default function Settings() {
       )}
 
       <View>
-        <SectionTitle>Wallet</SectionTitle>
+        <SectionTitle>Cards</SectionTitle>
         <Panel>
           <Pressable onPress={() => router.push("/view")}>
             <Row icon={LayoutGrid} title="Layout and order" detail={`${cap(s.layout)} · ${s.sort === "recent" ? "Recently used" : "A–Z"}`} />
@@ -160,8 +160,8 @@ export default function Settings() {
         <Panel>
           <T size={14} color={t.muted}>
             {Platform.OS === "android"
-              ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Wallet” shows your favourites — tap one to switch its barcode. Both work with no connection."
-              : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Wallet” shows your favourites."}
+              ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Favourites” shows your favourite cards — tap one to switch its barcode. Both work with no connection."
+              : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Favourites” shows your favourite cards."}
           </T>
           {Platform.OS === "android" && (
             <Button
@@ -178,7 +178,7 @@ export default function Settings() {
       </View>
 
       <View>
-        <SectionTitle>Wallet widget</SectionTitle>
+        <SectionTitle>Favourites widget</SectionTitle>
         <Panel>
           <View style={{ gap: 20 }}>
             {Platform.OS === "android" && <WidgetPreviewSlot />}
@@ -187,11 +187,11 @@ export default function Settings() {
               onChange={setWidget}
               numberHint="Also applies to the Card widget. Not shown under QR and other square codes."
             />
-            {Platform.OS === "android" && (
-              <T size={13} color={t.muted}>
-                A Wallet widget can also have its own look: long-press it, then tap Settings (or the pencil).
-              </T>
-            )}
+            <T size={13} color={t.muted}>
+              {Platform.OS === "android"
+                ? "A Favourites widget can also have its own look: long-press it, then tap Settings (or the pencil)."
+                : "A Favourites widget can also have its own look: long-press it, then tap Edit Widget."}
+            </T>
             <Button title="Reset to default" variant="ghost" onPress={() => { updateSettings({ widget: {} }); refreshWidgets(); }} />
           </View>
         </Panel>

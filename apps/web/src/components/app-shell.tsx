@@ -81,7 +81,7 @@ export function ProfileMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/">
-            <Wallet /> Wallet
+            <Wallet /> Cards
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

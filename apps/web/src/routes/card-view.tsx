@@ -45,7 +45,7 @@ export function CardViewPage() {
         <div>
           <p className="text-2xl font-black">Card not found.</p>
           <Button asChild className="mt-4">
-            <Link to="/">Back to wallet</Link>
+            <Link to="/">Back to your cards</Link>
           </Button>
         </div>
       </div>

@@ -39,7 +39,7 @@ export function WalletPage() {
   const { data: cards, isPending, error } = useCards();
   const prefs = useMe().data?.preferences;
   const instanceName = useServerInfo().data?.instanceName ?? "Stamp Card";
-  const layout = prefs?.walletLayout ?? "centered";
+  const layout = prefs?.walletLayout ?? "list";
   const sort = prefs?.walletSort ?? "name";
   // Search + filter survive opening a card and coming back (the wallet unmounts in between); a reload clears them.
   const [q, setQState] = useState(searchMemory.q);

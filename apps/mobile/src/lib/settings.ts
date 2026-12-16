@@ -42,7 +42,7 @@ export type Settings = {
   updateCheck: boolean;
 };
 
-const DEFAULTS: Settings = { onboarded: false, layout: "centered", sort: "name", name: "", server: null, widget: {}, updateCheck: true };
+const DEFAULTS: Settings = { onboarded: false, layout: "list", sort: "name", name: "", server: null, widget: {}, updateCheck: true };
 
 function read(): Settings {
   const raw = kvGet("settings");
