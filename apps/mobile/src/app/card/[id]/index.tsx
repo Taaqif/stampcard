@@ -116,12 +116,15 @@ export default function CardScreen() {
     borderBottomRightRadius: interpolate(p.value, [0, 0.75, 1], [corners.br, corners.br, 0], "clamp"),
     opacity: origin ? 1 : interpolate(p.value, [0, 0.4], [0, 1], "clamp"),
   }));
-  // `ratio` = start size / end size (logo: diameters; title: font sizes, since the title may wrap onto two lines).
-  const morph = (from: Rect | null | undefined, to: Rect | null | undefined, ratio: number) =>
+  // `ratio` = start size / end size: the title's font sizes (it may wrap onto two lines); for the logo, null = the
+  // measured heights. Heights, not widths: a wide logo is up to 3× as wide as it is high at both ends, so comparing
+  // its width with the other end's height started it ~3× too big and it spilled out of the card.
+  const morph = (from: Rect | null | undefined, to: Rect | null | undefined, ratio: number | null) =>
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useAnimatedStyle(() => {
       if (!from || !to) return { opacity: target ? 1 : 0 };
-      const s = interpolate(p.value, [0, 1], [ratio, 1]);
+      const start = ratio ?? (to.height > 0 ? from.height / to.height : 1);
+      const s = interpolate(p.value, [0, 1], [start, 1]);
       // Scale around the top-left corner so text lands exactly where it starts and ends (no drift to the edge).
       return {
         opacity: 1,
@@ -132,7 +135,7 @@ export default function CardScreen() {
         ],
       };
     });
-  const logoStyle = morph(origin?.logo, target?.logo, (origin?.logo?.width ?? LOGO) / LOGO);
+  const logoStyle = morph(origin?.logo, target?.logo, null);
   const nameStyle = morph(origin?.name, target?.name, (origin?.nameSize ?? TITLE) / TITLE);
   const controls = useFadeUp(p, 0.45, 16);
   const panel = useAnimatedStyle(() => ({
