@@ -39,6 +39,7 @@
       ]
     },
     "plugins": [
+      "./plugins/with-native-crash-log",
       "expo-router",
       "expo-sqlite",
       "expo-secure-store",

@@ -1,12 +1,16 @@
+import { File, Paths } from "expo-file-system";
 import { kvGet, kvSet } from "./db";
 import { appVersion } from "./updates";
 
 /**
- * The last JavaScript error that reached the top (a crash, or an error that left the app frozen), kept on the phone
- * so it can be copied from Settings: there's no other way to see it without a computer. Errors in Android itself
- * (native crashes) don't pass through here.
+ * The last error that took the app down or left it frozen, kept on the phone so it can be copied from Settings →
+ * Debug: there's no other way to see it without a computer. Two sources:
+ * - JavaScript errors that reach the top (caught here, kept in the kv table);
+ * - native (Java/Kotlin) crashes, written to <documents>/crash/native.txt by the handler that
+ *   plugins/with-native-crash-log.js adds to MainApplication (Android).
+ * Crashes deep in C++ (Hermes, the renderer) can't be caught either way.
  */
-export type CrashLog = { at: string; version: string; fatal: boolean; message: string; stack: string };
+export type CrashLog = { at: string; version: string; fatal: boolean; native?: boolean; message: string; stack: string };
 
 const KEY = "crash:last";
 
@@ -35,7 +39,30 @@ export function installCrashLog() {
   });
 }
 
-export function lastCrash(): CrashLog | null {
+const nativeFile = () => new File(Paths.document, "crash", "native.txt");
+
+/** The native crash file: "<ms since epoch>\n<thread>\n<stack trace>". */
+function nativeCrash(): CrashLog | null {
+  try {
+    const f = nativeFile();
+    if (!f.exists) return null;
+    const [ms, thread, ...rest] = f.textSync().split("\n");
+    const stack = rest.join("\n");
+    return {
+      at: new Date(Number(ms) || 0).toISOString(),
+      // Written before this run started: the version is this app's, as updates replace the whole app.
+      version: appVersion,
+      fatal: true,
+      native: true,
+      message: `${stack.split("\n")[0] ?? "Native crash"}${thread ? ` (thread ${thread})` : ""}`.slice(0, 1000),
+      stack,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function jsCrash(): CrashLog | null {
   try {
     const raw = kvGet(KEY);
     return raw ? (JSON.parse(raw) as CrashLog) : null;
@@ -44,6 +71,21 @@ export function lastCrash(): CrashLog | null {
   }
 }
 
-export const clearCrash = () => kvSet(KEY, null);
+/** The most recent of the two. */
+export function lastCrash(): CrashLog | null {
+  const all = [jsCrash(), nativeCrash()].filter((c): c is CrashLog => !!c);
+  return all.sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+}
 
-export const crashText = (c: CrashLog) => `Stamp Card ${c.version} · ${c.at} · ${c.fatal ? "fatal" : "error"}\n${c.message}\n\n${c.stack}`;
+export function clearCrash() {
+  kvSet(KEY, null);
+  try {
+    const f = nativeFile();
+    if (f.exists) f.delete();
+  } catch {
+    /* gone already */
+  }
+}
+
+export const crashText = (c: CrashLog) =>
+  `Stamp Card ${c.version} · ${c.at} · ${c.native ? "native crash" : c.fatal ? "fatal" : "error"}\n${c.message}\n\n${c.stack}`;

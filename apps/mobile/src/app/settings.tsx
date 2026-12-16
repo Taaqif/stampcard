@@ -227,12 +227,17 @@ export default function Settings() {
           </Panel>
         </View>
 
-        {crash && (
-          <View>
-            <SectionTitle>Last error</SectionTitle>
-            <Panel>
+        {/* Debug: the last error the app hit (its own code, or a native crash), ready to copy for a bug report. */}
+        <View>
+          <SectionTitle>Debug</SectionTitle>
+          <Panel>
+            {crash ? (
               <View style={{ gap: 12 }}>
-                <Row icon={Bug} title={crash.message || "Unknown error"} detail={`${crash.fatal ? "Crashed" : "Error"} · ${new Date(crash.at).toLocaleString()} · ${crash.version}`} />
+                <Row
+                  icon={Bug}
+                  title={crash.message || "Unknown error"}
+                  detail={`${crash.native ? "Crashed (Android)" : crash.fatal ? "Crashed" : "Error"} · ${new Date(crash.at).toLocaleString()} · ${crash.version}`}
+                />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Button
                     title="Copy details"
@@ -255,9 +260,11 @@ export default function Settings() {
                   />
                 </View>
               </View>
-            </Panel>
-          </View>
-        )}
+            ) : (
+              <Row icon={Bug} title="No errors recorded" detail="If the app crashes, the details show up here to copy." />
+            )}
+          </Panel>
+        </View>
 
         <View style={{ alignItems: "center", gap: 8, marginTop: 8 }}>
           <StampMark size={44} color={t.text} />
