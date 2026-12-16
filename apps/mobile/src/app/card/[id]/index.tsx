@@ -18,7 +18,6 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
-  withSpring,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -56,6 +55,8 @@ export default function CardScreen() {
   const logoRef = useRef<ViewRef>(null);
   const nameRef = useRef<ViewRef>(null);
   const closing = useRef(false);
+  /** Closed: let touches through, in case the screen lingers a moment after it navigates away. */
+  const [gone, setGone] = useState(false);
 
   // Brightness up while the card is open (Android: this screen only; restored when it closes).
   useEffect(() => {
@@ -119,6 +120,7 @@ export default function CardScreen() {
     const done = () => {
       if (left) return;
       left = true;
+      setGone(true);
       if (router.canGoBack()) router.back();
       else router.replace("/");
     };
@@ -160,8 +162,13 @@ export default function CardScreen() {
       "worklet";
       if (!fromTop.value) return;
       fromTop.value = false;
-      if (pull.value >= CLOSE_AT || (e.velocityY > 900 && pull.value > 24)) runOnJS(close)();
-      else pull.value = withSpring(0, { damping: 20, stiffness: 260 });
+      if (pull.value >= CLOSE_AT || (e.velocityY > 900 && pull.value > 24)) {
+        // Every swipe that closes the card buzzes: a long pull already did on crossing the line, a flick does now.
+        if (!armed.value) runOnJS(buzz)();
+        runOnJS(close)();
+      }
+      // Settles back with a plain ease-out: no spring, so no bounce past the top.
+      else pull.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) });
     },
   });
   const pulled = useAnimatedStyle(() => ({ transform: [{ translateY: pull.value }] }));
@@ -271,7 +278,7 @@ export default function CardScreen() {
   const codeWidth = Math.min(W - 40, 520);
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} pointerEvents={gone ? "none" : "auto"}>
       <StatusBar style={fg === "#ffffff" ? "light" : "dark"} />
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
@@ -322,7 +329,8 @@ export default function CardScreen() {
             simultaneousWith={dismiss}
             scrollEventThrottle={16}
             onScroll={onScroll}
-            // Rests either open (header showing) or with the panel tucked under the bar, never half way.
+            // Never left half way: rests at the top (header showing) or with the panel tucked under the bar. The
+            // native snap eases in without overshoot.
             snapToOffsets={[0, collapse]}
             snapToEnd={false}
           >
