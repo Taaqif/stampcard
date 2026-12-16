@@ -10,6 +10,11 @@ import { stampSvg, widgetLogo } from "../data";
  * with web stand-ins for the widget primitives, to tune WIDGET_STYLE live: paste the lab's copied values below.
  */
 
+/*
+ * Note for this file: react-native-android-widget builds the widget by calling components as plain functions. No
+ * hooks, no fragments (<>…</>): use arrays (with no `false` in them) for several children.
+ */
+
 /** Widgets use the same Geist files as the app (copied into the APK by the widget config plugin). */
 const F = { bold: "Geist-Bold", black: "Geist-Black", mono: "GeistMono-Bold" };
 
@@ -266,12 +271,14 @@ function Header({ card, fg, s, width }: { card: LocalCard; fg: string; s: Widget
       {isWordmark(card, s) ? (
         <Plate uri={widgetLogo(card)!.uri} ratio={widgetLogo(card)!.ratio} w={width - s.headerPadX * 2} h={size} />
       ) : (
-        <>
-          <Logo card={card} size={size} s={s} />
-          <FlexWidget style={{ flex: 1, marginLeft: 8 }}>
+        // An array, not a fragment: react-native-android-widget calls each element's type as a function, and a
+        // fragment's isn't one (the whole widget then fails to draw).
+        [
+          <Logo key="logo" card={card} size={size} s={s} />,
+          <FlexWidget key="name" style={{ flex: 1, marginLeft: 8 }}>
             <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: s.headerNameSize, fontFamily: F.black, color: hex(fg) }} />
-          </FlexWidget>
-        </>
+          </FlexWidget>,
+        ]
       )}
     </FlexWidget>
   );
@@ -557,9 +564,11 @@ export function CardWidget({ card, width, height, dark, style }: Props & { card:
           <Logo card={card} size={contentH} s={{ ...s, logoMaxRatio: Math.max(s.logoMaxRatio, 5) }} />
         </FlexWidget>
       ) : (
-        <>
-          {s.cardLogoSize > 0 && <Logo card={card} size={s.cardLogoSize} s={s} />}
-          <FlexWidget style={center ? {} : { flex: 1 }}>
+        // An array, not a fragment (see Header), and no `false` in it: the library drops empty children before it
+        // flattens arrays, so one inside an array would be drawn as a widget and fail.
+        [
+          ...(s.cardLogoSize > 0 ? [<Logo key="logo" card={card} size={s.cardLogoSize} s={s} />] : []),
+          <FlexWidget key="name" style={center ? {} : { flex: 1 }}>
             <TextWidget
               text={card.name}
               maxLines={1}
@@ -571,8 +580,8 @@ export function CardWidget({ card, width, height, dark, style }: Props & { card:
                 marginLeft: s.cardLogoSize > 0 ? 8 : 0,
               }}
             />
-          </FlexWidget>
-        </>
+          </FlexWidget>,
+        ]
       )}
       {s.cardStamp === "label" && (
         <SvgWidget
