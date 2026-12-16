@@ -29,12 +29,6 @@ export function WidgetPrefsForm({ value: w, onChange, numberHint }: { value: Wid
       </Field>
       {w.favourites > 0 && (
         <>
-          <Field label="Card list" hint={w.list === "logos" ? "Each card as its logo on its own colour. Cards without a logo show their name." : "Each card's logo and name."}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              <Chip label="Logos and names" active={w.list === "names"} onPress={() => onChange({ list: "names" })} />
-              <Chip label="Logo tiles" active={w.list === "logos"} onPress={() => onChange({ list: "logos" })} />
-            </View>
-          </Field>
           <Field
             label="Columns"
             hint={

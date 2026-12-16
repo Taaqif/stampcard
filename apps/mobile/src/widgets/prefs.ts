@@ -12,7 +12,6 @@ export function widgetStyle(opts: { widgetId?: number; prefs?: WidgetPrefs } = {
     frameWidth: w.border === "none" ? 0 : w.borderWidth,
     showNumber: w.showNumber,
     maxCards: w.favourites,
-    list: w.list,
     columns: w.columns,
   };
 }

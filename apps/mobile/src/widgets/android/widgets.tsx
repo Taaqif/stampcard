@@ -41,8 +41,8 @@ export const WIDGET_STYLE = {
    */
   bottomPad: 18,
   panelRadius: 20,
-  /** Card list (Wallet widget): logo and name per card, or tiles of the logo alone on the card's colour. */
-  list: "names" as "names" | "logos",
+  /** Card list (Wallet widget): tiles of the logo alone on the card's colour, or logo and name per card. */
+  list: "logos" as "names" | "logos",
   /** Auto = 3 when the widget is at least threeColumnsWidth wide and every listed logo is square, else 2. */
   columns: "auto" as "auto" | 1 | 2 | 3,
   threeColumnsWidth: 320,
@@ -68,6 +68,15 @@ export const WIDGET_STYLE = {
   wordmarkInset: 4,
   /** The shown card in the list: filled with its own colour, or just outlined. */
   selected: "fill" as "fill" | "outline",
+  /**
+   * Wallet: the shown card's logo and name over its barcode: in the coloured area (colour top, frame), on the card's
+   * colour (whole widget) or on the widget's background (none). Left out when the barcode would get too small.
+   */
+  header: true,
+  headerHeight: 30,
+  headerLogoSize: 22,
+  headerNameSize: 15,
+  headerPadX: 6,
   /** Small stamp mark in the barcode panel's corner. */
   stamp: true,
   stampSize: 32,
@@ -177,8 +186,9 @@ function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; 
 }
 
 /**
- * The card's logo, like the app's CardLogo: square logos in a circle, wide or tall ones keep their shape on a
- * white plate (no crop, no border). No logo: the initial on the card's colour.
+ * The card's logo, like the app's CardLogo: square logos in a circle, wide or tall ones whole, in a box of their own
+ * shape (no padding: white round a logo with its own background read as a border). White only shows behind
+ * see-through logos. No logo: the initial on the card's colour.
  */
 function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
   const logo = widgetLogo(card);
@@ -191,15 +201,7 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
         </FlexWidget>
       );
     }
-    const w = Math.round(size * logoRatio(logo.ratio, s.logoMaxRatio));
-    const pad = Math.round(size * 0.08);
-    return (
-      <FlexWidget
-        style={{ width: w, height: size, borderRadius: size * 0.24, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}
-      >
-        <Fit uri={logo.uri} ratio={logo.ratio} w={w - pad * 2} h={size - pad * 2} />
-      </FlexWidget>
-    );
+    return <Plate uri={logo.uri} ratio={logo.ratio} w={size * Math.max(1, s.logoMaxRatio)} h={size} />;
   }
   return (
     <FlexWidget
@@ -224,13 +226,55 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
   );
 }
 
-/** A wordmark filling a w × h space on a white plate (the name is in the logo). */
-function Wordmark({ card, w, h, radius }: { card: LocalCard; w: number; h: number; radius: number }) {
-  const logo = widgetLogo(card)!;
-  const pad = Math.round(h * 0.14);
+/** A logo at the largest size that fits w × h, in a rounded box exactly its shape (white behind, for see-through logos). */
+function Plate({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; w: number; h: number }) {
+  const iw = Math.max(1, Math.round(Math.min(w, h * ratio)));
+  const ih = Math.max(1, Math.round(iw / ratio));
+  const r = Math.round(Math.min(iw, ih) * 0.24);
   return (
-    <FlexWidget style={{ width: w, height: h, borderRadius: radius, backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}>
-      <Fit uri={logo.uri} ratio={logo.ratio} w={w - pad * 2} h={h - pad * 2} />
+    <FlexWidget style={{ width: iw, height: ih, borderRadius: r, backgroundColor: "#ffffff", overflow: "hidden" }}>
+      <ImageWidget image={uri} imageWidth={iw} imageHeight={ih} radius={r} resizeMode="contain" />
+    </FlexWidget>
+  );
+}
+
+/** A wordmark as large as fits a w × h space (the name is in the logo). */
+function Wordmark({ card, w, h }: { card: LocalCard; w: number; h: number }) {
+  const logo = widgetLogo(card)!;
+  return (
+    <FlexWidget style={{ width: w, height: h, alignItems: "center", justifyContent: "center" }}>
+      <Plate uri={logo.uri} ratio={logo.ratio} w={w} h={h} />
+    </FlexWidget>
+  );
+}
+
+/**
+ * The shown card's logo and name over its barcode. A wordmark stands alone (it spells the name). `fg`: text colour
+ * for what it sits on (the card's colour, or the widget's background).
+ */
+function Header({ card, fg, s, width }: { card: LocalCard; fg: string; s: WidgetStyle; width: number }) {
+  const h = s.headerHeight;
+  const size = s.headerLogoSize;
+  return (
+    <FlexWidget
+      style={{
+        width,
+        height: h,
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: s.headerPadX,
+      }}
+    >
+      {isWordmark(card, s) ? (
+        <Plate uri={widgetLogo(card)!.uri} ratio={widgetLogo(card)!.ratio} w={width - s.headerPadX * 2} h={size} />
+      ) : (
+        <>
+          <Logo card={card} size={size} s={s} />
+          <FlexWidget style={{ flex: 1, marginLeft: 8 }}>
+            <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: s.headerNameSize, fontFamily: F.black, color: hex(fg) }} />
+          </FlexWidget>
+        </>
+      )}
     </FlexWidget>
   );
 }
@@ -376,7 +420,7 @@ function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palet
     const i = s.wordmarkInset;
     return (
       <FlexWidget {...click} style={{ ...box, justifyContent: "center" }}>
-        <Wordmark card={card} w={width - i * 2} h={s.rowHeight - i * 2} radius={Math.max(0, radius - i)} />
+        <Wordmark card={card} w={width - i * 2} h={s.rowHeight - i * 2} />
       </FlexWidget>
     );
   }
@@ -579,7 +623,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   const p = palette(neutral && s.background === "card" ? { ...s, background: dark ? "dark" : "light" } : s, shown, dark);
   if (!shown) return <Empty title="No cards yet" hint="Tap to add your first card" p={p} s={s} uri="stampcard://new" />;
   const bleed = s.colour === "bleed";
-  const fw = s.frameWidth;
+  // Frame and bleed: the barcode sits in a block of the card's colour (with the header in it). Frame: fw 0 = none.
+  const fw = s.colour === "frame" || bleed ? s.frameWidth : 0;
+  const block = fw > 0;
   const square = (c: LocalCard) => {
     const r = widgetLogo(c)?.ratio ?? 1;
     return r > 0.85 && r < 1.2;
@@ -587,11 +633,23 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   const want = s.columns === "auto" ? (width >= s.threeColumnsWidth && cards.slice(0, s.maxCards).every(square) ? 3 : 2) : Number(s.columns) || 2;
   const cols = width >= 250 ? want : 1;
   const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
-  // Room for the barcode panel once the list (and padding, or the coloured bleed around it) is taken out.
+  // Room for the barcode panel once the list, the header and the padding (or the coloured block's border) are out.
   const below = (r: number) => (r ? s.bottomPad : s.pad);
-  const codeH = (r: number) => (bleed ? height - fw * 2 - (r ? listH(r) + s.bottomPad : 0) : height - s.pad - below(r) - listH(r));
-  let rows = Math.min(s.maxRows, Math.ceil(Math.min(cards.length, s.maxCards) / cols));
-  while (rows > 0 && codeH(rows) < MIN_CODE) rows--;
+  const codeH = (r: number, head: number) =>
+    bleed ? height - fw * 2 - head - (r ? listH(r) + s.bottomPad : 0) : height - s.pad - below(r) - listH(r) - fw * 2 - head;
+  // The list gives way first, then the header: the barcode keeps a scannable size.
+  let head = s.header ? s.headerHeight : 0;
+  const fit = () => {
+    let r = Math.min(s.maxRows, Math.ceil(Math.min(cards.length, s.maxCards) / cols));
+    while (r > 0 && codeH(r, head) < MIN_CODE) r--;
+    return r;
+  };
+  let rows = fit();
+  if (head && codeH(rows, head) < MIN_CODE) {
+    head = 0;
+    rows = fit();
+  }
+  const panelH = codeH(rows, head);
   const shownCards = cards.slice(0, Math.min(s.maxCards, rows * cols));
   const grid: LocalCard[][] = [];
   for (let i = 0; i < shownCards.length; i += cols) grid.push(shownCards.slice(i, i + cols));
@@ -620,13 +678,14 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   ));
 
   if (bleed) {
-    // The card's colour runs to the widget's edges around the barcode; the list sits on the neutral part below.
+    // The card's colour runs to the widget's edges around the header and barcode; the list sits on the neutral
+    // part below.
     const top = s.bleedTopRadius;
     const bottom = rows ? s.bleedRadius : top;
     const panel = s.bleedConcentric
-      ? { top: Math.max(0, top - fw), bottom: Math.max(0, bottom - fw) }
+      ? { top: head ? s.panelRadius : Math.max(0, top - fw), bottom: Math.max(0, bottom - fw) }
       : { top: s.bleedPanelTopRadius, bottom: s.bleedPanelBottomRadius };
-    const bleedH = codeH(rows) + fw * 2;
+    const bleedH = panelH + head + fw * 2;
     // The neutral background starts below the coloured area's top corners: drawn under them with the same
     // curve, its edge pixels would show through as a dark rim around the colour.
     const under = Math.min(bleedH / 2, Math.max(top, s.radius));
@@ -659,7 +718,8 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
               padding: fw,
             }}
           >
-            <CodePanel card={shown} width={width - fw * 2} height={codeH(rows)} s={s} radius={panel} />
+            {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={width - fw * 2} />}
+            <CodePanel card={shown} width={width - fw * 2} height={panelH} s={s} radius={panel} />
           </FlexWidget>
           {rows > 0 && (
             <FlexWidget
@@ -676,6 +736,29 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
       </OverlapWidget>
     );
   }
+  const inner = width - s.pad * 2;
+  // Frame: a block of the card's colour inset in the widget, the header in its top band. Whole widget / none: the
+  // header sits straight on the widget's background (the card's colour, or neutral) above the white panel.
+  const top = block ? (
+    <FlexWidget
+      {...open(shown.id)}
+      style={{
+        width: "match_parent",
+        height: panelH + head + fw * 2,
+        backgroundColor: hex(shown.color),
+        borderRadius: s.panelRadius + fw,
+        padding: fw,
+      }}
+    >
+      {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={inner - fw * 2} />}
+      <CodePanel card={shown} width={inner - fw * 2} height={panelH} s={s} />
+    </FlexWidget>
+  ) : (
+    <FlexWidget {...open(shown.id)} style={{ width: "match_parent", height: panelH + head }}>
+      {head > 0 && <Header card={shown} fg={p.fg} s={{ ...s, headerPadX: Math.max(0, s.headerPadX - 4) }} width={inner} />}
+      <CodePanel card={shown} width={inner} height={panelH} s={s} />
+    </FlexWidget>
+  );
   return (
     <FlexWidget
       style={{
@@ -688,13 +771,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
         paddingBottom: below(rows),
       }}
     >
-      <CodePanel
-        card={shown}
-        width={width - s.pad * 2}
-        height={codeH(rows)}
-        s={s}
-        frame={s.colour === "frame" ? { color: shown.color, width: fw } : undefined}
-      />
+      {top}
       {list}
     </FlexWidget>
   );

@@ -36,8 +36,8 @@ struct WidgetPrefs {
   var borderWidth: CGFloat = 6
   var showNumber = true
   var favourites = 6
-  /// "names" (logo and name per card) or "logos" (tiles: the logo alone on the card's colour).
-  var list = "names"
+  /// "logos" (tiles: the logo alone on the card's colour; what the app sets) or "names" (logo and name per card).
+  var list = "logos"
   /// "auto" (3 when every listed logo is square, else 2), or a fixed 1–3.
   var columns = "auto"
 
