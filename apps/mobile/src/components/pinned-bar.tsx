@@ -19,9 +19,8 @@ export function useBarHeight() {
 
 /**
  * The bar of actions pinned to the top of a scrolling screen (the same on the card, its edit form and settings).
- * Nothing behind it at first, so the screen's own header shows through. Its background fades in as content
- * scrolls up to it, between `from` and `to` scrolled, so whatever passes under it disappears cleanly, and a compact
- * title takes the place of the big one that scrolled away.
+ * Solid, so content scrolls away behind it; between `from` and `to` scrolled, a compact title takes the place of
+ * the big one that scrolled away (and on plain screens a hairline appears under it).
  */
 export function PinnedBar({
   y,
@@ -34,6 +33,7 @@ export function PinnedBar({
   title,
   titleAlways,
   align = "center",
+  reveal,
   icon,
   line,
   style,
@@ -55,12 +55,13 @@ export function PinnedBar({
   /** A hairline under the bar once content is passing under it (plain screens; coloured ones need none). */
   line?: string;
   style?: ComponentProps<typeof Animated.View>["style"];
+  /** How much of the solid background shows (default: all of it, always). */
+  reveal?: SharedValue<number>;
 }) {
   const insets = useSafeAreaInsets();
   const height = useBarHeight();
-  const backdrop = useAnimatedStyle(() => ({
-    opacity: interpolate(y.value, [from, to], [0, 1], "clamp"),
-  }));
+  // Solid: whatever scrolls up goes behind the bar. `reveal` (0–1) can hold it back, e.g. while a screen grows in.
+  const backdrop = useAnimatedStyle(() => ({ opacity: reveal ? reveal.value : 1 }));
   const compact = useAnimatedStyle(() =>
     titleAlways
       ? { opacity: 1 }

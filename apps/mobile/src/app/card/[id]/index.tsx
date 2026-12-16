@@ -16,6 +16,7 @@ import Animated, {
   runOnJS,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
   withTiming,
@@ -33,8 +34,8 @@ import { RADIUS } from "@/lib/theme";
 import { measure, peekOrigin, type Rect, setOpenCard, type ViewRef } from "@/lib/transition";
 
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
-const OPEN_MS = 320;
-const CLOSE_MS = 250;
+const OPEN_MS = 280;
+const CLOSE_MS = 220;
 const LOGO = 64;
 const TITLE = 32;
 /** Gesture handler's ScrollView (it works with the swipe-to-dismiss pan), with scroll events on the UI thread. */
@@ -89,7 +90,7 @@ export default function CardScreen() {
     setTarget((t) => (t && same(t.logo, logo) && same(t.name, name) ? t : { logo, name }));
     if (started.current) return;
     started.current = true;
-    p.value = withTiming(1, { duration: origin ? OPEN_MS : 260, easing: EASE });
+    p.value = withTiming(1, { duration: origin ? OPEN_MS : 230, easing: EASE });
   }, [p, origin]);
 
   // Swipe down to dismiss: how far the card has been pulled down (already rubber-banded), and the scroll position
@@ -114,10 +115,19 @@ export default function CardScreen() {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    const done = () => (router.canGoBack() ? router.back() : router.replace("/"));
+    let left = false;
+    const done = () => {
+      if (left) return;
+      left = true;
+      if (router.canGoBack()) router.back();
+      else router.replace("/");
+    };
     // From a pull: let go of it in step with the card shrinking back to its tile.
     pull.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
-    p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE }, (fin) => fin && runOnJS(done)());
+    // Leave when the shrink ends, whether or not it ran to the end (an interrupted animation used to leave the
+    // screen stuck, with every later close ignored), and in any case shortly after it should have.
+    p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE }, () => runOnJS(done)());
+    setTimeout(done, CLOSE_MS + 120);
   }, [origin, p, pull]);
 
   // The pull gets harder the further it goes and never passes PULL_MAX (about half the screen). Far enough
@@ -218,17 +228,20 @@ export default function CardScreen() {
     transform: [{ translateY: interpolate(p.value, [0, 1], [H * 0.16, 0]) }],
   }));
   // The header stays where it is as the panel covers it, settling back a touch (smaller, fainter) for depth.
-  // Pulled down, it follows the panel a little (a third as far, a touch bigger), so the pull feels alive without the
-  // header coming loose. All of it scaled by `p`: as the card closes the header eases back to where it was
-  // measured, so the logo and name glide into their tile rather than from a shifted spot.
+  // Scrolling, the logo and name rise at 60% of the scroll and slip away behind the solid bar while the panel comes
+  // up over them. Pulled down, they follow the panel a little (a third as far, a touch bigger), so the pull feels
+  // alive without the header coming loose. All of it scaled by `p`: as the card closes the header eases back to
+  // where it was measured, so the logo and name glide into their tile rather than from a shifted spot.
+  // The bar's solid colour only once the card has all but filled the screen (no block of colour ahead of it).
+  const barReveal = useDerivedValue(() => interpolate(p.value, [0.8, 1], [0, 1], "clamp"));
   const head = useAnimatedStyle(() => {
     const k = p.value;
     const scrolled = interpolate(scrollY.value, [0, collapse], [0, 1], "clamp");
     return {
-      opacity: 1 - 0.65 * scrolled * k,
+      opacity: 1 - 0.5 * scrolled * k,
       transform: [
-        { translateY: pull.value * 0.3 * k },
-        { scale: 1 + (-0.06 * scrolled + interpolate(pull.value, [0, PULL_MAX], [0, 0.04], "clamp")) * k },
+        { translateY: (pull.value * 0.3 - Math.max(0, scrollY.value) * 0.6) * k },
+        { scale: 1 + (-0.04 * scrolled + interpolate(pull.value, [0, PULL_MAX], [0, 0.04], "clamp")) * k },
       ],
     };
   });
@@ -366,6 +379,7 @@ export default function CardScreen() {
         bg={card.color}
         fg={fg}
         style={controls}
+        reveal={barReveal}
         title={card.name}
         align="start"
         icon={<CardLogo card={card} size={30} />}
