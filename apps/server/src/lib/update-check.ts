@@ -3,10 +3,11 @@ import { env } from "../env";
 import { VERSION } from "../version";
 
 /**
- * Is there a newer release on GitHub? Asked at most every 6 hours, only for admins looking at the web app, and only
+ * Is there a newer release on GitHub? Asked at most hourly (releases can come several a day; well inside GitHub's
+ * limit of 60 unauthenticated requests an hour), only for admins looking at the web app, and only
  * when this server is itself a release build (a Docker image of a v1.2.3 release: not `main`, not a source checkout).
  */
-const TTL = 6 * 60 * 60 * 1000;
+const TTL = 60 * 60 * 1000;
 let cache: { at: number; latest: LatestRelease | null } | null = null;
 
 export type UpdateStatus = { enabled: boolean; current: string; latest: LatestRelease | null; available: boolean };

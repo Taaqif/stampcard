@@ -13,7 +13,7 @@ import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
 import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
 import { checkServer, disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
-import { appVersion, checkForUpdate, downloadAndInstall, installsFromGithub, useUpdateState } from "@/lib/updates";
+import { appVersion, checkForUpdate, type DownloadProgress, downloadAndInstall, installsFromGithub, SETTINGS_TTL, useUpdateState } from "@/lib/updates";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { WidgetPrefsForm } from "@/widgets/prefs-form";
 import { refreshWidgets } from "@/widgets/refresh";
@@ -34,16 +34,20 @@ export default function Settings() {
     if (serverUrl) void checkServer(serverUrl).then((r) => setServerVersion(r.info.version)).catch(() => {});
   }, [serverUrl]);
   const update = useUpdateState();
+  // Settings shows the result: don't show one from hours ago.
+  useEffect(() => void checkForUpdate(false, SETTINGS_TTL), []);
   const [installing, setInstalling] = useState(false);
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const install = async () => {
     if (!update.available) return;
     setInstalling(true);
     try {
-      await downloadAndInstall(update.available);
+      await downloadAndInstall(update.available, setProgress);
     } catch (e) {
       Alert.alert("Couldn't install the update", errorMessage(e));
     } finally {
       setInstalling(false);
+      setProgress(null);
     }
   };
   const w = widgetPrefs(s);
@@ -80,8 +84,10 @@ export default function Settings() {
         <Panel>
           <View style={{ gap: 14 }}>
             <Row icon={CircleArrowUp} title={`Version ${update.available.version} is available`} detail={`You have ${appVersion}`} />
-            {installsFromGithub && update.available.apkUrl ? (
-              <Button title="Download and install" icon={Download} variant="outline" onPress={() => void install()} loading={installing} />
+            {installsFromGithub && update.available.apkUrl && installing ? (
+              <DownloadBar progress={progress} />
+            ) : installsFromGithub && update.available.apkUrl ? (
+              <Button title="Download and install" icon={Download} variant="outline" onPress={() => void install()} />
             ) : (
               <Button title="View the release" icon={ExternalLink} variant="outline" onPress={() => void Linking.openURL(update.available!.url)} />
             )}
@@ -250,6 +256,29 @@ export default function Settings() {
         </Pressable>
       </View>
     </ScrollView>
+  );
+}
+
+const mb = (bytes: number) => (bytes / 1_048_576).toFixed(bytes < 10_485_760 ? 1 : 0);
+
+/** The update downloading: a bar that fills, with how much has arrived. No size yet: just what has arrived. */
+function DownloadBar({ progress }: { progress: DownloadProgress | null }) {
+  const t = useTheme();
+  const fraction = progress?.total ? Math.min(1, progress.received / progress.total) : null;
+  const label = !progress
+    ? "Checking for the latest version…"
+    : progress.total
+      ? `Downloading ${progress.version} · ${Math.round(fraction! * 100)}% · ${mb(progress.received)} of ${mb(progress.total)} MB`
+      : `Downloading ${progress.version} · ${mb(progress.received)} MB`;
+  return (
+    <View style={{ gap: 8 }} accessibilityRole="progressbar" accessibilityValue={fraction === null ? undefined : { min: 0, max: 100, now: Math.round(fraction * 100) }}>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: t.subtle, overflow: "hidden" }}>
+        <View style={{ width: `${Math.round((fraction ?? 0) * 100)}%`, height: "100%", borderRadius: 5, backgroundColor: t.text }} />
+      </View>
+      <T size={13} color={t.muted}>
+        {label}
+      </T>
+    </View>
   );
 }
 
