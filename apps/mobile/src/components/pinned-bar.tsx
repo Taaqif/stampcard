@@ -33,6 +33,7 @@ export function PinnedBar({
   right,
   title,
   titleAlways,
+  align = "center",
   icon,
   line,
   style,
@@ -48,6 +49,8 @@ export function PinnedBar({
   /** Compact title, shown once the screen's own title has scrolled under the bar (or always). */
   title?: string;
   titleAlways?: boolean;
+  /** "start": next to the left button (a screen with more buttons on one side); default centred. */
+  align?: "center" | "start";
   icon?: ReactNode;
   /** A hairline under the bar once content is passing under it (plain screens; coloured ones need none). */
   line?: string;
@@ -64,7 +67,7 @@ export function PinnedBar({
       : {
           opacity: interpolate(
             y.value,
-            [from + (to - from) * 0.4, to + 12],
+            [from + (to - from) * 0.4, to],
             [0, 1],
             "clamp",
           ),
@@ -72,7 +75,7 @@ export function PinnedBar({
             {
               translateY: interpolate(
                 y.value,
-                [from + (to - from) * 0.4, to + 12],
+                [from + (to - from) * 0.4, to],
                 [8, 0],
                 "clamp",
               ),
@@ -143,7 +146,7 @@ export function PinnedBar({
               minWidth: 0,
               flexDirection: "row",
               alignItems: "center",
-              justifyContent: "center",
+              justifyContent: align === "start" ? "flex-start" : "center",
               gap: 8,
             },
             compact,

@@ -33,8 +33,8 @@ import { RADIUS } from "@/lib/theme";
 import { measure, peekOrigin, type Rect, setOpenCard, type ViewRef } from "@/lib/transition";
 
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
-const OPEN_MS = 420;
-const CLOSE_MS = 340;
+const OPEN_MS = 320;
+const CLOSE_MS = 250;
 const LOGO = 64;
 const TITLE = 32;
 /** Gesture handler's ScrollView (it works with the swipe-to-dismiss pan), with scroll events on the UI thread. */
@@ -78,13 +78,19 @@ export default function CardScreen() {
     if (id) markUsed(id);
   }, [id]);
 
-  // Measure where the logo and title land, then run the morph from the tile.
+  // Measure where the logo and title land, then run the morph from the tile. Measured again whenever either moves
+  // (a wide logo widens once its image has loaded, which pushes the name along): the morph always ends exactly
+  // where they sit, not where they first appeared.
+  const started = useRef(false);
   const onContentLayout = useCallback(async () => {
-    if (target) return;
     const [logo, name] = await Promise.all([measure(logoRef), measure(nameRef)]);
-    setTarget({ logo, name });
-    p.value = withTiming(1, { duration: origin ? OPEN_MS : 320, easing: EASE });
-  }, [target, p, origin]);
+    // Only with the header at rest (not scrolled under or pulled): its own transform would skew the reading.
+    if (closing.current || (started.current && (scrollY.value > 0.5 || pull.value > 0.5))) return;
+    setTarget((t) => (t && same(t.logo, logo) && same(t.name, name) ? t : { logo, name }));
+    if (started.current) return;
+    started.current = true;
+    p.value = withTiming(1, { duration: origin ? OPEN_MS : 260, easing: EASE });
+  }, [p, origin]);
 
   // Swipe down to dismiss: how far the card has been pulled down (already rubber-banded), and the scroll position
   // (a pull only starts with the content scrolled to the top).
@@ -208,14 +214,24 @@ export default function CardScreen() {
   const nameStyle = morph(origin?.name, target?.name, (origin?.nameSize ?? TITLE) / TITLE);
   const controls = useFadeUp(p, 0.45, 16);
   const panel = useAnimatedStyle(() => ({
-    opacity: interpolate(p.value, [0.25, 0.7], [0, 1], "clamp"),
-    transform: [{ translateY: interpolate(p.value, [0, 1], [H * 0.25, 0]) }],
+    opacity: interpolate(p.value, [0.15, 0.55], [0, 1], "clamp"),
+    transform: [{ translateY: interpolate(p.value, [0, 1], [H * 0.16, 0]) }],
   }));
   // The header stays where it is as the panel covers it, settling back a touch (smaller, fainter) for depth.
-  const head = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.value, [0, collapse], [1, 0.35], "clamp"),
-    transform: [{ scale: interpolate(scrollY.value, [0, collapse], [1, 0.94], "clamp") }],
-  }));
+  // Pulled down, it follows the panel a little (a third as far, a touch bigger), so the pull feels alive without the
+  // header coming loose. All of it scaled by `p`: as the card closes the header eases back to where it was
+  // measured, so the logo and name glide into their tile rather than from a shifted spot.
+  const head = useAnimatedStyle(() => {
+    const k = p.value;
+    const scrolled = interpolate(scrollY.value, [0, collapse], [0, 1], "clamp");
+    return {
+      opacity: 1 - 0.65 * scrolled * k,
+      transform: [
+        { translateY: pull.value * 0.3 * k },
+        { scale: 1 + (-0.06 * scrolled + interpolate(pull.value, [0, PULL_MAX], [0, 0.04], "clamp")) * k },
+      ],
+    };
+  });
 
   if (!card) {
     return (
@@ -247,38 +263,43 @@ export default function CardScreen() {
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
 
-      {/* Pulled down, the whole card moves with the finger: more of its colour shows above the header. */}
+      {/* Logo and name: still, under the panel as it scrolls up. */}
+      <Animated.View
+        pointerEvents="none"
+        onLayout={(e) => {
+          setHeadH(Math.round(e.nativeEvent.layout.height));
+          void onContentLayout();
+        }}
+        style={[{ position: "absolute", top: headTop, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 16, transformOrigin: "top" }, head]}
+      >
+        {/* Measured on a plain wrapper: the inner view is the one that moves (measuring it mid-morph would read its moved spot). */}
+        <View ref={logoRef} collapsable={false} onLayout={() => void onContentLayout()}>
+          <Animated.View style={logoStyle}>
+            <CardLogo card={card} size={LOGO} />
+          </Animated.View>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View ref={nameRef} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }} onLayout={() => void onContentLayout()}>
+            <Animated.View style={nameStyle}>
+              <T weight="black" size={TITLE} tight color={fg} numberOfLines={2}>
+                {card.name}
+              </T>
+            </Animated.View>
+          </View>
+          {!card.isOwner && (
+            <Animated.View style={[{ flexDirection: "row", alignItems: "center", gap: 6, opacity: 0.75 }, controls]}>
+              <Users size={14} color={fg} />
+              <T weight="semibold" size={14} color={fg}>
+                Shared by {card.ownerName}
+              </T>
+            </Animated.View>
+          )}
+        </View>
+      </Animated.View>
+
+      {/* Pulled down, only the panel moves with the finger: more of the header's colour shows above it. */}
       <GestureDetector gesture={dismiss}>
         <Animated.View style={[{ flex: 1 }, pulled]}>
-          {/* Logo and name: still, under the panel as it scrolls up. */}
-          <Animated.View
-            pointerEvents="none"
-            onLayout={(e) => {
-              setHeadH(Math.round(e.nativeEvent.layout.height));
-              void onContentLayout();
-            }}
-            style={[{ position: "absolute", top: headTop, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 16, transformOrigin: "top" }, head]}
-          >
-            <Animated.View ref={logoRef} collapsable={false} style={logoStyle}>
-              <CardLogo card={card} size={LOGO} />
-            </Animated.View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Animated.View ref={nameRef} collapsable={false} style={[{ alignSelf: "flex-start", maxWidth: "100%" }, nameStyle]}>
-                <T weight="black" size={TITLE} tight color={fg} numberOfLines={2}>
-                  {card.name}
-                </T>
-              </Animated.View>
-              {!card.isOwner && (
-                <Animated.View style={[{ flexDirection: "row", alignItems: "center", gap: 6, opacity: 0.75 }, controls]}>
-                  <Users size={14} color={fg} />
-                  <T weight="semibold" size={14} color={fg}>
-                    Shared by {card.ownerName}
-                  </T>
-                </Animated.View>
-              )}
-            </View>
-          </Animated.View>
-
           <AnimatedScrollView
             style={{ flex: 1 }}
             contentContainerStyle={{ flexGrow: 1 }}
@@ -334,37 +355,38 @@ export default function CardScreen() {
               <MoreInfo card={card} />
             </Animated.View>
           </AnimatedScrollView>
-
-          {/* Actions, pinned: the panel tucks in under them, and the card's name takes their middle. */}
-          <PinnedBar
-            y={scrollY}
-            from={collapse - 28}
-            to={collapse}
-            bg={card.color}
-            fg={fg}
-            style={controls}
-            title={card.name}
-            icon={<CardLogo card={card} size={26} />}
-            left={<CircleButton icon={ArrowLeft} color={fg} label="Back" onPress={close} />}
-            right={
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <CircleButton icon={ShareIcon} color={fg} label="Share card" onPress={share} />
-                <CircleButton
-                  icon={Star}
-                  color={fg}
-                  filled={card.favorite}
-                  label={card.favorite ? "Unfavourite" : "Favourite"}
-                  onPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    toggleFavorite(card);
-                  }}
-                />
-                {card.isOwner && <CircleButton icon={Pencil} color={fg} label="Edit card" onPress={() => router.push(`/card/${card.id}/edit`)} />}
-              </View>
-            }
-          />
         </Animated.View>
       </GestureDetector>
+
+      {/* Actions, pinned: the panel tucks in under them, and the card's logo and name join the back button. */}
+      <PinnedBar
+        y={scrollY}
+        from={collapse - 28}
+        to={collapse}
+        bg={card.color}
+        fg={fg}
+        style={controls}
+        title={card.name}
+        align="start"
+        icon={<CardLogo card={card} size={30} />}
+        left={<CircleButton icon={ArrowLeft} color={fg} label="Back" onPress={close} />}
+        right={
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <CircleButton icon={ShareIcon} color={fg} label="Share card" onPress={share} />
+            <CircleButton
+              icon={Star}
+              color={fg}
+              filled={card.favorite}
+              label={card.favorite ? "Unfavourite" : "Favourite"}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                toggleFavorite(card);
+              }}
+            />
+            {card.isOwner && <CircleButton icon={Pencil} color={fg} label="Edit card" onPress={() => router.push(`/card/${card.id}/edit`)} />}
+          </View>
+        }
+      />
     </View>
   );
 }
@@ -419,6 +441,10 @@ function MoreInfo({ card }: { card: NonNullable<ReturnType<typeof useCard>> }) {
     </View>
   );
 }
+
+const same = (a: Rect | null, b: Rect | null) =>
+  a === b ||
+  (!!a && !!b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5);
 
 /** Header bits fade up into place once the card has mostly grown (web: controls fade up). */
 function useFadeUp(p: SharedValue<number>, start: number, dy: number) {
