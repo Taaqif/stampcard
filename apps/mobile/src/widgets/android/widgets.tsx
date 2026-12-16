@@ -73,7 +73,7 @@ export const WIDGET_STYLE = {
    * colour (whole widget) or on the widget's background (none). Left out when the barcode would get too small.
    */
   header: true,
-  headerHeight: 30,
+  headerHeight: 40,
   headerLogoSize: 22,
   headerNameSize: 15,
   headerPadX: 6,
@@ -682,8 +682,11 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
     // part below.
     const top = s.bleedTopRadius;
     const bottom = rows ? s.bleedRadius : top;
+    // Concentric: the panel's corners run parallel to the coloured area's, a frame-width in. With the header above
+    // it, the top corners match the bottom ones (the same curve all round, not a looser one at the top).
+    const inset = Math.max(0, bottom - fw);
     const panel = s.bleedConcentric
-      ? { top: head ? s.panelRadius : Math.max(0, top - fw), bottom: Math.max(0, bottom - fw) }
+      ? { top: head ? inset : Math.max(0, top - fw), bottom: inset }
       : { top: s.bleedPanelTopRadius, bottom: s.bleedPanelBottomRadius };
     const bleedH = panelH + head + fw * 2;
     // The neutral background starts below the coloured area's top corners: drawn under them with the same
@@ -746,12 +749,13 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
         width: "match_parent",
         height: panelH + head + fw * 2,
         backgroundColor: hex(shown.color),
-        borderRadius: s.panelRadius + fw,
+        borderRadius: s.panelRadius,
         padding: fw,
       }}
     >
       {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={inner - fw * 2} />}
-      <CodePanel card={shown} width={inner - fw * 2} height={panelH} s={s} />
+      {/* Same curve as the frame, a frame-width in. */}
+      <CodePanel card={shown} width={inner - fw * 2} height={panelH} s={s} radius={Math.max(0, s.panelRadius - fw)} />
     </FlexWidget>
   ) : (
     <FlexWidget {...open(shown.id)} style={{ width: "match_parent", height: panelH + head }}>
