@@ -20,11 +20,12 @@ const light = {
 
 const dark: typeof light = {
   scheme: "dark",
-  bg: "#0a0a0a",
-  surface: "#171717",
+  // The web's dark page: its #0a0a0a background with the shell's muted/50 tint over it.
+  bg: "#181818",
+  surface: "#1f1f1f",
   text: "#fafafa",
   muted: "#a1a1a1",
-  subtle: "#262626",
+  subtle: "#2a2a2a",
   border: "rgba(255,255,255,0.1)",
   primary: "#e5e5e5",
   primaryText: "#171717",

@@ -80,7 +80,7 @@ function Picker({ widgetInfo, renderWidget, setResult }: WidgetConfigurationScre
   const dark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const cards = getCards().filter((c) => !c.archived).sort(sortCards(getSettings().sort));
-  const bg = dark ? "#0a0a0a" : "#fafafa";
+  const bg = dark ? "#181818" : "#fafafa";
   const fg = dark ? "#fafafa" : "#0a0a0a";
   return (
     <View style={{ flex: 1, backgroundColor: bg }}>
