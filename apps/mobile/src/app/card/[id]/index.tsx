@@ -89,23 +89,16 @@ export default function CardScreen() {
     if (id) markUsed(id);
   }, [id]);
 
-  // Opened from a widget or a link over other screens (another card, settings…): drop them, so the stack is just
-  // the wallet and this card, and closing it goes home. (From a wallet tile it already is.)
+  // Opened from a widget or a link over other screens (another card, settings…): closing goes straight home, not
+  // back through them. (No stack reset on arrival: resetting react-native-screens' stack while this screen is still
+  // being added crashed Android with "Fragment already added".)
   const navigation = useNavigation();
-  useEffect(() => {
-    if (origin) return;
-    const nav = navigation as unknown as {
-      getState(): { routes: { name: string; key: string }[] } | undefined;
-      reset(state: object): void;
-    };
-    const st = nav.getState();
-    if (!st || st.routes.length <= 2) return;
-    const me = st.routes[st.routes.length - 1]!;
-    const home = st.routes.find((r) => r.name === "index") ?? { name: "index" };
-    nav.reset({ ...st, index: 1, routes: [home, me] });
-    // Once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const leave = useCallback(() => {
+    const st = (navigation as unknown as { getState(): { routes: unknown[] } | undefined }).getState();
+    if (!origin && st && st.routes.length > 2) router.dismissTo("/");
+    else if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }, [navigation, origin]);
 
   // Measure where the logo and title land, then run the morph from the tile. Measured again whenever either moves
   // (a wide logo widens once its image has loaded, which pushes the name along): the morph always ends exactly
@@ -152,9 +145,7 @@ export default function CardScreen() {
       // thread, also when an animation is cancelled (as the screen is torn down), and calling into navigation from
       // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
       setTimeout(() => {
-        if (!mounted.current) return;
-        if (router.canGoBack()) router.back();
-        else router.replace("/");
+        if (mounted.current) leave();
       }, CLOSE_MS + 16);
     };
     if (!origin) return shrink();
@@ -168,7 +159,7 @@ export default function CardScreen() {
       // Let the new end point reach the animated styles before shrinking towards it.
       requestAnimationFrame(() => requestAnimationFrame(shrink));
     });
-  }, [p, pull, origin, id, H]);
+  }, [p, pull, origin, id, H, leave]);
 
   // The pull gets harder the further it goes and never passes PULL_MAX (about half the screen). Far enough
   // (CLOSE_AT) or quick enough (a flick) closes the card on release; otherwise it springs back.
