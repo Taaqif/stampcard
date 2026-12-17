@@ -190,8 +190,8 @@ export default function Settings() {
           <Panel>
             <T size={14} color={t.muted}>
               {Platform.OS === "android"
-                ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Favourites” lists your cards, favourites first, in the app's order — scroll and tap one to switch its barcode. Both work with no connection."
-                : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Favourites” lists your cards, favourites first, in the app's order."}
+                ? "Long-press your home screen → Widgets → Stamp Card. “Card” shows one card's barcode, ready to scan; “Cards” lists your cards, favourites first, in the app's order — scroll and tap one to switch its barcode. Both work with no connection."
+                : "Long-press your home screen → + → Stamp Card. “Card” shows one card (long-press it → Edit Widget to choose which); “Cards” lists your cards, favourites first, in the app's order."}
             </T>
             {Platform.OS === "android" && (
               <Button
@@ -208,7 +208,7 @@ export default function Settings() {
         </View>
 
         <View>
-          <SectionTitle>Favourites widget</SectionTitle>
+          <SectionTitle>Cards widget</SectionTitle>
           <Panel>
             <View style={{ gap: 20 }}>
               {Platform.OS === "android" && <WidgetPreviewSlot />}
@@ -219,8 +219,8 @@ export default function Settings() {
               />
               <T size={13} color={t.muted}>
                 {Platform.OS === "android"
-                  ? "A Favourites widget can also have its own look: long-press it, then tap Settings (or the pencil)."
-                  : "A Favourites widget can also have its own look: long-press it, then tap Edit Widget."}
+                  ? "A Cards widget can also have its own look: long-press it, then tap Settings (or the pencil)."
+                  : "A Cards widget can also have its own look: long-press it, then tap Edit Widget."}
               </T>
               <Button title="Reset to default" variant="ghost" onPress={() => { updateSettings({ widget: {} }); refreshWidgets(); }} />
             </View>

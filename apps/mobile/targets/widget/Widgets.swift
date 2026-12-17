@@ -86,8 +86,8 @@ enum NumberOption: String, AppEnum {
 }
 
 struct WalletIntent: WidgetConfigurationIntent {
-  static var title: LocalizedStringResource = "Favourites widget"
-  static var description = IntentDescription("How this widget looks. Leave a setting on “Same as the app” to follow Settings → Favourites widget.")
+  static var title: LocalizedStringResource = "Cards widget"
+  static var description = IntentDescription("How this widget looks. Leave a setting on “Same as the app” to follow Settings → Cards widget.")
   @Parameter(title: "Border", default: .app) var look: LookOption
   @Parameter(title: "Cards shown (0–8)") var cards: Int?
   @Parameter(title: "Columns", default: .app) var columns: ColumnsOption
@@ -519,7 +519,7 @@ struct FavouritesWidget: Widget {
     AppIntentConfiguration(kind: "Favourites", intent: WalletIntent.self, provider: ListProvider()) { entry in
       ListWidgetView(entry: entry)
     }
-    .configurationDisplayName("Favourites")
+    .configurationDisplayName("Cards")
     .description("Your cards, favourites first: tap one to show its barcode.")
     .supportedFamilies([.systemMedium, .systemLarge])
     .contentMarginsDisabled()

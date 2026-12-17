@@ -41,10 +41,10 @@ function WalletSettings({ widgetInfo, renderWidget, setResult }: WidgetConfigura
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 24, paddingBottom: 24, gap: 20 }}>
         <View>
           <T weight="black" size={30} tight>
-            Favourites widget
+            Cards widget
           </T>
           <T size={15} color={t.muted} style={{ marginTop: 4 }}>
-            How this widget looks. Your other Favourites widgets keep their own.
+            How this widget looks. Your other Cards widgets keep their own.
           </T>
         </View>
         {/* Same proportions as the widget on the home screen. */}
@@ -55,7 +55,7 @@ function WalletSettings({ widgetInfo, renderWidget, setResult }: WidgetConfigura
               Same as the app's settings
             </T>
             <T size={13} color={t.muted}>
-              Follows Settings → Favourites widget, now and when you change it there.
+              Follows Settings → Cards widget, now and when you change it there.
             </T>
           </View>
           <Switch value={follow} onValueChange={setFollow} />
