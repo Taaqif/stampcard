@@ -47,17 +47,19 @@ export function CardGrid({
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 6 } }),
   );
-  // Letting go of a drag must not open the card under the pointer.
+  // Letting go of a drag must not open the card under the pointer: the click that follows the drop is swallowed.
+  // Set from the drag's start and kept a moment after it ends (the click can arrive after the drop has settled).
   const dragged = useRef(false);
+  const settle = () => setTimeout(() => (dragged.current = false), 300);
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    dragged.current = true;
-    setTimeout(() => (dragged.current = false), 0);
+    settle();
     if (!over || active.id === over.id || !onReorder) return;
     const ids = cards.map((c) => c.id);
     onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
   };
   const guard = (e: React.MouseEvent) => {
     if (dragged.current) {
+      dragged.current = false;
       e.preventDefault();
       e.stopPropagation();
     }
@@ -103,7 +105,13 @@ export function CardGrid({
   );
   if (!onReorder) return grid;
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={() => (dragged.current = true)}
+      onDragCancel={settle}
+      onDragEnd={onDragEnd}
+    >
       <SortableContext items={cards.map((c) => c.id)} strategy={list ? verticalListSortingStrategy : rectSortingStrategy}>
         {grid}
       </SortableContext>
