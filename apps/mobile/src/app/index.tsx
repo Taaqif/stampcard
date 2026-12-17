@@ -1,7 +1,7 @@
 import { matchesFilter, matchesQuery, type QuickFilter, reorderWithin } from "@stampcard/shared";
 import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
-import { CalendarClock, CalendarX, CloudOff, Keyboard, LayoutGrid, LayoutList, Plus, ScanLine, Search, SquareUser, Users, X } from "lucide-react-native";
+import { Archive, CalendarClock, CalendarX, CloudOff, Keyboard, LayoutGrid, LayoutList, Plus, ScanLine, Search, SquareUser, Users, X } from "lucide-react-native";
 import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, useAnimatedRef } from "react-native-reanimated";
@@ -31,7 +31,10 @@ export default function Wallet() {
   const settings = useSettings();
   // The coral dot on the settings button: an app update, or a server that doesn't match this app.
   const updateAvailable = !!useUpdateState().available || !serverCompatibility(settings.server).ok;
-  const cards = useCards();
+  const everything = useCards();
+  // Archived cards live on their own screen, out of the wallet (and its search and filters).
+  const cards = useMemo(() => everything.filter((c) => !c.archived), [everything]);
+  const archived = everything.length - cards.length;
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -228,6 +231,8 @@ export default function Wallet() {
             sortEnabled={canReorder}
             dragActivationDelay={300}
             activeItemScale={1.04}
+            // Lift where it was held, not centred under the finger.
+            enableActiveItemSnap={false}
             inactiveItemOpacity={1}
             onDragStart={() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)}
             onDragEnd={({ data }) => dropped(sec.key, data)}
@@ -244,6 +249,14 @@ export default function Wallet() {
           />
         </Animated.View>
       ))}
+      {archived > 0 && !q.trim() && !filter && (
+        <Pressable onPress={() => router.push("/archived")} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14 }}>
+          <Archive size={16} color={t.muted} />
+          <T weight="bold" size={14} color={t.muted}>
+            Archived ({archived})
+          </T>
+        </Pressable>
+      )}
     </Animated.ScrollView>
   );
 }

@@ -63,7 +63,7 @@ export default function ViewOptions() {
             </T>
             {value === "custom" && (
               <T size={13} color={t.muted}>
-                Hold a card on the wallet and drag it to reorder.
+                Hold a card in your list and drag it to reorder.
               </T>
             )}
           </View>

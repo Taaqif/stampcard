@@ -36,6 +36,13 @@
       "when": 1797428957385,
       "tag": "0004_card_logo_shape",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797468549204,
+      "tag": "0005_card_archives",
+      "breakpoints": true
     }
   ]
 }

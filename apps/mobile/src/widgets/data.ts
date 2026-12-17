@@ -49,7 +49,7 @@ export function setWidgetPrefs(widgetId: number, prefs: WidgetPrefs | null) {
 /** Favourites first (in the wallet's order), then the rest, for the list widget. */
 export function widgetCards(): { cards: LocalCard[]; favourites: boolean } {
   // Same order as the app's card list: favourites first, then the rest, each in the user's sort.
-  const all = [...getCards()].sort(sortCards(getSettings().sort));
+  const all = getCards().filter((c) => !c.archived).sort(sortCards(getSettings().sort));
   const favs = all.filter((c) => c.favorite);
   return { cards: [...favs, ...all.filter((c) => !c.favorite)], favourites: favs.length > 0 };
 }

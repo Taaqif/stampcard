@@ -79,7 +79,7 @@ function WalletSettings({ widgetInfo, renderWidget, setResult }: WidgetConfigura
 function Picker({ widgetInfo, renderWidget, setResult }: WidgetConfigurationScreenProps) {
   const dark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
-  const cards = [...getCards()].sort(sortCards(getSettings().sort));
+  const cards = getCards().filter((c) => !c.archived).sort(sortCards(getSettings().sort));
   const bg = dark ? "#0a0a0a" : "#fafafa";
   const fg = dark ? "#fafafa" : "#0a0a0a";
   return (

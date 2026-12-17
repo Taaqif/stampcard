@@ -40,6 +40,7 @@ export async function exportBackup() {
       fields: c.fields,
       logoShape: c.logoShape,
       favorite: c.favorite,
+      archived: c.archived,
       sharedWithHousehold: c.sharedWithHousehold,
       logo,
     };

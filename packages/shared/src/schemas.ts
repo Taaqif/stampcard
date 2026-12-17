@@ -38,6 +38,8 @@ const cardShape = {
   /** How the logo is framed ("auto" = best guess from its proportions). */
   logoShape: z.enum(LOGO_SHAPES),
   favorite: z.boolean(),
+  /** Put away: kept, but out of the wallet and widgets (per user, like favourites). */
+  archived: z.boolean(),
   sharedWithHousehold: z.boolean(),
 };
 
@@ -50,6 +52,7 @@ export const cardInput = z.object({
   fields: cardShape.fields.default([]),
   logoShape: cardShape.logoShape.default("auto"),
   favorite: cardShape.favorite.default(false),
+  archived: cardShape.archived.default(false),
   sharedWithHousehold: cardShape.sharedWithHousehold.default(false),
 });
 export type CardInput = z.infer<typeof cardInput>;
@@ -76,6 +79,7 @@ export type Card = {
   fields: CardField[];
   logoShape: LogoShape;
   favorite: boolean;
+  archived: boolean;
   sharedWithHousehold: boolean;
   hasLogo: boolean;
   lastUsedAt: string | null;

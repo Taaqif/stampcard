@@ -24,7 +24,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
+import { Archive, CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -42,7 +42,8 @@ import { Field, Input } from "./form";
 import { PinnedBar, useBarHeight } from "./pinned-bar";
 import { T } from "./text";
 
-export type FormValues = CardInput & { logo: { uri: string } | null };
+// Archiving is its own action (the card screen), never part of saving the form.
+export type FormValues = Omit<CardInput, "archived"> & { logo: { uri: string } | null };
 
 /** Add / edit a card. Live preview at the top in the card's own colour, like the open card. */
 export function CardForm({
@@ -50,12 +51,15 @@ export function CardForm({
   initial,
   onSave,
   onDelete,
+  onArchive,
   startWithScan,
 }: {
   title: string;
   initial?: Partial<FormValues>;
   onSave: (v: FormValues) => void;
   onDelete?: () => void;
+  /** Put the card away instead of deleting it (shown when the card can be archived). */
+  onArchive?: () => void;
   startWithScan?: boolean;
 }) {
   const t = useTheme();
@@ -120,6 +124,14 @@ export function CardForm({
     transform: [{ translateY: Math.max(0, scrollY.value) * 0.66 }],
     opacity: interpolate(scrollY.value, [0, collapse], [1, 0.4], "clamp"),
   }));
+  // Scrolled down to the logo settings, the preview's logo is out of sight: a small copy joins the bar's title,
+  // following the shape picked below.
+  const shownShape = logoShape === "auto" ? guessLogoShape(logoRatio) : logoShape;
+  const barLogoW = (shownShape === "rect" ? Math.min(64, Math.round(28 * (logoRatio || 1))) : 28) + 8;
+  const barLogo = useAnimatedStyle(() => {
+    const k = interpolate(scrollY.value, [collapse - 40, collapse], [0, 1], "clamp");
+    return { opacity: k, width: k * barLogoW, transform: [{ scale: 0.6 + k * 0.4 }] };
+  });
 
   // Coming back from the scanner: take what it read.
   useFocusEffect(
@@ -596,6 +608,7 @@ export function CardForm({
             </View>
 
             <Button title="Save card" icon={Check} onPress={save} />
+            {onArchive && <Button title="Archive card" icon={Archive} variant="outline" onPress={onArchive} />}
             {onDelete && <Button title="Delete card" icon={Trash2} variant="ghost" onPress={onDelete} style={{ marginTop: -8 }} />}
           </View>
         </Animated.View>
@@ -609,6 +622,11 @@ export function CardForm({
         fg={fg}
         title={title}
         titleAlways
+        icon={
+          <Animated.View style={[{ height: 28, alignItems: "center", justifyContent: "center", overflow: "visible" }, barLogo]}>
+            <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null, logoShape }} size={28} />
+          </Animated.View>
+        }
         left={<CircleButton icon={X} color={fg} label="Cancel" onPress={() => router.back()} />}
         right={<CircleButton icon={Check} color={fg} label="Save" onPress={save} />}
       />

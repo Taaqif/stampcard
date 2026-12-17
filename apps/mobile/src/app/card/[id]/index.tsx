@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
+import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Linking, Platform, Pressable, Share, useWindowDimensions, View } from "react-native";
 import { GestureDetector, ScrollView, usePanGesture } from "react-native-gesture-handler";
@@ -28,7 +28,8 @@ import { CardDetails } from "@/components/card-details";
 import { CardLogo } from "@/components/card-logo";
 import { PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { T } from "@/components/text";
-import { markUsed, toggleFavorite, useCard } from "@/lib/cards";
+import { markUsed, setArchived, toggleFavorite, useCard } from "@/lib/cards";
+import { can } from "@/lib/settings";
 import { RADIUS } from "@/lib/theme";
 import { measure, peekOrigin, type Rect, setOpenCard, type ViewRef } from "@/lib/transition";
 
@@ -358,6 +359,25 @@ export default function CardScreen() {
           >
             <View style={{ height: spacer }} />
             <Animated.View style={[{ flex: 1, backgroundColor: "#fff", borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 28, paddingHorizontal: 20, paddingBottom: insets.bottom + 32, minHeight: H - barH }, panel]}>
+              {card.archived && (
+                <View style={{ marginTop: -8, marginBottom: 20, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#f5f5f5", borderRadius: 18, paddingVertical: 10, paddingLeft: 14, paddingRight: 8 }}>
+                  <Archive size={16} color="#737373" />
+                  <T weight="semibold" size={14} color="#525252" style={{ flex: 1 }}>
+                    Archived: hidden from your cards and widgets
+                  </T>
+                  <Pressable
+                    onPress={() => {
+                      setArchived(card.id, false);
+                      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    }}
+                    style={{ backgroundColor: "#0a0a0a", borderRadius: 99, paddingHorizontal: 14, paddingVertical: 8 }}
+                  >
+                    <T weight="bold" size={13} color="#fff">
+                      Restore
+                    </T>
+                  </Pressable>
+                </View>
+              )}
               {card.barcodeFormat ? (
                 <View style={{ alignItems: "center" }}>
                   <Barcode format={card.barcodeFormat} value={card.number} width={codeWidth} maxHeight={H * 0.42} />
@@ -396,6 +416,27 @@ export default function CardScreen() {
               )}
 
               <MoreInfo card={card} />
+
+              {can("archive") && (
+                <Pressable
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    if (card.archived) {
+                      setArchived(card.id, false);
+                      return;
+                    }
+                    // Close first, then put it away: the card shrinks back to its tile before the tile leaves the wallet.
+                    close();
+                    setTimeout(() => setArchived(card.id, true), CLOSE_MS + 60);
+                  }}
+                  style={{ marginTop: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: 18, backgroundColor: "#f5f5f5" }}
+                >
+                  {card.archived ? <ArchiveRestore size={18} color="#0a0a0a" /> : <Archive size={18} color="#0a0a0a" />}
+                  <T weight="bold" size={15} color="#0a0a0a">
+                    {card.archived ? "Restore card" : "Archive card"}
+                  </T>
+                </Pressable>
+              )}
             </Animated.View>
           </AnimatedScrollView>
         </Animated.View>

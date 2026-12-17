@@ -110,7 +110,8 @@ the pending queue, show “Reconnect”, never wipe.
   them from the queue and take the server copy.
 - `since` is matched against the server's own write time (`modified_at`), so edits made on a device with a lagging
   clock still reach other devices.
-- Favourites are per user and always applied. Household-shared cards are read-only for non-owners.
+- Favourites and `archived` are per user and always applied (the app sends both when `fav_dirty`; `archived`
+  only to servers with the `archive` capability). Household-shared cards are read-only for non-owners.
 - Logos are separate: `PUT/DELETE /api/cards/:id/logo` after the card exists; `hasLogo` + `updatedAt` tell the app
   when to refetch `GET /api/cards/:id/logo`.
 - Custom card order (drag to reorder) is per account, in preferences: `cardOrder` (ids) + `cardOrderAt`. The app

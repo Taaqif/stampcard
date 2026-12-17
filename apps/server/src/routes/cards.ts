@@ -7,7 +7,7 @@ import { requireAuth, type AppEnv, type UserRow } from "../auth/session";
 import { db, schema } from "../db";
 import { sniffImage } from "../lib/image";
 
-const { cards, users, cardFavorites } = schema;
+const { cards, users, cardFavorites, cardArchives } = schema;
 
 /** Cards the user can see: their own, plus household-shared cards from housemates. */
 function visibleTo(user: UserRow): SQL {
@@ -47,6 +47,7 @@ const cardSelect = (userId: string) => ({
   },
   ownerName: users.name,
   favorite: sql<boolean>`exists (select 1 from ${cardFavorites} f where f.card_id = ${cards.id} and f.user_id = ${userId})`,
+  archived: sql<boolean>`exists (select 1 from ${cardArchives} a where a.card_id = ${cards.id} and a.user_id = ${userId})`,
 });
 
 type Row = Awaited<ReturnType<typeof queryCards>>[number];
@@ -75,6 +76,7 @@ function toCard(r: Row, userId: string): Card {
     fields: r.card.fields,
     logoShape: (LOGO_SHAPES as readonly string[]).includes(r.card.logoShape) ? (r.card.logoShape as Card["logoShape"]) : "auto",
     favorite: r.favorite,
+    archived: r.archived,
     sharedWithHousehold: r.card.sharedWithHousehold,
     hasLogo: r.card.hasLogo,
     lastUsedAt: r.card.lastUsedAt?.toISOString() ?? null,
@@ -94,6 +96,11 @@ async function getOwned(user: UserRow, id: string) {
   const row = await getVisible(user, id);
   if (row.card.ownerId !== user.id) throw new HTTPException(403, { message: "Only the owner can change this card" });
   return row;
+}
+
+async function setArchived(userId: string, cardId: string, archived: boolean) {
+  if (archived) await db.insert(cardArchives).values({ userId, cardId }).onConflictDoNothing();
+  else await db.delete(cardArchives).where(and(eq(cardArchives.userId, userId), eq(cardArchives.cardId, cardId)));
 }
 
 async function setFavorite(userId: string, cardId: string, favorite: boolean) {
@@ -140,7 +147,7 @@ export const cardRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     // Devices may supply the id (UUID) so cards created offline keep their identity.
     const input = createInput.parse(await c.req.json());
-    const { favorite, id, ...values } = input;
+    const { favorite, archived, id, ...values } = input;
     if (id) {
       const [exists] = await db.select({ id: cards.id }).from(cards).where(eq(cards.id, id));
       if (exists) throw new HTTPException(409, { message: "A card with this id already exists" });
@@ -150,6 +157,7 @@ export const cardRoutes = new Hono<AppEnv>()
       .values({ ...values, ...(id ? { id } : {}), ownerId: user.id })
       .returning({ id: cards.id });
     if (favorite) await setFavorite(user.id, created!.id, true);
+    if (archived) await setArchived(user.id, created!.id, true);
     return c.json({ card: toCard(await getVisible(user, created!.id), user.id) }, 201);
   })
 
@@ -166,7 +174,7 @@ export const cardRoutes = new Hono<AppEnv>()
     for (const change of req.changes) {
       // Never let a device clock in the future pin a card forever.
       const changedAt = new Date(Math.min(new Date(change.updatedAt).getTime(), now));
-      const { id, deleted, favorite, updatedAt: _u, ...fields } = change;
+      const { id, deleted, favorite, archived, updatedAt: _u, ...fields } = change;
       const [existing] = await db
         .select({ id: cards.id, ownerId: cards.ownerId, updatedAt: cards.updatedAt, deletedAt: cards.deletedAt })
         .from(cards)
@@ -174,14 +182,15 @@ export const cardRoutes = new Hono<AppEnv>()
 
       if (!existing) {
         if (deleted) continue; // created and deleted offline: nothing to do
-        const full = cardInput.safeParse({ ...fields, favorite });
+        const full = cardInput.safeParse({ ...fields, favorite, archived });
         if (!full.success) {
           rejected.push({ id, reason: "invalid" });
           continue;
         }
-        const { favorite: fav, ...values } = full.data;
+        const { favorite: fav, archived: arch, ...values } = full.data;
         await db.insert(cards).values({ ...values, id, ownerId: user.id, createdAt: changedAt, ...touch(changedAt) });
         if (fav) await setFavorite(user.id, id, true);
+        if (arch) await setArchived(user.id, id, true);
         continue;
       }
 
@@ -190,8 +199,9 @@ export const cardRoutes = new Hono<AppEnv>()
         rejected.push({ id, reason: "forbidden" });
         continue;
       }
-      if (favorite !== undefined && !existing.deletedAt) {
-        await setFavorite(user.id, id, favorite);
+      if ((favorite !== undefined || archived !== undefined) && !existing.deletedAt) {
+        if (favorite !== undefined) await setFavorite(user.id, id, favorite);
+        if (archived !== undefined) await setArchived(user.id, id, archived);
         await db.update(cards).set({ modifiedAt: new Date() }).where(eq(cards.id, id));
       }
       const hasFieldChanges = deleted || Object.keys(fields).length > 0;
@@ -215,7 +225,7 @@ export const cardRoutes = new Hono<AppEnv>()
           rejected.push({ id, reason: "invalid" });
           continue;
         }
-        const { favorite: _f, ...values } = patch.data;
+        const { favorite: _f, archived: _a, ...values } = patch.data;
         await db.update(cards).set({ ...values, ...touch(changedAt) }).where(eq(cards.id, id));
       }
     }
@@ -239,7 +249,7 @@ export const cardRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     const id = c.req.param("id");
     const patch = cardPatch.parse(await c.req.json());
-    const { favorite, ...values } = patch;
+    const { favorite, archived, ...values } = patch;
     const row = await getVisible(user, id);
     const isOwner = row.card.ownerId === user.id;
     if (Object.keys(values).length > 0) {
@@ -249,8 +259,9 @@ export const cardRoutes = new Hono<AppEnv>()
         .set({ ...values, ...touch() })
         .where(eq(cards.id, id));
     }
-    if (favorite !== undefined) {
-      await setFavorite(user.id, id, favorite);
+    if (favorite !== undefined || archived !== undefined) {
+      if (favorite !== undefined) await setFavorite(user.id, id, favorite);
+      if (archived !== undefined) await setArchived(user.id, id, archived);
       await db.update(cards).set({ modifiedAt: new Date() }).where(eq(cards.id, id));
     }
     return c.json({ card: toCard(await getVisible(user, id), user.id) });

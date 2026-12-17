@@ -1,5 +1,6 @@
 import { byCustomOrder, type Card, reorderWithin, type WalletLayout, type WalletSort } from "@stampcard/shared";
 import {
+  Archive,
   ArrowDownUp,
   CalendarClock,
   CalendarX,
@@ -36,7 +37,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function WalletPage() {
-  const { data: cards, isPending, error } = useCards();
+  const { data: everything, isPending, error } = useCards();
+  // Archived cards have their own page (/archived), out of the wallet, its search and its filters.
+  const cards = useMemo(() => everything?.filter((c) => !c.archived), [everything]);
+  const archivedCount = (everything?.length ?? 0) - (cards?.length ?? 0);
   const prefs = useMe().data?.preferences;
   const instanceName = useServerInfo().data?.instanceName ?? "Stamp Card";
   const layout = prefs?.walletLayout ?? "list";
@@ -207,6 +211,16 @@ export function WalletPage() {
           )}
         </>
       )}
+      {archivedCount > 0 && !searching && (
+        <div className="mt-8 flex justify-center">
+          <Link
+            to="/archived"
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Archive className="size-4" /> Archived ({archivedCount})
+          </Link>
+        </div>
+      )}
       {cards && cards.length > 0 && searching && favorites.length + rest.length === 0 && (
         <div className="py-12 text-center">
           <p className="font-medium text-muted-foreground">
@@ -353,5 +367,29 @@ function FilterChip({
     >
       {children}
     </button>
+  );
+}
+
+/** Cards put away: kept, but out of the wallet and widgets. Open one to restore or delete it. */
+export function ArchivedPage() {
+  const { data: everything, isPending } = useCards();
+  const layout = useMe().data?.preferences?.walletLayout ?? "list";
+  const cards = (everything ?? [])
+    .filter((c) => c.archived)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return (
+    <Page>
+      <PageHeader title="Archived" back />
+      <p className="-mt-3 mb-6 px-1 text-muted-foreground">
+        Kept, but hidden from your cards and widgets. Open a card to restore or delete it.
+      </p>
+      {isPending ? (
+        <Skeleton className="h-40 rounded-[1.75rem]" />
+      ) : cards.length === 0 ? (
+        <p className="py-12 text-center font-medium text-muted-foreground">No archived cards.</p>
+      ) : (
+        <CardGrid cards={cards} layout={layout} />
+      )}
+    </Page>
   );
 }

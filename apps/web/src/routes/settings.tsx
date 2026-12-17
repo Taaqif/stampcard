@@ -163,7 +163,7 @@ function ImportSection() {
       {result && (
         <div className="mt-4 rounded-xl bg-muted p-3 text-sm">
           <p className="font-semibold">
-            {result.imported} imported · {result.skipped} already in wallet
+            {result.imported} imported · {result.skipped} already added
           </p>
           {result.errors.map((e) => (
             <p key={e} className="text-destructive">

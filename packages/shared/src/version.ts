@@ -2,8 +2,9 @@
  * The server/app contract level. Bumped only when an app needs a newer server to work fully (a new card column,
  * a new endpoint), not on every release: a patch-level difference between app and server is fine.
  * 1: everything up to v1.2.21. 2: card logo shapes (v1.2.22). 3: custom card order in preferences (v1.2.27).
+ * 4: archived cards (v1.2.28).
  */
-export const API_LEVEL = 3;
+export const API_LEVEL = 4;
 
 export type Compatibility =
   | { ok: true }
@@ -72,7 +73,7 @@ export function parseLatestRelease(json: unknown): LatestRelease | null {
  * What a server can do, beyond the basics. The server lists its own in /api/server-info; an app turns off the
  * features whose capability its server lacks (they wouldn't sync), and keeps them when it has no server at all.
  */
-export const CAPABILITIES = ["logoShape", "cardOrder"] as const;
+export const CAPABILITIES = ["logoShape", "cardOrder", "archive"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 /**

@@ -25,6 +25,7 @@ type Row = {
   fields: string;
   logo_shape: string;
   favorite: number;
+  archived: number;
   shared_with_household: number;
   logo_uri: string | null;
   logo_version: string | null;
@@ -65,6 +66,7 @@ export function toCard(r: Row): LocalCard {
     fields: parseFields(r.fields),
     logoShape: (LOGO_SHAPES as readonly string[]).includes(r.logo_shape) ? (r.logo_shape as LogoShape) : "auto",
     favorite: r.favorite === 1,
+    archived: r.archived === 1,
     sharedWithHousehold: r.shared_with_household === 1,
     hasLogo: !!r.logo_uri,
     lastUsedAt: r.last_used_at,
@@ -135,15 +137,15 @@ function owner() {
     : { id: "local", name: s.name || "You" };
 }
 
-export function createCard(input: CardInput & { id?: string }): string {
+export function createCard(input: Omit<CardInput, "archived"> & { archived?: boolean; id?: string }): string {
   migrate();
   const id = input.id ?? randomUUID();
   const t = now();
   const o = owner();
   db.runSync(
     `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
-       expires_on, fields, logo_shape, favorite, shared_with_household, created_at, updated_at, dirty, fav_dirty)
-     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+       expires_on, fields, logo_shape, favorite, archived, shared_with_household, created_at, updated_at, dirty, fav_dirty)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
     [
       id,
       o.id,
@@ -158,6 +160,7 @@ export function createCard(input: CardInput & { id?: string }): string {
       JSON.stringify(input.fields ?? []),
       input.logoShape ?? "auto",
       input.favorite ? 1 : 0,
+      input.archived ? 1 : 0,
       input.sharedWithHousehold ? 1 : 0,
       t,
       t,
@@ -167,7 +170,7 @@ export function createCard(input: CardInput & { id?: string }): string {
   return id;
 }
 
-const COLUMNS: Record<Exclude<keyof CardPatch, "favorite">, string> = {
+const COLUMNS: Record<Exclude<keyof CardPatch, "favorite" | "archived">, string> = {
   name: "name",
   number: "number",
   barcodeFormat: "barcode_format",
@@ -181,7 +184,7 @@ const COLUMNS: Record<Exclude<keyof CardPatch, "favorite">, string> = {
 };
 
 export function updateCard(id: string, patch: CardPatch) {
-  const { favorite, ...rest } = patch;
+  const { favorite, archived, ...rest } = patch;
   const sets: string[] = [];
   const values: SQLiteBindValue[] = [];
   for (const [k, v] of Object.entries(rest) as [keyof typeof COLUMNS, unknown][]) {
@@ -194,12 +197,15 @@ export function updateCard(id: string, patch: CardPatch) {
     values.push(now());
   }
   if (favorite !== undefined) sets.push(`favorite = ${favorite ? 1 : 0}`, "fav_dirty = 1");
+  if (archived !== undefined) sets.push(`archived = ${archived ? 1 : 0}`, "fav_dirty = 1");
   if (!sets.length) return;
   db.runSync(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`, [...values, id]);
   notifyCardsChanged("local");
 }
 
 export const toggleFavorite = (card: LocalCard) => updateCard(card.id, { favorite: !card.favorite });
+/** Put a card away (out of the wallet and widgets) or bring it back. */
+export const setArchived = (id: string, archived: boolean) => updateCard(id, { archived });
 
 export function deleteCard(id: string) {
   const row = db.getFirstSync<Pick<Row, "logo_uri">>("SELECT logo_uri FROM cards WHERE id = ?", [id]);

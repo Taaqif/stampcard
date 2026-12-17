@@ -121,3 +121,18 @@ export const cardFavorites = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.cardId] })],
 );
+
+/** Archived cards are per user too: put away out of the wallet and widgets, not deleted. */
+export const cardArchives = pgTable(
+  "card_archives",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.cardId] })],
+);

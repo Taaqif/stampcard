@@ -18,7 +18,7 @@ export function refreshIosWidgets() {
   if (Platform.OS !== "ios") return;
   try {
     const { ExtensionStorage } = require("@bacons/apple-targets") as typeof import("@bacons/apple-targets");
-    const cards = [...getCards()].sort(sortCards(getSettings().sort));
+    const cards = getCards().filter((c) => !c.archived).sort(sortCards(getSettings().sort));
     const ordered = [...cards.filter((c) => c.favorite), ...cards.filter((c) => !c.favorite)];
     const listed = ordered.slice(0, 50);
     const logos = syncLogos(listed);

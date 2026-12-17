@@ -1,5 +1,5 @@
 import { BARCODE_LABELS, formatCardNumber } from "@stampcard/shared";
-import { ArrowLeft, Copy, Expand, Globe, Pencil, Share, Star, Sun, Users } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Copy, Expand, Globe, Pencil, Share, Star, Sun, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -52,6 +52,18 @@ export function CardViewPage() {
     );
   }
 
+  // Archiving puts the card away and goes back to the wallet; restoring just brings it back.
+  const setArchived = (archived: boolean) =>
+    update.mutate(
+      { archived },
+      {
+        onSuccess: () => {
+          toast.success(archived ? `${card.name} archived` : `${card.name} restored`);
+          if (archived) navigate("/", { replace: true });
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    );
   const fg = readableOn(card.color);
   const vt = cardTransition(card.id);
   const copy = () => copyText(card.number, "Card number");
@@ -147,6 +159,15 @@ export function CardViewPage() {
       >
         {/* Same container as <Page>: max-w-5xl with padding inside, so edges line up with the wallet. */}
         <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
+          {card.archived && (
+            <div className="-mt-2 mb-6 flex items-center gap-3 rounded-2xl bg-neutral-100 py-2.5 pr-2 pl-4">
+              <Archive className="size-4 shrink-0 text-neutral-500" />
+              <p className="flex-1 text-sm font-semibold text-neutral-600">Archived: hidden from your cards and widgets</p>
+              <Button size="sm" className="rounded-full bg-neutral-950 font-bold text-white hover:bg-neutral-800" onClick={() => setArchived(false)}>
+                Restore
+              </Button>
+            </div>
+          )}
           {card.barcodeFormat ? (
             // Number lives inside the fullscreen element too, so cashiers can type it if the scan fails.
             <div ref={barcodeRef} className="flex flex-col items-center justify-center bg-white [&:fullscreen]:p-8">
@@ -230,6 +251,15 @@ export function CardViewPage() {
               </AccordionContent>
             </AccordionItem>
           </Accordion>
+
+          <Button
+            variant="ghost"
+            className="mt-6 h-12 w-full rounded-2xl bg-neutral-100 font-bold text-neutral-900 hover:bg-neutral-200 hover:text-neutral-900"
+            onClick={() => setArchived(!card.archived)}
+          >
+            {card.archived ? <ArchiveRestore /> : <Archive />}
+            {card.archived ? "Restore card" : "Archive card"}
+          </Button>
         </div>
       </div>
     </div>

@@ -39,6 +39,8 @@ const MIGRATIONS: string[] = [
   `,
   // How the logo is framed: auto | circle | rounded | rect.
   `ALTER TABLE cards ADD COLUMN logo_shape TEXT NOT NULL DEFAULT 'auto';`,
+  // Archived (put away, not deleted). Per user on the server; sent with the favourite (fav_dirty covers both).
+  `ALTER TABLE cards ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 let migrated = false;

@@ -15,7 +15,7 @@ import { EditCardPage, NewCardPage } from "@/routes/card-edit";
 import { CardViewPage } from "@/routes/card-view";
 import { LoginPage } from "@/routes/login";
 import { SettingsPage } from "@/routes/settings";
-import { WalletPage } from "@/routes/wallet";
+import { ArchivedPage, WalletPage } from "@/routes/wallet";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -73,6 +73,7 @@ const router = createBrowserRouter([
               { path: "/cards/new", element: <NewCardPage /> },
               { path: "/cards/:id/edit", element: <EditCardPage /> },
               { path: "/settings", element: <SettingsPage /> },
+              { path: "/archived", element: <ArchivedPage /> },
               {
                 element: <RequireAdmin />,
                 children: [

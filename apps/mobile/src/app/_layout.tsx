@@ -64,6 +64,7 @@ export default function RootLayout() {
           options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }}
         />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="archived" />
         <Stack.Screen name="connect" />
         <Stack.Screen name="pair" options={{ animation: "fade" }} />
       </Stack>

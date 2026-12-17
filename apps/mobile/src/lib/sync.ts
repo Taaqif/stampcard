@@ -41,7 +41,10 @@ function toChange(r: CardRow): SyncChange {
   const base = { id: r.id, updatedAt: r.updated_at, deleted: false } as SyncChange;
   if (r.deleted_at) return { ...base, updatedAt: r.deleted_at, deleted: true };
   const change: SyncChange = { ...base };
-  if (r.fav_dirty) change.favorite = r.favorite === 1;
+  if (r.fav_dirty) {
+    change.favorite = r.favorite === 1;
+    if (can("archive")) change.archived = r.archived === 1;
+  }
   if (r.dirty && r.is_owner) {
     for (const [k, col] of OWNER_FIELDS) (change as Record<string, unknown>)[k] = r[col];
     change.fields = JSON.parse(r.fields);
@@ -125,10 +128,11 @@ async function syncOnce(fullOverride = false) {
     for (const r of rows) {
       if (r.deleted_at) db.runSync("DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", [r.id]);
       else
-        db.runSync("UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ? AND updated_at = ? AND favorite = ?", [
+        db.runSync("UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ? AND updated_at = ? AND favorite = ? AND archived = ?", [
           r.id,
           r.updated_at,
           r.favorite,
+          r.archived,
         ]);
     }
     // Rejected (stale / forbidden / invalid): the server's copy wins.
@@ -180,12 +184,12 @@ function applyServerCard(c: Card) {
   if (!local) {
     db.runSync(
       `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
-         expires_on, fields, favorite, shared_with_household, has_logo, last_used_at, created_at, updated_at,
+         expires_on, fields, favorite, archived, shared_with_household, has_logo, last_used_at, created_at, updated_at,
          logo_shape, dirty, fav_dirty, logo_dirty)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
       [
         c.id, c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes,
-        c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
+        c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.archived ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
         c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt, c.logoShape ?? "auto",
       ],
     );
@@ -207,7 +211,11 @@ function applyServerCard(c: Card) {
       ],
     );
   }
-  if (!local.fav_dirty) db.runSync("UPDATE cards SET favorite = ? WHERE id = ?", [c.favorite ? 1 : 0, c.id]);
+  if (!local.fav_dirty) {
+    db.runSync("UPDATE cards SET favorite = ? WHERE id = ?", [c.favorite ? 1 : 0, c.id]);
+    // Servers without archiving don't send it: keep the phone's own.
+    if (c.archived !== undefined) db.runSync("UPDATE cards SET archived = ? WHERE id = ?", [c.archived ? 1 : 0, c.id]);
+  }
 }
 
 /** Upload changed logos, then download ones the server has that we don't (or that changed). */

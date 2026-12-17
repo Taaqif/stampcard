@@ -86,7 +86,8 @@ export function EditCardPage() {
         canShare={!!me.householdId}
         submitLabel="Save changes"
         submitting={busy}
-        onSubmit={async ({ logo, favorite: _f, ...values }) => {
+        // Favourite and archived are the card screen's own actions: saving the form never changes them.
+        onSubmit={async ({ logo, favorite: _f, archived: _a, ...values }) => {
           setBusy(true);
           try {
             await update.mutateAsync(values);
@@ -116,10 +117,27 @@ export function EditCardPage() {
             <AlertDialogTitle>Delete {card.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               It will be removed from all your devices{card.sharedWithHousehold ? " and your household" : ""}.
+              {!card.archived && " Archive it instead to keep it out of the way."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="h-11 rounded-xl font-bold">Cancel</AlertDialogCancel>
+            {!card.archived && (
+              <AlertDialogAction
+                className="h-11 rounded-xl border bg-background font-bold text-foreground hover:bg-muted"
+                onClick={async () => {
+                  try {
+                    await update.mutateAsync({ archived: true });
+                    toast.success(`${card.name} archived`);
+                    navigate("/", { replace: true });
+                  } catch (e) {
+                    toast.error(errorMessage(e));
+                  }
+                }}
+              >
+                Archive
+              </AlertDialogAction>
+            )}
             <AlertDialogAction
               className="h-11 rounded-xl bg-red-600 font-bold text-white hover:bg-red-700"
               onClick={async () => {
