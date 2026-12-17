@@ -104,9 +104,9 @@ export default function Settings() {
               {installsFromGithub && update.available.apkUrl && installing ? (
                 <DownloadBar progress={progress} />
               ) : installsFromGithub && update.available.apkUrl ? (
-                <Button title="Download and install" icon={Download} variant="outline" onPress={() => void install()} />
+                <Button title="Download and install" icon={Download} variant="ghost" onPress={() => void install()} />
               ) : (
-                <Button title="View the release" icon={ExternalLink} variant="outline" onPress={() => void Linking.openURL(update.available!.url)} />
+                <Button title="View the release" icon={ExternalLink} variant="ghost" onPress={() => void Linking.openURL(update.available!.url)} />
               )}
               {installsFromGithub && !update.available.apkUrl && (
                 <T size={13} color={t.muted}>
@@ -130,8 +130,8 @@ export default function Settings() {
                 />
                 {!compat.ok && (
                   <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-                    <TriangleAlert size={18} color={CORAL} style={{ marginTop: 1 }} />
-                    <T weight="semibold" size={14} style={{ flex: 1 }}>
+                    <TriangleAlert size={15} color={t.muted} style={{ marginTop: 2 }} />
+                    <T size={13} color={t.muted} style={{ flex: 1 }}>
                       {`Your server${s.server.serverVersion ? ` (${s.server.serverVersion})` : ""} doesn't match this app (${appVersion}). Update the ${compat.update === "server" ? "server" : "app"}.`}
                     </T>
                   </View>
@@ -401,11 +401,12 @@ function Panel({ children, highlight }: { children: React.ReactNode; highlight?:
   return (
     <View
       style={{
-        backgroundColor: highlight ? hexA(CORAL, 0.1) : t.surface,
+        // Highlighted: a quiet hint (a faint coral edge), not an alarm. The coral dot on the row says the rest.
+        backgroundColor: t.surface,
         borderRadius: RADIUS.sheet - 8,
-        borderWidth: highlight ? 2 : 1,
-        borderColor: highlight ? CORAL : t.border,
-        padding: highlight ? 15 : 16,
+        borderWidth: 1,
+        borderColor: highlight ? hexA(CORAL, 0.45) : t.border,
+        padding: 16,
       }}
     >
       {children}
@@ -420,7 +421,7 @@ function Row({ icon: Icon, title, detail, dot }: { icon: typeof Cloud; title: st
       <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.subtle, alignItems: "center", justifyContent: "center" }}>
         <Icon size={20} color={t.text} />
         {/* Same dot as on the home screen's settings button. */}
-        {dot && <View style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: CORAL, borderWidth: 2, borderColor: t.surface }} />}
+        {dot && <View style={{ position: "absolute", top: 0, right: 0, width: 10, height: 10, borderRadius: 5, backgroundColor: CORAL, borderWidth: 2, borderColor: t.surface }} />}
       </View>
       <View style={{ flex: 1 }}>
         <T weight="bold" size={16}>

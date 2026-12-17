@@ -97,7 +97,7 @@ export default function Wallet() {
               <SquareUser size={20} color={t.primaryText} />
             )}
           </View>
-          {updateAvailable && <View pointerEvents="none" style={{ position: "absolute", top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: "#F27655", borderWidth: 2, borderColor: t.bg }} />}
+          {updateAvailable && <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, width: 10, height: 10, borderRadius: 5, backgroundColor: "#F27655", borderWidth: 2, borderColor: t.bg }} />}
           <View style={{ position: "absolute", right: -9, bottom: -10 }}>
             <StampMark size={30} color="#0F1115" paper="#fff" outline="#fff" outlineWidth={1.6} />
           </View>
