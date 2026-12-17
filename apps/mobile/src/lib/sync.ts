@@ -1,11 +1,11 @@
-import type { Card, ServerInfo, SyncChange, SyncResponse, User } from "@stampcard/shared";
+import type { Card, ServerInfo, SyncChange, SyncResponse, User, UserPreferences } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, getToken, normalizeServerUrl, setToken } from "./api";
 import { type CardRow, deleteLogoFile, logoDir, notifyCardsChanged } from "./cards";
 import { db, migrate } from "./db";
 import { shrinkLogo, sniff } from "./logo-lookup";
-import { getSettings, updateServer, updateSettings } from "./settings";
+import { can, getSettings, updateServer, updateSettings } from "./settings";
 
 /**
  * Optional server sync. The phone is always the source the UI reads; this pushes local changes and merges the
@@ -90,9 +90,28 @@ export function scheduleSync(delayMs = 1500) {
   timer = setTimeout(() => void syncNow(), delayMs);
 }
 
+/** When the server's version was last read (once an hour is plenty: it changes when the server is updated). */
+let infoReadAt = 0;
+async function readServerInfo(url: string) {
+  if (Date.now() - infoReadAt < 60 * 60_000) return;
+  try {
+    const info = await api<ServerInfo>(url, "/server-info", { token: null, timeoutMs: 10_000 });
+    infoReadAt = Date.now();
+    updateServer({ serverVersion: info.version, apiLevel: info.apiLevel ?? 1, capabilities: info.capabilities });
+  } catch {
+    /* next sync */
+  }
+}
+
+/** Read the server's version again on the next sync (e.g. opening Settings). */
+export const recheckServer = () => {
+  infoReadAt = 0;
+};
+
 async function syncOnce(fullOverride = false) {
   migrate();
   const server = getSettings().server!;
+  await readServerInfo(server.url);
   const rows = db.getAllSync<CardRow>("SELECT * FROM cards WHERE dirty = 1 OR fav_dirty = 1 OR deleted_at IS NOT NULL");
   const changes = rows.map(toChange);
   const res = await api<SyncResponse>(server.url, "/cards/sync", {
@@ -128,6 +147,30 @@ async function syncOnce(fullOverride = false) {
   // A rejected change means our copy is out of date in a way `since` may not cover: fetch everything once.
   if (res.rejected.length && !fullOverride) await syncOnce(true);
   await syncLogos(server.url);
+  if (!fullOverride) await syncOrder(server.url);
+}
+
+/**
+ * The custom card order lives in the account's preferences, shared with the web and other phones: send ours when it
+ * changed here, else take the server's when it is newer. The server keeps whichever change is newest.
+ */
+async function syncOrder(url: string) {
+  if (!can("cardOrder")) return;
+  const mine = getSettings().cardOrder;
+  const res = mine.dirty
+    ? await api<{ user: User }>(url, "/auth/me/preferences", {
+        method: "PATCH",
+        body: { cardOrder: mine.ids, cardOrderAt: mine.at ?? new Date().toISOString() },
+      })
+    : await api<{ user: User }>(url, "/auth/me");
+  const theirs: Partial<UserPreferences> = res.user.preferences ?? {};
+  const now = getSettings().cardOrder;
+  if (now !== mine) return; // reordered again meanwhile: the next sync sends that
+  const newer = !!theirs.cardOrderAt && (!now.at || theirs.cardOrderAt > now.at);
+  if (newer) {
+    updateSettings({ cardOrder: { ids: theirs.cardOrder ?? [], at: theirs.cardOrderAt ?? null, dirty: false } });
+    if (getSettings().sort === "custom") void import("@/widgets/refresh").then((m) => m.refreshWidgets());
+  } else if (mine.dirty) updateSettings({ cardOrder: { ...mine, dirty: false } });
 }
 
 function applyServerCard(c: Card) {
@@ -294,6 +337,7 @@ type AuthResult = { user: User; token: string };
 /** Finish connecting: store the token, link the server, push every local card, pull the server's. */
 export async function linkServer(url: string, instanceName: string, auth: AuthResult) {
   await setToken(auth.token);
+  recheckServer();
   const s = getSettings();
   const sameAccount = s.server?.url === url && s.server.user.id === auth.user.id;
   migrate();
@@ -364,4 +408,26 @@ export async function disconnect() {
   updateSettings((s) => ({ server: null, name: s.name || s.server?.user.name || "" }));
   setState({ lastError: null, offline: false, lastSyncedAt: null });
   notifyCardsChanged("sync");
+}
+
+// ---------- logo diagnostics (Settings → Debug) ----------
+
+/** How many cards have a logo on this phone, on the server (as last synced), and waiting to upload. */
+export function logoStats() {
+  migrate();
+  const r = db.getFirstSync<{ cards: number; here: number; server: number; waiting: number }>(
+    `SELECT COUNT(*) AS cards,
+       SUM(CASE WHEN logo_uri IS NOT NULL THEN 1 ELSE 0 END) AS here,
+       SUM(CASE WHEN has_logo = 1 THEN 1 ELSE 0 END) AS server,
+       SUM(CASE WHEN logo_dirty != 0 THEN 1 ELSE 0 END) AS waiting
+     FROM cards WHERE deleted_at IS NULL`,
+  );
+  return { cards: r?.cards ?? 0, here: r?.here ?? 0, server: r?.server ?? 0, waiting: r?.waiting ?? 0 };
+}
+
+/** Fetch every logo the server has again (replacing this phone's copies), then sync. */
+export function redownloadLogos() {
+  migrate();
+  db.runSync("UPDATE cards SET logo_version = NULL WHERE logo_dirty = 0 AND has_logo = 1 AND deleted_at IS NULL");
+  return syncNow();
 }

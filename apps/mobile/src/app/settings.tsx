@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { ArrowLeft, Bug, CircleArrowUp, Copy, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { ArrowLeft, Bug, Image as ImageIcon, TriangleAlert, CircleArrowUp, Copy, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Switch, View } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -15,8 +15,8 @@ import { errorMessage } from "@/lib/api";
 import { clearCrash, type CrashLog, crashText, lastCrash } from "@/lib/crash-log";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
-import { updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
-import { checkServer, disconnect, pendingCount, syncNow, useSyncState } from "@/lib/sync";
+import { serverCompatibility, updateServer, updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
+import { checkServer, disconnect, logoStats, pendingCount, redownloadLogos, syncNow, useSyncState } from "@/lib/sync";
 import { appVersion, checkForUpdate, type DownloadProgress, downloadAndInstall, installsFromGithub, SETTINGS_TTL, useUpdateState } from "@/lib/updates";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { WidgetPrefsForm } from "@/widgets/prefs-form";
@@ -31,7 +31,9 @@ export default function Settings() {
   });
   const barH = useBarHeight();
   const [crash, setCrash] = useState<CrashLog | null>(lastCrash);
+  const [logos, setLogos] = useState(logoStats);
   const s = useSettings();
+  const compat = serverCompatibility(s.server);
   const sync = useSyncState();
   const cards = useCards();
   const [name, setName] = useState(s.name);
@@ -41,7 +43,14 @@ export default function Settings() {
   const serverUrl = s.server?.url;
   useEffect(() => {
     setServerVersion(null);
-    if (serverUrl) void checkServer(serverUrl).then((r) => setServerVersion(r.info.version)).catch(() => {});
+    if (serverUrl)
+      void checkServer(serverUrl)
+        .then((r) => {
+          setServerVersion(r.info.version);
+          // Keep the compatibility check current too (the home screen's dot reads it).
+          updateServer({ serverVersion: r.info.version, apiLevel: r.info.apiLevel ?? 1, capabilities: r.info.capabilities });
+        })
+        .catch(() => {});
   }, [serverUrl]);
   const update = useUpdateState();
   // Settings shows the result: don't show one from hours ago.
@@ -110,10 +119,23 @@ export default function Settings() {
 
         <View>
           <SectionTitle>Sync</SectionTitle>
-          <Panel>
+          <Panel highlight={!compat.ok}>
             {s.server ? (
               <View style={{ gap: 14 }}>
-                <Row icon={s.server.needsReconnect || sync.offline ? CloudOff : Cloud} title={s.server.instanceName} detail={`${s.server.user.name} · ${s.server.url.replace(/^https?:\/\//, "")}`} />
+                <Row
+                  icon={s.server.needsReconnect || sync.offline ? CloudOff : Cloud}
+                  dot={!compat.ok}
+                  title={s.server.instanceName}
+                  detail={`${s.server.user.name} · ${s.server.url.replace(/^https?:\/\//, "")}`}
+                />
+                {!compat.ok && (
+                  <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+                    <TriangleAlert size={18} color={CORAL} style={{ marginTop: 1 }} />
+                    <T weight="semibold" size={14} style={{ flex: 1 }}>
+                      {`Your server${s.server.serverVersion ? ` (${s.server.serverVersion})` : ""} doesn't match this app (${appVersion}). Update the ${compat.update === "server" ? "server" : "app"}.`}
+                    </T>
+                  </View>
+                )}
                 <T size={14} color={t.muted}>
                   {s.server.needsReconnect
                     ? "The server signed this phone out. Your cards are safe here — reconnect to keep syncing."
@@ -262,6 +284,28 @@ export default function Settings() {
               </View>
             ) : (
               <Row icon={Bug} title="No errors recorded" detail="If the app crashes, the details show up here to copy." />
+            )}
+            {s.server && (
+              <View style={{ gap: 12, marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderColor: t.border }}>
+                <Row
+                  icon={ImageIcon}
+                  title="Logos"
+                  detail={`${logos.here} on this phone · ${logos.server} on the server${logos.waiting ? ` · ${logos.waiting} to upload` : ""}`}
+                />
+                <Button
+                  title="Re-download logos"
+                  icon={RefreshCw}
+                  variant="outline"
+                  loading={sync.running}
+                  onPress={() =>
+                    void redownloadLogos().then(() => {
+                      setLogos(logoStats());
+                      const st = logoStats();
+                      Alert.alert("Logos", `${st.here} of ${st.cards} cards have a logo on this phone (${st.server} on the server).`);
+                    })
+                  }
+                />
+              </View>
             )}
           </Panel>
         </View>

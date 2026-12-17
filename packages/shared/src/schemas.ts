@@ -105,7 +105,8 @@ export type Role = "admin" | "user";
 export const WALLET_LAYOUTS = ["centered", "card", "list"] as const;
 export type WalletLayout = (typeof WALLET_LAYOUTS)[number];
 
-export const WALLET_SORTS = ["name", "recent"] as const;
+/** "custom": the order the user dragged the cards into (cardOrder below), shared by web and app. */
+export const WALLET_SORTS = ["name", "recent", "custom"] as const;
 export type WalletSort = (typeof WALLET_SORTS)[number];
 
 export const userPreferences = z.object({
@@ -114,11 +115,17 @@ export const userPreferences = z.object({
     "list",
   ),
   walletSort: z.enum(WALLET_SORTS).catch("name").default("name"),
+  /** The custom order: card ids, first first. Cards not in it (new ones) go after, newest first. */
+  cardOrder: z.array(z.string().uuid()).max(5000).catch([]).default([]),
+  /** When cardOrder last changed (client time): the newest change wins between web and phones. */
+  cardOrderAt: z.string().datetime({ offset: true }).nullable().catch(null).default(null),
 });
 export type UserPreferences = z.infer<typeof userPreferences>;
 export const userPreferencesPatch = z.object({
   walletLayout: z.enum(WALLET_LAYOUTS).optional(),
   walletSort: z.enum(WALLET_SORTS).optional(),
+  cardOrder: z.array(z.string().uuid()).max(5000).optional(),
+  cardOrderAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export type User = {
@@ -139,6 +146,8 @@ export type Household = { id: string; name: string; members: { id: string; name:
 export type ServerInfo = {
   name: "stampcard";
   version: string;
+  /** API_LEVEL of this server (absent on servers older than the check). */
+  apiLevel?: number;
   instanceName: string;
   auth: {
     local: boolean;
@@ -148,6 +157,8 @@ export type ServerInfo = {
     oidc: { enabled: boolean; buttonLabel: string };
   };
   features: { logoLookup: boolean };
+  /** What this server supports (see CAPABILITIES in version.ts). Absent on servers older than the list. */
+  capabilities?: string[];
 };
 
 export const adminUserPatch = z.object({
@@ -210,3 +221,29 @@ export type LogoLookupResult = {
   /** Best first; the first one is the recommendation. */
   candidates: LogoCandidate[];
 };
+
+/**
+ * Sort by a custom order (card ids, first first). Cards missing from it (added since it was set) go after the
+ * ordered ones, newest first, so a new card is easy to find and drag into place.
+ */
+export function byCustomOrder<C extends { id: string; createdAt: string }>(order: readonly string[]) {
+  const at = new Map(order.map((id, i) => [id, i]));
+  return (a: C, b: C) => {
+    const ia = at.get(a.id);
+    const ib = at.get(b.id);
+    if (ia !== undefined && ib !== undefined) return ia - ib;
+    if (ia !== undefined) return -1;
+    if (ib !== undefined) return 1;
+    return b.createdAt.localeCompare(a.createdAt);
+  };
+}
+
+/**
+ * The full order after dragging `moved` (the ids of one section, in their new order) within `all` (the whole list
+ * as shown): the section's slots keep their places among the rest, refilled in the new order.
+ */
+export function reorderWithin(all: readonly string[], moved: readonly string[]): string[] {
+  const inSection = new Set(moved);
+  let k = 0;
+  return all.map((id) => (inSection.has(id) ? moved[k++]! : id));
+}

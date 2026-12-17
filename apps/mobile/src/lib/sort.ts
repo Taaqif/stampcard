@@ -1,5 +1,6 @@
-import type { WalletSort } from "@stampcard/shared";
+import { type WalletSort, byCustomOrder } from "@stampcard/shared";
 import type { LocalCard } from "./cards";
+import { can, getSettings } from "./settings";
 
 const byName = (a: LocalCard, b: LocalCard) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
@@ -14,4 +15,6 @@ const usedAt = (c: LocalCard) => {
 };
 const byRecent = (a: LocalCard, b: LocalCard) => usedAt(b).localeCompare(usedAt(a)) || byName(a, b);
 
-export const sortCards = (sort: WalletSort) => (sort === "recent" ? byRecent : byName);
+/** The comparator for a sort. "custom" reads the dragged order from settings (pass it to re-sort when it changes). */
+export const sortCards = (sort: WalletSort, order: readonly string[] = getSettings().cardOrder.ids) =>
+  sort === "recent" ? byRecent : sort === "custom" && can("cardOrder") ? byCustomOrder<LocalCard>(order) : byName;

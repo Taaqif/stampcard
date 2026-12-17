@@ -1,3 +1,4 @@
+import { can } from "@/lib/settings";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   BARCODE_FORMATS,
@@ -449,7 +450,7 @@ export function CardForm({
               </View>
             </Field>
 
-            {logo && (
+            {logo && can("logoShape") && (
               <Field label="Logo shape" hint={logoShape === "auto" ? "Our best guess is selected. Tap a shape to choose it." : "Shown this way in the app, on the web and in widgets."}>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   {(["circle", "rounded", "rect"] as const).map((sh) => {

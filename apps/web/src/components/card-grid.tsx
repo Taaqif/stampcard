@@ -1,5 +1,23 @@
 import { BARCODE_2D, type Card, type WalletLayout } from "@stampcard/shared";
+import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  rectSortingStrategy,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { CalendarClock, Users } from "lucide-react";
+import { useRef } from "react";
 import { Link } from "react-router";
 import { readableOn } from "@/lib/color";
 import { fieldIcon } from "@/lib/field-icons";
@@ -12,25 +30,63 @@ import { CardLogo } from "./card-logo";
 // Named (view-transition) text is w-fit: the snapshot box must hug the text, or the morph animates
 // a full-width box and the name drifts toward the edge instead of landing on the open card's title.
 
-/** Wallet cards in the user's chosen layout. Favouriting lives on the open card, not here. */
-export function CardGrid({ cards, layout }: { cards: Card[]; layout: WalletLayout }) {
-  if (layout === "list") {
-    return (
-      // Dark mode: a faint light hairline round the list and between rows, so near-black cards don't melt
-      // into the page (the shadow/black ring that does this in light mode is invisible on dark).
-      <ul className="overflow-hidden rounded-[1.75rem] shadow-xl shadow-black/10 ring-1 ring-black/5 dark:divide-y dark:divide-white/[0.06] dark:ring-white/10">
-        {cards.map((card) => (
-          // Corners on the rows themselves, not just the list's clip: view-transition snapshots ignore
-          // ancestor clipping, so the end rows would morph square and snap round when the animation ends.
-          <li key={card.id} className="min-w-0 first:[&>a]:rounded-t-[1.75rem] last:[&>a]:rounded-b-[1.75rem]">
-            <ListRow card={card} />
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return (
+/**
+ * Wallet cards in the user's chosen layout. Favouriting lives on the open card, not here.
+ * With `onReorder`, cards can be dragged into a new order (mouse: drag; touch: hold, then drag).
+ */
+export function CardGrid({
+  cards,
+  layout,
+  onReorder,
+}: {
+  cards: Card[];
+  layout: WalletLayout;
+  onReorder?: (ids: string[]) => void;
+}) {
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 6 } }),
+  );
+  // Letting go of a drag must not open the card under the pointer.
+  const dragged = useRef(false);
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    dragged.current = true;
+    setTimeout(() => (dragged.current = false), 0);
+    if (!over || active.id === over.id || !onReorder) return;
+    const ids = cards.map((c) => c.id);
+    onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+  };
+  const guard = (e: React.MouseEvent) => {
+    if (dragged.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  const list = layout === "list";
+
+  const grid = list ? (
+    // Dark mode: a faint light hairline round the list and between rows, so near-black cards don't melt
+    // into the page (the shadow/black ring that does this in light mode is invisible on dark).
     <ul
+      onClickCapture={guard}
+      className="rounded-[1.75rem] shadow-xl shadow-black/10 ring-1 ring-black/5 dark:divide-y dark:divide-white/[0.06] dark:ring-white/10"
+    >
+      {cards.map((card) => (
+        // Corners on the rows themselves, not just the list's clip: view-transition snapshots ignore
+        // ancestor clipping, so the end rows would morph square and snap round when the animation ends.
+        <Item
+          key={card.id}
+          id={card.id}
+          sortable={!!onReorder}
+          className="min-w-0 first:[&>a]:rounded-t-[1.75rem] last:[&>a]:rounded-b-[1.75rem]"
+        >
+          <ListRow card={card} />
+        </Item>
+      ))}
+    </ul>
+  ) : (
+    <ul
+      onClickCapture={guard}
       className={cn(
         "grid gap-2.5 sm:gap-4",
         // Two columns on phones (compact tiles), one only on very narrow screens, three on desktop.
@@ -38,12 +94,49 @@ export function CardGrid({ cards, layout }: { cards: Card[]; layout: WalletLayou
       )}
     >
       {cards.map((card) => (
-        <li key={card.id} className="min-w-0">
+        <Item key={card.id} id={card.id} sortable={!!onReorder} className="min-w-0">
           {layout === "centered" && <CenteredTile card={card} />}
           {layout === "card" && <RealCardTile card={card} />}
-        </li>
+        </Item>
       ))}
     </ul>
+  );
+  if (!onReorder) return grid;
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <SortableContext items={cards.map((c) => c.id)} strategy={list ? verticalListSortingStrategy : rectSortingStrategy}>
+        {grid}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function Item({ id, sortable, className, children }: { id: string; sortable: boolean; className: string; children: React.ReactNode }) {
+  if (!sortable) return <li className={className}>{children}</li>;
+  return (
+    <SortableItem id={id} className={className}>
+      {children}
+    </SortableItem>
+  );
+}
+
+function SortableItem({ id, className, children }: { id: string; className: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  return (
+    <li
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      // The link inside is what's focusable and announced; the item only carries the drag.
+      tabIndex={-1}
+      role="listitem"
+      // Links and logos would start the browser's own drag (a URL/image ghost) instead of ours.
+      onDragStartCapture={(e) => e.preventDefault()}
+      className={cn(className, "touch-manipulation", isDragging && "relative z-10 scale-[1.03] cursor-grabbing drop-shadow-2xl")}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      {children}
+    </li>
   );
 }
 

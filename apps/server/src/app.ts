@@ -1,4 +1,4 @@
-import type { ServerInfo } from "@stampcard/shared";
+import { API_LEVEL, CAPABILITIES, type ServerInfo } from "@stampcard/shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -30,6 +30,7 @@ export function createApp() {
       c.json<ServerInfo>({
         name: "stampcard",
         version: VERSION,
+        apiLevel: API_LEVEL,
         instanceName: env.INSTANCE_NAME,
         auth: {
           local: env.AUTH_LOCAL_ENABLED,
@@ -38,6 +39,7 @@ export function createApp() {
           oidc: { enabled: env.OIDC_ENABLED, buttonLabel: env.OIDC_BUTTON_LABEL },
         },
         features: { logoLookup: env.LOGO_LOOKUP_ENABLED },
+        capabilities: [...CAPABILITIES],
       }),
     )
     .route("/auth", authRoutes)

@@ -1,20 +1,23 @@
-import { matchesFilter, matchesQuery, type QuickFilter } from "@stampcard/shared";
+import { matchesFilter, matchesQuery, type QuickFilter, reorderWithin } from "@stampcard/shared";
+import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
 import { CalendarClock, CalendarX, CloudOff, Keyboard, LayoutGrid, LayoutList, Plus, ScanLine, Search, SquareUser, Users, X } from "lucide-react-native";
 import { type ComponentRef, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
+import { Pressable, RefreshControl, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn, FadeInDown, useAnimatedRef } from "react-native-reanimated";
+import Sortable from "react-native-sortables";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Chip, PressScale } from "@/components/buttons";
 import { CardTile } from "@/components/card-tile";
 import { StampMark } from "@/components/stamp-mark";
 import { SectionTitle, T } from "@/components/text";
 import { type LocalCard, useCards } from "@/lib/cards";
-import { useSettings } from "@/lib/settings";
+import { can, serverCompatibility, setCardOrder, useSettings } from "@/lib/settings";
 import { useUpdateState } from "@/lib/updates";
 import { sortCards } from "@/lib/sort";
-import { syncNow, useSyncState } from "@/lib/sync";
+import { scheduleSync, syncNow, useSyncState } from "@/lib/sync";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
+import { refreshWidgets } from "@/widgets/refresh";
 
 const QUICK_FILTERS: { value: QuickFilter; label: string; heading: string; icon: typeof Users }[] = [
   { value: "expiring", label: "Expiring", heading: "Expiring soon", icon: CalendarClock },
@@ -22,15 +25,12 @@ const QUICK_FILTERS: { value: QuickFilter; label: string; heading: string; icon:
   { value: "shared", label: "Shared", heading: "Shared with household", icon: Users },
 ];
 
-
-type Item =
-  | { type: "title"; key: string; title: string }
-  | { type: "row"; key: string; cards: LocalCard[]; first: boolean; last: boolean }
-  | { type: "gap"; key: string };
+type Section = { key: string; title: string | null; cards: LocalCard[] };
 
 export default function Wallet() {
   const settings = useSettings();
-  const updateAvailable = !!useUpdateState().available;
+  // The coral dot on the settings button: an app update, or a server that doesn't match this app.
+  const updateAvailable = !!useUpdateState().available || !serverCompatibility(settings.server).ok;
   const cards = useCards();
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -44,24 +44,31 @@ export default function Wallet() {
   const compact = cols >= 2 && width < 700;
   const gap = compact ? 10 : 12;
 
-  const { items, count } = useMemo(() => {
-    const list = cards.filter((c) => matchesFilter(c, filter) && matchesQuery(c, q)).sort(sortCards(settings.sort));
-    const out: Item[] = [];
-    const section = (key: string, title: string | null, group: LocalCard[]) => {
-      if (!group.length) return;
-      if (title) out.push({ type: "title", key: `t-${key}`, title });
-      for (let i = 0; i < group.length; i += cols)
-        out.push({ type: "row", key: `${key}-${group[i]!.id}`, cards: group.slice(i, i + cols), first: i === 0, last: i + cols >= group.length });
-      out.push({ type: "gap", key: `g-${key}` });
-    };
-    if (filter) section("f", QUICK_FILTERS.find((f) => f.value === filter)!.heading, list);
-    else {
-      const favs = list.filter((c) => c.favorite);
-      section("fav", "Favourites", favs);
-      section("all", favs.length ? "All cards" : null, list.filter((c) => !c.favorite));
-    }
-    return { items: out, count: list.length };
-  }, [cards, q, filter, settings.sort, cols]);
+  const order = settings.cardOrder.ids;
+  const sections = useMemo(() => {
+    const list = cards.filter((c) => matchesFilter(c, filter) && matchesQuery(c, q)).sort(sortCards(settings.sort, order));
+    if (filter) return [{ key: "f", title: QUICK_FILTERS.find((f) => f.value === filter)!.heading, cards: list }];
+    const favs = list.filter((c) => c.favorite);
+    const out: Section[] = [
+      { key: "fav", title: "Favourites", cards: favs },
+      { key: "all", title: favs.length ? "All cards" : null, cards: list.filter((c) => !c.favorite) },
+    ];
+    return out.filter((s) => s.cards.length);
+  }, [cards, q, filter, settings.sort, order]);
+
+  // Hold a card and drag it to reorder (the whole wallet only: not while searching or filtering). Dropping it saves
+  // the order as shown, switches the sort to Custom and syncs it (the widgets follow).
+  const canReorder = !q.trim() && !filter && can("cardOrder", settings);
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const dropped = (key: string, moved: LocalCard[]) => {
+    const shown = sections.flatMap((s) => s.cards.map((c) => c.id));
+    const next = reorderWithin(shown, moved.map((c) => c.id));
+    const before = sections.find((s) => s.key === key)?.cards.map((c) => c.id).join();
+    if (before === moved.map((c) => c.id).join()) return; // put back where it was
+    setCardOrder(next);
+    refreshWidgets();
+    scheduleSync(500);
+  };
 
   const counts = useMemo(
     () => Object.fromEntries(QUICK_FILTERS.map((f) => [f.value, cards.filter((c) => matchesFilter(c, f.value)).length])) as Record<QuickFilter, number>,
@@ -185,17 +192,19 @@ export default function Wallet() {
     </View>
   );
 
+  const list = settings.layout === "list";
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(i) => i.key}
-      ListHeaderComponent={header}
+    <Animated.ScrollView
+      ref={scroller}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       refreshControl={settings.server ? <RefreshControl refreshing={sync.running} onRefresh={() => void syncNow()} tintColor={t.muted} colors={[t.text]} progressBackgroundColor={t.surface} /> : undefined}
-      ListEmptyComponent={
-        cards.length === 0 ? (
+      style={{ backgroundColor: t.bg }}
+    >
+      {header}
+      {sections.length === 0 &&
+        (cards.length === 0 ? (
           <EmptyState />
         ) : (
           <View style={{ paddingVertical: 48, alignItems: "center", gap: 16 }}>
@@ -205,29 +214,37 @@ export default function Wallet() {
             </T>
             <Button title="Clear search" variant="outline" onPress={() => (setQ(""), setFilter(null))} />
           </View>
-        )
-      }
-      renderItem={({ item, index }) => {
-        if (item.type === "title") return <SectionTitle>{item.title}</SectionTitle>;
-        if (item.type === "gap") return <View style={{ height: 20 }} />;
-        const list = settings.layout === "list";
-        return (
-          <Animated.View
-            entering={count < 40 ? FadeInDown.delay(Math.min(index, 10) * 25).duration(260) : undefined}
-            layout={LinearTransition.duration(220)}
-            style={{ flexDirection: "row", gap, marginBottom: list ? 0 : gap }}
-          >
-            {item.cards.map((c) => (
-              <View key={c.id} style={{ flex: 1 }}>
-                <CardTile card={c} layout={settings.layout} first={item.first} last={item.last} compact={compact} />
-              </View>
-            ))}
-            {item.cards.length < cols && <View style={{ flex: cols - item.cards.length }} />}
-          </Animated.View>
-        );
-      }}
-      style={{ backgroundColor: t.bg }}
-    />
+        ))}
+      {sections.map((sec) => (
+        <Animated.View key={sec.key} entering={FadeInDown.duration(260)} style={{ marginBottom: 20 }}>
+          {sec.title && <SectionTitle>{sec.title}</SectionTitle>}
+          <Sortable.Grid
+            data={sec.cards}
+            keyExtractor={(c) => c.id}
+            columns={cols}
+            rowGap={list ? 0 : gap}
+            columnGap={gap}
+            scrollableRef={scroller}
+            sortEnabled={canReorder}
+            dragActivationDelay={300}
+            activeItemScale={1.04}
+            inactiveItemOpacity={1}
+            onDragStart={() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)}
+            onDragEnd={({ data }) => dropped(sec.key, data)}
+            renderItem={({ item, index }) => (
+              <CardTile
+                card={item}
+                layout={settings.layout}
+                first={index === 0}
+                last={index === sec.cards.length - 1}
+                compact={compact}
+                sortable
+              />
+            )}
+          />
+        </Animated.View>
+      ))}
+    </Animated.ScrollView>
   );
 }
 

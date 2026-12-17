@@ -4,7 +4,7 @@ import { Check, LayoutGrid, LayoutList, SquareUser } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "@/components/text";
-import { updateSettings, useSettings } from "@/lib/settings";
+import { can, updateSettings, useSettings } from "@/lib/settings";
 import { refreshWidgets } from "@/widgets/refresh";
 import { useTheme } from "@/lib/theme";
 
@@ -16,6 +16,7 @@ const LAYOUTS: { value: WalletLayout; label: string; icon: typeof LayoutGrid }[]
 const SORTS: { value: WalletSort; label: string }[] = [
   { value: "name", label: "A–Z" },
   { value: "recent", label: "Recently used" },
+  { value: "custom", label: "Custom" },
 ];
 
 /** Layout + sort, as a native sheet over the wallet. */
@@ -54,12 +55,19 @@ export default function ViewOptions() {
       <T weight="extrabold" size={12} color={t.muted} style={{ letterSpacing: 2.4, textTransform: "uppercase", marginTop: 14 }}>
         Sort
       </T>
-      {SORTS.map(({ value, label }) => (
+      {SORTS.filter((o) => o.value !== "custom" || can("cardOrder", s)).map(({ value, label }) => (
         <Pressable key={value} onPress={() => pick({ sort: value })} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, paddingHorizontal: 4 }}>
-          <T weight="semibold" size={16}>
-            {label}
-          </T>
-          {s.sort === value && <Check size={20} color={t.text} strokeWidth={3} />}
+          <View style={{ flex: 1 }}>
+            <T weight="semibold" size={16}>
+              {label}
+            </T>
+            {value === "custom" && (
+              <T size={13} color={t.muted}>
+                Hold a card on the wallet and drag it to reorder.
+              </T>
+            )}
+          </View>
+          {(s.sort === value || (value === "name" && s.sort === "custom" && !can("cardOrder", s))) && <Check size={20} color={t.text} strokeWidth={3} />}
         </Pressable>
       ))}
     </View>

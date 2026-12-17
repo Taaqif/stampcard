@@ -113,6 +113,13 @@ the pending queue, show “Reconnect”, never wipe.
 - Favourites are per user and always applied. Household-shared cards are read-only for non-owners.
 - Logos are separate: `PUT/DELETE /api/cards/:id/logo` after the card exists; `hasLogo` + `updatedAt` tell the app
   when to refetch `GET /api/cards/:id/logo`.
+- Custom card order (drag to reorder) is per account, in preferences: `cardOrder` (ids) + `cardOrderAt`. The app
+  sends `PATCH /api/auth/me/preferences { cardOrder, cardOrderAt }` after a drag, else reads `GET /api/auth/me` and
+  takes the server's order when newer. The server ignores an order older than the one it has. The sort choice
+  itself stays per device (the web keeps its own `walletSort`).
+- `GET /api/server-info` reports `apiLevel` (see `API_LEVEL`, shown as a mismatch warning) and `capabilities`
+  (see `CAPABILITIES`). With a server, the app hides features its server lacks (e.g. Custom sort without
+  `cardOrder`); with no server everything is on.
 
 ## Auth
 

@@ -1,9 +1,10 @@
 import { BARCODE_2D, expiryStatus, readableOn, type WalletLayout } from "@stampcard/shared";
 import { router } from "expo-router";
 import { CalendarClock, Users } from "lucide-react-native";
-import { useRef } from "react";
-import { View } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import { type ReactNode, useRef } from "react";
+import { View, type ViewStyle } from "react-native";
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Sortable from "react-native-sortables";
 import type { LocalCard } from "@/lib/cards";
 import { fieldIcon } from "@/lib/field-icons";
 import { RADIUS, useTheme } from "@/lib/theme";
@@ -65,13 +66,17 @@ export function CardTile({
   first,
   last,
   compact,
+  sortable,
 }: {
   card: LocalCard;
   layout: WalletLayout;
   first?: boolean;
   last?: boolean;
   compact?: boolean;
+  /** Inside a drag-to-reorder grid: taps go through Sortable.Touchable, so letting go of a drag doesn't open it. */
+  sortable?: boolean;
 }) {
+  const PressScale = sortable ? SortablePress : PlainPress;
   const z = compact && layout !== "list" ? COMPACT : REGULAR;
   const t = useTheme();
   const fg = readableOn(card.color);
@@ -249,5 +254,43 @@ function SubLine({
         {sub?.text ?? fallback}
       </T>
     </View>
+  );
+}
+
+type PressProps = {
+  scale: SharedValue<number>;
+  scaleTo?: number;
+  onPress: () => void;
+  style: ViewStyle;
+  children: ReactNode;
+  accessibilityRole?: "button";
+  accessibilityLabel?: string;
+};
+
+function PlainPress({ scale, scaleTo, onPress, style, children, ...a11y }: PressProps) {
+  return (
+    <PressScale scale={scale} scaleTo={scaleTo} onPress={onPress} style={style} {...a11y}>
+      {children}
+    </PressScale>
+  );
+}
+
+/** PressScale's look for a tile in a sortable grid: a tap opens, a long press picks the tile up instead. */
+function SortablePress({ scale, scaleTo = 0.97, onPress, style, children, ...a11y }: PressProps) {
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const up = () => {
+    scale.value = withSpring(1, { duration: 260, dampingRatio: 0.7 });
+  };
+  return (
+    <Sortable.Touchable
+      onTouchesDown={() => {
+        scale.value = withSpring(scaleTo, { duration: 180, dampingRatio: 1 });
+      }}
+      onTouchesUp={up}
+      onTap={onPress}
+      {...a11y}
+    >
+      <Animated.View style={[style, a]}>{children}</Animated.View>
+    </Sortable.Touchable>
   );
 }

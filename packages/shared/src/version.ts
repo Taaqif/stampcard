@@ -1,3 +1,25 @@
+/**
+ * The server/app contract level. Bumped only when an app needs a newer server to work fully (a new card column,
+ * a new endpoint), not on every release: a patch-level difference between app and server is fine.
+ * 1: everything up to v1.2.21. 2: card logo shapes (v1.2.22). 3: custom card order in preferences (v1.2.27).
+ */
+export const API_LEVEL = 3;
+
+export type Compatibility =
+  | { ok: true }
+  /** The server is behind what this app needs (some things won't sync or save). */
+  | { ok: false; update: "server"; serverLevel: number }
+  /** The server is ahead of this app: update the app. */
+  | { ok: false; update: "app"; serverLevel: number };
+
+/** Compare a server's API level (missing on servers older than the check: level 1) with this client's. */
+export function compatibility(serverLevel: number | null | undefined): Compatibility {
+  const level = serverLevel ?? 1;
+  if (level < API_LEVEL) return { ok: false, update: "server", serverLevel: level };
+  if (level > API_LEVEL) return { ok: false, update: "app", serverLevel: level };
+  return { ok: true };
+}
+
 /** Where releases are published. The update checks (server for admins, the mobile app) read this repository. */
 export const RELEASES_REPO = "Taaqif/stampcard";
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`;
@@ -45,3 +67,20 @@ export function parseLatestRelease(json: unknown): LatestRelease | null {
   };
   return { version, url, apkUrl: find(".apk"), ipaUrl: find(".ipa") };
 }
+
+/**
+ * What a server can do, beyond the basics. The server lists its own in /api/server-info; an app turns off the
+ * features whose capability its server lacks (they wouldn't sync), and keeps them when it has no server at all.
+ */
+export const CAPABILITIES = ["logoShape", "cardOrder"] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
+/**
+ * Servers from before the list (v1.2.26 and older) report none: assume what every one of them that an app could
+ * meet already did, or harmlessly ignores (a logo shape it doesn't know is just not saved).
+ */
+const ASSUMED: readonly Capability[] = ["logoShape"];
+
+/** Whether a server (its `capabilities` from server-info; undefined = an older server) supports something. */
+export const serverCan = (capabilities: readonly string[] | null | undefined, c: Capability) =>
+  (capabilities ?? ASSUMED).includes(c);

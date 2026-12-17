@@ -1,4 +1,5 @@
 import type { WalletLayout, WalletSort } from "@stampcard/shared";
+import { type Capability, type Compatibility, compatibility, serverCan } from "@stampcard/shared";
 import { useSyncExternalStore } from "react";
 import { kvGet, kvSet } from "./db";
 
@@ -11,6 +12,11 @@ export type ServerLink = {
   since: string | null;
   /** The server stopped accepting our token (password reset, signed out everywhere): keep data, ask to reconnect. */
   needsReconnect: boolean;
+  /** The server's version and API level, as last read (see sync.ts: refreshed now and then while syncing). */
+  serverVersion?: string;
+  apiLevel?: number;
+  /** What the server supports, as last read (undefined: not read yet, or a server older than the list). */
+  capabilities?: string[];
 };
 
 /** How the Android widgets look. Local to this phone (never synced). */
@@ -41,9 +47,13 @@ export type Settings = {
   widget: Partial<WidgetPrefs>;
   /** Look on GitHub for a newer release now and then (nothing about you is sent). */
   updateCheck: boolean;
+  /** The custom order (drag to reorder): card ids, first first. Synced with the account (newest change wins). */
+  cardOrder: CardOrder;
 };
 
-const DEFAULTS: Settings = { onboarded: false, layout: "list", sort: "name", name: "", server: null, widget: {}, updateCheck: true };
+export type CardOrder = { ids: string[]; at: string | null; /** Changed here, not yet sent to the server. */ dirty: boolean };
+
+const DEFAULTS: Settings = { onboarded: false, layout: "list", sort: "name", name: "", server: null, widget: {}, updateCheck: true, cardOrder: { ids: [], at: null, dirty: false } };
 
 function read(): Settings {
   const raw = kvGet("settings");
@@ -87,4 +97,22 @@ const subscribe = (fn: () => void) => {
 
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, getSettings, getSettings);
+}
+
+/** Whether the connected server and this app understand each other (always fine with no server). */
+export function serverCompatibility(server: ServerLink | null | undefined): Compatibility {
+  return server && server.apiLevel !== undefined ? compatibility(server.apiLevel) : { ok: true };
+}
+
+/** Save a new custom order (after a drag) and switch the wallet to it. */
+export function setCardOrder(ids: string[]) {
+  updateSettings({ sort: "custom", cardOrder: { ids, at: new Date().toISOString(), dirty: true } });
+}
+
+/**
+ * Whether a feature is on: always with no server (everything is local), else only when the server supports it,
+ * so nothing is set here that would silently fail to sync.
+ */
+export function can(c: Capability, s: Settings = getSettings()) {
+  return !s.server || serverCan(s.server.capabilities, c);
 }

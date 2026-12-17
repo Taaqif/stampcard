@@ -101,7 +101,14 @@ export const authRoutes = new Hono<AppEnv>()
   .patch("/me/preferences", requireAuth, async (c) => {
     const user = c.get("user");
     const patch = userPreferencesPatch.parse(await c.req.json());
-    const preferences = { ...userPreferences.parse(user.preferences ?? {}), ...patch };
+    const current = userPreferences.parse(user.preferences ?? {});
+    // The custom order: the newest change wins (a phone syncing an older order after the web changed it is ignored).
+    if (patch.cardOrder && current.cardOrderAt && patch.cardOrderAt && patch.cardOrderAt < current.cardOrderAt) {
+      delete patch.cardOrder;
+      delete patch.cardOrderAt;
+    }
+    if (patch.cardOrder && !patch.cardOrderAt) patch.cardOrderAt = new Date().toISOString();
+    const preferences = { ...current, ...patch };
     const [updated] = await db
       .update(schema.users)
       .set({ preferences, updatedAt: new Date() })

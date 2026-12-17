@@ -1,4 +1,4 @@
-import type { Card, WalletLayout, WalletSort } from "@stampcard/shared";
+import { byCustomOrder, type Card, reorderWithin, type WalletLayout, type WalletSort } from "@stampcard/shared";
 import {
   ArrowDownUp,
   CalendarClock,
@@ -41,6 +41,8 @@ export function WalletPage() {
   const instanceName = useServerInfo().data?.instanceName ?? "Stamp Card";
   const layout = prefs?.walletLayout ?? "list";
   const sort = prefs?.walletSort ?? "name";
+  const order = prefs?.cardOrder;
+  const update = useUpdatePreferences();
   // Search + filter survive opening a card and coming back (the wallet unmounts in between); a reload clears them.
   const [q, setQState] = useState(searchMemory.q);
   const [filter, setFilterState] = useState<QuickFilter | null>(searchMemory.filter);
@@ -64,9 +66,17 @@ export function WalletPage() {
   const { favorites, rest } = useMemo(() => {
     const list = (cards ?? [])
       .filter((c) => matchesFilter(c, filter) && matchesQuery(c, q))
-      .sort(sort === "recent" ? byRecent : byName);
+      .sort(sort === "recent" ? byRecent : sort === "custom" ? byCustomOrder<Card>(order ?? []) : byName);
     return { favorites: list.filter((c) => c.favorite), rest: list.filter((c) => !c.favorite) };
-  }, [cards, q, filter, sort]);
+  }, [cards, q, filter, sort, order]);
+
+  // Drag a card to reorder (whole wallet only, not while searching or filtering): saves the order as shown to the
+  // account (shared with the app; the newest change wins) and switches the sort to Custom.
+  const reorder = (moved: string[]) => {
+    const shown = [...favorites, ...rest].map((c) => c.id);
+    update.mutate({ walletSort: "custom", cardOrder: reorderWithin(shown, moved), cardOrderAt: new Date().toISOString() });
+  };
+  const canReorder = !q.trim() && !filter;
 
   const searching = q.trim() !== "" || filter !== null;
   const counts = useMemo(
@@ -186,13 +196,13 @@ export function WalletPage() {
           {favorites.length > 0 && (
             <section className="mb-8">
               <SectionTitle>Favourites</SectionTitle>
-              <CardGrid cards={favorites} layout={layout} />
+              <CardGrid cards={favorites} layout={layout} onReorder={canReorder ? reorder : undefined} />
             </section>
           )}
           {rest.length > 0 && (
             <section>
               {favorites.length > 0 && <SectionTitle>All cards</SectionTitle>}
-              <CardGrid cards={rest} layout={layout} />
+              <CardGrid cards={rest} layout={layout} onReorder={canReorder ? reorder : undefined} />
             </section>
           )}
         </>
@@ -284,6 +294,7 @@ const LAYOUTS: { value: WalletLayout; label: string; icon: typeof LayoutGrid }[]
 const SORTS: { value: WalletSort; label: string }[] = [
   { value: "name", label: "A–Z" },
   { value: "recent", label: "Recently used" },
+  { value: "custom", label: "Custom (drag to reorder)" },
 ];
 
 /** Layout + sort in one menu; saved to the account so they follow you across devices. */
