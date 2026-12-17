@@ -1,4 +1,4 @@
-import { type LogoShape, readableOn, resolveLogoShape } from "@stampcard/shared";
+import { type LogoShape, RECT_RADIUS, RECT_RATIO, readableOn, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View, type ViewStyle } from "react-native";
@@ -21,9 +21,12 @@ export function CardLogo({
   style,
   shape,
   onRatio,
+  rectHeight,
 }: {
   card: Pick<LocalCard, "name" | "color" | "logoUri"> & { logoShape?: LogoShape };
   size?: number;
+  /** Height of a rectangle logo when it should be smaller than `size` (list rows: same width slot for every shape). */
+  rectHeight?: number;
   style?: ViewStyle;
   shape?: LogoShape;
   /** Told the logo's width ÷ height once it's known. */
@@ -34,8 +37,6 @@ export function CardLogo({
   /** Width ÷ height of the logo once loaded: wide or tall logos keep their shape instead of being cropped to a circle. */
   const known = card.logoUri ? ratios.get(card.logoUri) : undefined;
   const [loaded, setLoaded] = useState(known);
-  // A new logo: start from what's known about it (or nothing yet) rather than the previous logo's shape.
-  const ratio = known ?? loaded ?? 1;
   useEffect(() => {
     setBroken(false);
     setLoaded(card.logoUri ? ratios.get(card.logoUri) : undefined);
@@ -48,17 +49,17 @@ export function CardLogo({
   if (card.logoUri && !broken) {
     const drawn = resolveLogoShape(shape ?? card.logoShape, known ?? loaded);
     const rect = drawn === "rect";
+    const h = rect && rectHeight ? rectHeight : size;
     return (
       <View
         style={[
           {
-            // Rectangle: the box takes the logo's own shape, so no white shows round it (it read as a border).
-            // Circle and rounded: a square the logo fills.
-            width: rect ? size * Math.min(Math.max(ratio, 0.6), 3) : size,
-            height: size,
-            borderRadius: drawn === "circle" ? size / 2 : drawn === "rounded" ? size * 0.24 : size * 0.16,
-            // No background: white behind the logo bled out at the rounded edges as a faint ring.
+            // Circle and square: the logo fills them. Rectangle: a 2:1 white plate with the whole logo inside.
+            width: rect ? h * RECT_RATIO : size,
+            height: h,
+            borderRadius: drawn === "circle" ? size / 2 : h * (rect ? RECT_RADIUS : SQUARE_RADIUS),
             overflow: "hidden",
+            ...(rect ? { backgroundColor: "#fff", padding: Math.round(h * 0.1) } : null),
           },
           style,
         ]}

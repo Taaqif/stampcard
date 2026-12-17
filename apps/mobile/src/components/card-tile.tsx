@@ -15,6 +15,8 @@ import { CardLogo } from "./card-logo";
 import { T } from "./text";
 
 export const TILE_HEIGHT = 144;
+/** List rows: the logo column's width (a 2:1 rectangle fills it; circles and squares sit centred). */
+const LIST_SLOT = 64;
 /** Phone grid (two columns): shorter tiles, smaller logo and name. */
 const COMPACT = { height: 116, pad: 12, logoCentered: 44, logoCard: 30, name: 15, gap: 6 };
 const REGULAR = { height: TILE_HEIGHT, pad: 14, logoCentered: 56, logoCard: 40, name: 18, gap: 8 };
@@ -112,9 +114,13 @@ export function CardTile({
           opacity: hidden ? 0 : 1,
         }}
       >
-        <View ref={box} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 20, paddingVertical: 16 }}>
-          <View ref={logo} collapsable={false}>
-            <CardLogo card={card} size={48} />
+        <View ref={box} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 12, paddingRight: 20, paddingVertical: 16 }}>
+          {/* Every row's logo in the same slot (a 2:1 rectangle drawn smaller, to its width), so names line up
+              whatever the shapes. */}
+          <View style={{ width: LIST_SLOT, alignItems: "center" }}>
+            <View ref={logo} collapsable={false}>
+              <CardLogo card={card} size={48} rectHeight={LIST_SLOT / 2} />
+            </View>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View ref={name} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }}>

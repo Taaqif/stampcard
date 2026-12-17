@@ -18,6 +18,7 @@ import {
   type CardInput,
   guessLogoShape,
   LOGO_SHAPE_LABELS,
+  RECT_RATIO,
   type LogoShape,
 } from "@stampcard/shared";
 import * as Haptics from "expo-haptics";
@@ -127,7 +128,7 @@ export function CardForm({
   // Scrolled down to the logo settings, the preview's logo is out of sight: a small copy joins the bar's title,
   // following the shape picked below.
   const shownShape = logoShape === "auto" ? guessLogoShape(logoRatio) : logoShape;
-  const barLogoW = (shownShape === "rect" ? Math.min(64, Math.round(28 * (logoRatio || 1))) : 28) + 8;
+  const barLogoW = (shownShape === "rect" ? 28 * RECT_RATIO : 28) + 8;
   const barLogo = useAnimatedStyle(() => {
     const k = interpolate(scrollY.value, [collapse - 40, collapse], [0, 1], "clamp");
     return { opacity: k, width: k * barLogoW, transform: [{ scale: 0.6 + k * 0.4 }] };

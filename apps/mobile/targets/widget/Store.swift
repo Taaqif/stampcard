@@ -29,10 +29,12 @@ struct WidgetCard: Codable, Identifiable, Hashable {
   /// "circle", "rounded" or "rect": the card's choice, or the app's best guess. Older snapshots have none.
   var logoShape: String? = nil
 
-  /// How the logo is framed (falls back to the guess: square-ish in a circle, others in their own shape).
+  /// How the logo is framed (falls back to the app's guess: square-ish in a circle, wide in a rectangle, tall in a
+  /// square).
   var shape: String {
     if let s = logoShape, ["circle", "rounded", "rect"].contains(s) { return s }
-    return (logoRatio ?? 1) > 0.85 && (logoRatio ?? 1) < 1.2 ? "circle" : "rect"
+    let r = logoRatio ?? 1
+    return r > 0.85 && r < 1.2 ? "circle" : r >= 1.2 ? "rect" : "rounded"
   }
   /// Filled square-ish frames (circle, rounded) rather than the logo's own proportions.
   var roundLogo: Bool { shape != "rect" }

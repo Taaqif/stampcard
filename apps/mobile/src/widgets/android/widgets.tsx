@@ -1,4 +1,4 @@
-import { BARCODE_2D, formatCardNumber, readableOn, resolveLogoShape } from "@stampcard/shared";
+import { BARCODE_2D, formatCardNumber, readableOn, RECT_RADIUS, RECT_RATIO, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
 import { FlexWidget, ImageWidget, ListWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
 import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
 import { renderBarcode } from "@/lib/barcode";
@@ -202,8 +202,8 @@ function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; 
 }
 
 /**
- * The card's logo, like the app's CardLogo, in the card's shape: a circle or rounded square it fills, or (rectangle)
- * the whole logo in a box of its own shape. No padding and nothing behind it. No logo: the initial on the card's
+ * The card's logo, like the app's CardLogo, in the card's shape: a circle or square it fills, or (rectangle) a 2:1
+ * white plate with the whole logo inside (narrower when the space allows less). No logo: the initial on the card's
  * colour.
  */
 function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
@@ -212,10 +212,18 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
     const shape = shapeOf(card);
     if (shape !== "rect") {
       return (
-        <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={shape === "circle" ? size / 2 : Math.round(size * 0.24)} resizeMode="cover" />
+        <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={shape === "circle" ? size / 2 : Math.round(size * SQUARE_RADIUS)} resizeMode="cover" />
       );
     }
-    return <Plate uri={logo.uri} ratio={logo.ratio} w={size * Math.max(1, s.logoMaxRatio)} h={size} />;
+    const w = Math.round(size * Math.min(RECT_RATIO, Math.max(1, s.logoMaxRatio)));
+    const pad = Math.max(1, Math.round(size * 0.1));
+    return (
+      <FlexWidget
+        style={{ width: w, height: size, borderRadius: Math.round(size * RECT_RADIUS), backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}
+      >
+        <Fit uri={logo.uri} ratio={logo.ratio} w={w - pad * 2} h={size - pad * 2} />
+      </FlexWidget>
+    );
   }
   return (
     <FlexWidget
@@ -446,7 +454,7 @@ function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palet
       </FlexWidget>
     );
   }
-  const r = shapeOf(card) === "rect" ? (widgetLogo(card)?.ratio ?? 1) : 1;
+  const r = shapeOf(card) === "rect" ? RECT_RATIO : 1;
   // A wide logo gets its own width plus the same margin a round one has in the standard slot.
   const slot = Math.max(s.logoSlot, Math.round(s.logoSize * logoRatio(r, s.logoMaxRatio)) + (s.logoSlot - s.logoSize));
   return (

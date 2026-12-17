@@ -17,7 +17,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { CalendarClock, Users } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { readableOn } from "@/lib/color";
 import { fieldIcon } from "@/lib/field-icons";
@@ -35,7 +35,7 @@ import { CardLogo } from "./card-logo";
  * With `onReorder`, cards can be dragged into a new order (mouse: drag; touch: hold, then drag).
  */
 export function CardGrid({
-  cards,
+  cards: given,
   layout,
   onReorder,
 }: {
@@ -43,6 +43,17 @@ export function CardGrid({
   layout: WalletLayout;
   onReorder?: (ids: string[]) => void;
 }) {
+  // The order as shown. A drop applies here in the same frame, so the cards never slip back to their old places
+  // for a moment while the new order makes its way round through the saved preferences.
+  const [dropped, setDropped] = useState<string[] | null>(null);
+  const givenKey = given.map((c) => c.id).join();
+  useEffect(() => setDropped(null), [givenKey]);
+  const cards = useMemo(() => {
+    if (!dropped) return given;
+    const byId = new Map(given.map((c) => [c.id, c]));
+    const ordered = dropped.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    return ordered.length === given.length ? ordered : given;
+  }, [given, dropped]);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 6 } }),
@@ -71,7 +82,9 @@ export function CardGrid({
     settle();
     if (!over || active.id === over.id || !onReorder) return;
     const ids = cards.map((c) => c.id);
-    onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+    const next = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
+    setDropped(next);
+    onReorder(next);
   };
   const list = layout === "list";
 
@@ -317,10 +330,13 @@ function ListRow({ card }: { card: Card }) {
       state={{ fromWallet: true }}
       viewTransition
       onClick={(e) => startCardTransition(card.id, card.color, e.currentTarget)}
-      className="flex items-center gap-4 px-5 py-4 transition-[filter] outline-none hover:brightness-105 focus-visible:brightness-110 active:brightness-95"
+      className="flex items-center gap-3 py-4 pr-5 pl-3 transition-[filter] outline-none hover:brightness-105 focus-visible:brightness-110 active:brightness-95"
       style={{ backgroundColor: card.color, color: readableOn(card.color), ...vt.surface }}
     >
-      <CardLogo card={card} style={vt.logo} />
+      {/* Every row's logo in the same slot (a 2:1 rectangle drawn smaller, to its width), so names line up. */}
+      <div className="flex w-16 shrink-0 justify-center">
+        <CardLogo card={card} style={vt.logo} rectClassName="h-8" />
+      </div>
       <div className="min-w-0">
         <p className="w-fit max-w-full truncate text-lg leading-tight font-extrabold tracking-tight" style={vt.name}>
           {card.name}
