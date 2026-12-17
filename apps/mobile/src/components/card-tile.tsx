@@ -130,6 +130,7 @@ export function CardTile({
             </View>
             <SubLine sub={sub} fg={fg} fallback={maskNumber(card.number)} />
           </View>
+          <RowDetail card={card} fg={fg} />
         </View>
       </PressScale>
     );
@@ -302,5 +303,32 @@ function SortablePress({ scale, scaleTo = 0.97, onPress, style, children, ...a11
     >
       <Animated.View style={[style, a]}>{children}</Animated.View>
     </Sortable.Touchable>
+  );
+}
+
+/** A list row's detail at a glance (never a secret one): balance, points… first, else any other short value. */
+function RowDetail({ card, fg }: { card: LocalCard; fg: string }) {
+  const rank = (label: string) => (GLANCE.includes(label) ? GLANCE.indexOf(label) : GLANCE.length);
+  const f = card.fields
+    .filter((x) => !x.secret && x.value.trim() && x.value.length <= 24)
+    .sort((a, b) => rank(a.label) - rank(b.label))[0];
+  if (!f) return null;
+  const Icon = fieldIcon(f.label);
+  return (
+    <View
+      accessibilityLabel={`${f.label} ${f.value}`}
+      style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: hexA(fg, 0.15), borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 130, flexShrink: 0 }}
+    >
+      {Icon ? (
+        <Icon size={13} color={fg} strokeWidth={2.5} style={{ opacity: 0.8 }} />
+      ) : (
+        <T weight="bold" size={12} color={fg} style={{ opacity: 0.7 }}>
+          {f.label}
+        </T>
+      )}
+      <T weight="bold" size={13} color={fg} numberOfLines={1} style={{ flexShrink: 1 }}>
+        {f.value}
+      </T>
+    </View>
   );
 }

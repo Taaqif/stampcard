@@ -101,7 +101,9 @@ export function CardGrid({
           key={card.id}
           id={card.id}
           sortable={!!onReorder}
-          className="min-w-0 first:[&>a]:rounded-t-[1.75rem] last:[&>a]:rounded-b-[1.75rem]"
+          // Static list: the end rows' outer corners by position. Sortable: worked out live (see SortableItem).
+          className={onReorder ? "min-w-0" : "min-w-0 first:[&>a]:rounded-t-[1.75rem] last:[&>a]:rounded-b-[1.75rem]"}
+          rows={cards.length}
         >
           <ListRow card={card} />
         </Item>
@@ -139,17 +141,41 @@ export function CardGrid({
   );
 }
 
-function Item({ id, sortable, className, children }: { id: string; sortable: boolean; className: string; children: React.ReactNode }) {
+function Item({
+  id,
+  sortable,
+  className,
+  rows,
+  children,
+}: {
+  id: string;
+  sortable: boolean;
+  className: string;
+  /** List layout: how many rows, so a sortable row can round its corners from where it shows now. */
+  rows?: number;
+  children: React.ReactNode;
+}) {
   if (!sortable) return <li className={className}>{children}</li>;
   return (
-    <SortableItem id={id} className={className}>
+    <SortableItem id={id} className={className} rows={rows}>
       {children}
     </SortableItem>
   );
 }
 
-function SortableItem({ id, className, children }: { id: string; className: string; children: React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+function SortableItem({ id, className, rows, children }: { id: string; className: string; rows?: number; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, index, activeIndex, overIndex } = useSortable({ id });
+  // List rows: where this row shows right now. While a row is dragged, the others shift a place towards where it
+  // left; the row that slides into the top or bottom takes the list's rounded outer corners.
+  let at = index;
+  if (activeIndex >= 0 && overIndex >= 0 && !isDragging) {
+    if (activeIndex < index && index <= overIndex) at = index - 1;
+    else if (overIndex <= index && index < activeIndex) at = index + 1;
+  }
+  const ends =
+    rows === undefined || isDragging
+      ? null
+      : cn(at === 0 && "[&>a]:rounded-t-[1.75rem]", at === rows - 1 && "[&>a]:rounded-b-[1.75rem]");
   return (
     <li
       ref={setNodeRef}
@@ -160,7 +186,7 @@ function SortableItem({ id, className, children }: { id: string; className: stri
       role="listitem"
       // Links and logos would start the browser's own drag (a URL/image ghost) instead of ours.
       onDragStartCapture={(e) => e.preventDefault()}
-      className={cn(className, "touch-manipulation", isDragging && "relative z-10 scale-[1.03] cursor-grabbing drop-shadow-2xl")}
+      className={cn(className, ends, "touch-manipulation", isDragging && "relative z-10 scale-[1.03] cursor-grabbing drop-shadow-2xl [&>a]:!rounded-[1.75rem]")}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       {children}
@@ -337,12 +363,53 @@ function ListRow({ card }: { card: Card }) {
       <div className="flex w-16 shrink-0 justify-center">
         <CardLogo card={card} style={vt.logo} rectClassName="h-8" />
       </div>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="w-fit max-w-full truncate text-lg leading-tight font-extrabold tracking-tight" style={vt.name}>
           {card.name}
         </p>
         <Subtitle card={card} number className="text-sm" />
       </div>
+      <RowDetails card={card} />
     </Link>
+  );
+}
+
+/**
+ * A row's details at a glance (never secret ones): the usual ones (balance, points…) first, then any other short
+ * value. One on small screens, up to three on wide ones.
+ */
+export function glanceFields(card: Pick<Card, "fields">, max: number) {
+  const shown = card.fields.filter((f) => !f.secret && f.value.trim() && f.value.length <= 24);
+  const rank = (label: string) => {
+    const i = GLANCE.indexOf(label);
+    return i < 0 ? GLANCE.length : i;
+  };
+  return [...shown].sort((a, b) => rank(a.label) - rank(b.label)).slice(0, max);
+}
+
+function RowDetails({ card }: { card: Card }) {
+  const fields = glanceFields(card, 3);
+  if (!fields.length) return null;
+  return (
+    <div className="ml-2 flex shrink-0 items-center gap-1.5">
+      {fields.map((f, i) => {
+        const Icon = fieldIcon(f.label);
+        return (
+          <span
+            key={f.label}
+            title={f.label}
+            className={cn(
+              "inline-flex max-w-44 items-center gap-1.5 rounded-full bg-current/15 px-3 py-1 text-sm font-bold whitespace-nowrap",
+              i > 0 && "max-md:hidden",
+              i > 1 && "max-lg:hidden",
+            )}
+          >
+            {Icon && <Icon className="size-3.5 shrink-0 opacity-80" aria-label={f.label} />}
+            <span className={cn("opacity-70", Icon && "max-sm:hidden")}>{f.label}</span>
+            <span className="truncate">{f.value}</span>
+          </span>
+        );
+      })}
+    </div>
   );
 }

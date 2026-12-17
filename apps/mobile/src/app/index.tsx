@@ -63,6 +63,9 @@ export default function Wallet() {
   // the order as shown, switches the sort to Custom and syncs it (the widgets follow).
   const canReorder = !q.trim() && !filter && can("cardOrder", settings);
   const scroller = useAnimatedRef<Animated.ScrollView>();
+  // While dragging: the section's order as it shows now and the lifted card, so list rows round their corners by
+  // where they are (the one sliding into the top or bottom takes the outer corners; the lifted one is all round).
+  const [live, setLive] = useState<{ section: string; keys: string[]; active: string } | null>(null);
   const dropped = (key: string, moved: LocalCard[]) => {
     const shown = sections.flatMap((s) => s.cards.map((c) => c.id));
     const next = reorderWithin(shown, moved.map((c) => c.id));
@@ -234,18 +237,32 @@ export default function Wallet() {
             // Lift where it was held, not centred under the finger.
             enableActiveItemSnap={false}
             inactiveItemOpacity={1}
-            onDragStart={() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)}
-            onDragEnd={({ data }) => dropped(sec.key, data)}
-            renderItem={({ item, index }) => (
-              <CardTile
-                card={item}
-                layout={settings.layout}
-                first={index === 0}
-                last={index === sec.cards.length - 1}
-                compact={compact}
-                sortable
-              />
-            )}
+            onDragStart={({ key }) => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              if (list) setLive({ section: sec.key, keys: sec.cards.map((c) => c.id), active: key });
+            }}
+            onOrderChange={({ indexToKey }) => {
+              if (list) setLive((l) => (l && l.section === sec.key ? { ...l, keys: indexToKey } : l));
+            }}
+            onDragEnd={({ data }) => {
+              setLive(null);
+              dropped(sec.key, data);
+            }}
+            renderItem={({ item, index }) => {
+              const here = live?.section === sec.key;
+              const at = here ? live.keys.indexOf(item.id) : index;
+              const lifted = here && live.active === item.id;
+              return (
+                <CardTile
+                  card={item}
+                  layout={settings.layout}
+                  first={lifted || at === 0}
+                  last={lifted || at === sec.cards.length - 1}
+                  compact={compact}
+                  sortable
+                />
+              );
+            }}
           />
         </Animated.View>
       ))}
