@@ -87,7 +87,7 @@ export function EditCardPage() {
         submitLabel="Save changes"
         submitting={busy}
         // Favourite and archived are the card screen's own actions: saving the form never changes them.
-        onSubmit={async ({ logo, favorite: _f, archived: _a, ...values }) => {
+        onSubmit={async ({ logo, favorite: _f, ...values }) => {
           setBusy(true);
           try {
             await update.mutateAsync(values);

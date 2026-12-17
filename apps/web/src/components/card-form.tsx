@@ -35,7 +35,8 @@ const Scanner = lazy(() => import("./scanner").then((m) => ({ default: m.Scanner
 
 const NONE = "NONE";
 
-export type CardFormValues = CardInput & { logo: { file: File | null; preview: string | null; changed: boolean } };
+// Archiving is the card screen's own action, never part of saving the form.
+export type CardFormValues = Omit<CardInput, "archived"> & { logo: { file: File | null; preview: string | null; changed: boolean } };
 
 type Props = {
   initial?: Card;

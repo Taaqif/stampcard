@@ -44,7 +44,8 @@ function useInvalidate() {
 export function useCreateCard() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (input: CardInput) => (await api<{ card: Card }>("/cards", { method: "POST", body: input })).card,
+    mutationFn: async (input: Omit<CardInput, "archived"> & { archived?: boolean }) =>
+      (await api<{ card: Card }>("/cards", { method: "POST", body: input })).card,
     onSuccess: invalidate,
   });
 }
