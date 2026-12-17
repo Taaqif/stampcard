@@ -9,6 +9,7 @@ WORKDIR /repo
 # ---- build: install all deps, build web + server ----
 FROM base AS build
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc tsconfig.base.json ./
+COPY patches ./patches
 COPY packages/shared/package.json packages/shared/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/

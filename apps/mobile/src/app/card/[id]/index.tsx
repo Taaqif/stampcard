@@ -3,7 +3,7 @@ import * as Brightness from "expo-brightness";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -85,6 +85,24 @@ export default function CardScreen() {
   useEffect(() => {
     if (id) markUsed(id);
   }, [id]);
+
+  // Opened from a widget or a link over other screens (another card, settings…): drop them, so the stack is just
+  // the wallet and this card, and closing it goes home. (From a wallet tile it already is.)
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (origin) return;
+    const nav = navigation as unknown as {
+      getState(): { routes: { name: string; key: string }[] } | undefined;
+      reset(state: object): void;
+    };
+    const st = nav.getState();
+    if (!st || st.routes.length <= 2) return;
+    const me = st.routes[st.routes.length - 1]!;
+    const home = st.routes.find((r) => r.name === "index") ?? { name: "index" };
+    nav.reset({ ...st, index: 1, routes: [home, me] });
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Measure where the logo and title land, then run the morph from the tile. Measured again whenever either moves
   // (a wide logo widens once its image has loaded, which pushes the name along): the morph always ends exactly

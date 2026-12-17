@@ -115,7 +115,9 @@ function Picker({ widgetInfo, renderWidget, setResult }: WidgetConfigurationScre
               alignItems: "center",
               gap: 14,
               padding: 14,
-              borderRadius: 18,
+              paddingRight: 24,
+              // A pill, like the rows in the Wallet widget.
+              borderRadius: 999,
               backgroundColor: item.color,
               transform: [{ scale: pressed ? 0.98 : 1 }],
             })}

@@ -1,0 +1,207 @@
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
+index df7e6a63f04000f08bd0260b8c059c62eefca764..a9113c2ba475236b46dcd2f9db0734b7b67358b5 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
+@@ -118,8 +118,13 @@ public class RNWidget {
+         }
+         addCollectionViews(widgetId, remoteWidgetView, widgetWithViews, lightImageNames, darkImageNames);
+ 
+-        AppWidgetManager.getInstance(appContext)
+-            .updateAppWidget(widgetId, remoteWidgetView);
++        AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
++        manager.updateAppWidget(widgetId, remoteWidgetView);
++        // The lists keep their adapter across updates: tell them their items changed.
++        int collectionCount = Math.min(widgetWithViews.getCollectionViews().size(), RNWidgetCollectionService.MAX_COLLECTION_WIDGETS);
++        for (int i = 0; i < collectionCount; i++) {
++            manager.notifyAppWidgetViewDataChanged(widgetId, lists[i]);
++        }
+     }
+ 
+     public WritableMap createPreview(int width, int height) throws Exception {
+@@ -257,6 +262,8 @@ public class RNWidget {
+ 
+         ViewGroup rootView = (ViewGroup) widgetWithViews.getRootView();
+         List<CollectionView> collectionViews = widgetWithViews.getCollectionViews();
++        // A list kept as a stable view would outlive a redraw that has none: hide the container then.
++        remoteWidgetView.setViewVisibility(R.id.rn_widget_collection_container, collectionViews.isEmpty() ? View.GONE : View.VISIBLE);
+ 
+         for (int i = 0; i < Math.min(collectionViews.size(), RNWidgetCollectionService.MAX_COLLECTION_WIDGETS); i++) {
+             CollectionView collectionView = collectionViews.get(i);
+@@ -291,7 +298,13 @@ public class RNWidget {
+ 
+         collectionRemoteView.setPendingIntentTemplate(lists[collectionId], collectionPendingIntentTemplate);
+ 
+-        remoteWidgetView.addView(R.id.rn_widget_collection_container, collectionRemoteView);
++        // Stable views (Android 12+): when the widget is redrawn the host reapplies onto the same ListView instead of
++        // replacing it, so its scroll position survives (e.g. tapping an item that redraws the widget).
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++            remoteWidgetView.addStableView(R.id.rn_widget_collection_container, collectionRemoteView, collectionId + 1);
++        } else {
++            remoteWidgetView.addView(R.id.rn_widget_collection_container, collectionRemoteView);
++        }
+         remoteWidgetView.setRemoteAdapter(lists[collectionId], remoteAdapterIntent);
+     }
+ 
+@@ -302,9 +315,17 @@ public class RNWidget {
+         intent.putExtra("widgetName", widgetName);
+         intent.putExtra("collectionId", collectionId);
+         intent.putExtra("collectionSize", collectionItems.size());
+-        // Needed for creating a new ListRemoteViewsFactory when re-rendering widget
+-        intent.putExtra("random", Math.random());
+-        intent.setData(Uri.parse(intent.toUri(Intent.URI_INTENT_SCHEME)));
++        // One adapter per widget list (no per-render random): the host keeps the same adapter, and so the scroll
++        // position, across redraws. The items are stored (RNWidgetCollectionService.saveItems) and the factory reads
++        // them from there; notifyAppWidgetViewDataChanged after each update makes it reload.
++        intent.setData(
++            new Uri.Builder()
++                .scheme("rnwidget-collection")
++                .authority(appContext.getPackageName())
++                .appendPath(Integer.toString(widgetId))
++                .appendPath(Integer.toString(collectionId))
++                .build()
++        );
+ 
+         ArrayList<Bundle> collectionItemsBundle = new ArrayList<>();
+         for (int i = 0; i < collectionItems.size(); i++) {
+@@ -351,6 +372,7 @@ public class RNWidget {
+             bundle.putParcelableArrayList("clickableAreas", clickableAreas);
+         }
+         intent.putParcelableArrayListExtra("collectionItems", collectionItemsBundle);
++        RNWidgetCollectionService.saveItems(appContext, widgetId, collectionId, collectionItemsBundle);
+ 
+         return intent;
+     }
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java
+index 7b896b44c29071337423dcba54983f5ed1e7555d..07f7f779489ff693be977df9334a9c11f4b52967 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java
+@@ -17,8 +17,15 @@ import androidx.annotation.RequiresApi;
+ import com.facebook.react.bridge.ReactApplicationContext;
+ import com.reactnativeandroidwidget.builder.CollectionViewItem;
+ 
++import android.os.Parcel;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FileOutputStream;
+ import java.util.ArrayList;
++import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ 
+ public class RNWidgetCollectionService extends RemoteViewsService {
+     public static final int MAX_COLLECTION_WIDGETS = 2;
+@@ -34,6 +41,63 @@ public class RNWidgetCollectionService extends RemoteViewsService {
+         return imageNames;
+     }
+ 
++    // The latest items of each widget list. The list's adapter (and its factory) lives across redraws, so the
++    // factory reads its items from here, not from the intent it was created with. Kept on disk as well, for when
++    // the process was restarted since the last render.
++    private static final Map<String, ArrayList<Bundle>> latestItems = new HashMap<>();
++
++    private static File itemsFile(Context context, int widgetId, int collectionId) {
++        return new File(new File(context.getFilesDir(), "rn_widget_collections"), widgetId + "_" + collectionId + ".bin");
++    }
++
++    static synchronized void saveItems(Context context, int widgetId, int collectionId, ArrayList<Bundle> items) {
++        latestItems.put(widgetId + "_" + collectionId, items);
++        Parcel parcel = Parcel.obtain();
++        try {
++            Bundle wrapper = new Bundle();
++            wrapper.putParcelableArrayList("items", items);
++            parcel.writeBundle(wrapper);
++            File file = itemsFile(context, widgetId, collectionId);
++            File dir = file.getParentFile();
++            if (dir != null && !dir.isDirectory()) dir.mkdirs();
++            try (FileOutputStream out = new FileOutputStream(file)) {
++                out.write(parcel.marshall());
++            }
++        } catch (Exception ignored) {
++            // In memory still works; a cold start falls back to the intent's items.
++        } finally {
++            parcel.recycle();
++        }
++    }
++
++    static synchronized ArrayList<Bundle> loadItems(Context context, int widgetId, int collectionId) {
++        String key = widgetId + "_" + collectionId;
++        ArrayList<Bundle> items = latestItems.get(key);
++        if (items != null) return items;
++        File file = itemsFile(context, widgetId, collectionId);
++        if (!file.isFile()) return null;
++        Parcel parcel = Parcel.obtain();
++        try (FileInputStream in = new FileInputStream(file)) {
++            byte[] bytes = new byte[(int) file.length()];
++            int read = 0;
++            while (read < bytes.length) {
++                int n = in.read(bytes, read, bytes.length - read);
++                if (n < 0) break;
++                read += n;
++            }
++            parcel.unmarshall(bytes, 0, read);
++            parcel.setDataPosition(0);
++            Bundle wrapper = parcel.readBundle(RNWidgetCollectionService.class.getClassLoader());
++            items = wrapper == null ? null : wrapper.getParcelableArrayList("items");
++            if (items != null) latestItems.put(key, items);
++            return items;
++        } catch (Exception e) {
++            return null;
++        } finally {
++            parcel.recycle();
++        }
++    }
++
+     private static String getImagePrefix(int widgetId, int collectionId, int position, String mode) {
+         return "widget_" + widgetId + "_mode_" + mode + "_collection_" + collectionId + "_" + position;
+     }
+@@ -45,8 +109,8 @@ public class RNWidgetCollectionService extends RemoteViewsService {
+ }
+ 
+ class ListRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
+-    private final int mCount;
+-    private final List<Bundle> mCollectionItems;
++    private int mCount;
++    private List<Bundle> mCollectionItems;
+ 
+     private final Context mContext;
+     private final int mAppWidgetId;
+@@ -60,6 +124,16 @@ class ListRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
+         mCount = intent.getIntExtra("collectionSize", 0);
+         mCollectionItems = intent.getParcelableArrayListExtra("collectionItems");
+         widgetName = intent.getStringExtra("widgetName");
++        reload();
++    }
++
++    /** Take the latest stored items (the widget may have been redrawn since this factory was made). */
++    private void reload() {
++        ArrayList<Bundle> items = RNWidgetCollectionService.loadItems(mContext, mAppWidgetId, mCollectionId);
++        if (items != null) {
++            mCollectionItems = items;
++            mCount = items.size();
++        }
+     }
+ 
+     public void onCreate() {
+@@ -69,10 +143,14 @@ class ListRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
+     }
+ 
+     public int getCount() {
++        reload();
+         return mCount;
+     }
+ 
+     public RemoteViews getViewAt(int position) {
++        if (mCollectionItems == null || position >= mCollectionItems.size()) {
++            return getLoadingView();
++        }
+         Bundle bundle = mCollectionItems.get(position);
+ 
+         RemoteViews listItemView = new RemoteViews(mContext.getPackageName(), R.layout.rn_widget_list_item);
+@@ -204,5 +282,6 @@ class ListRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
+     }
+ 
+     public void onDataSetChanged() {
++        reload();
+     }
+ }
