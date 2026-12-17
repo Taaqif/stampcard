@@ -155,8 +155,9 @@ async function syncOnce(fullOverride = false) {
 }
 
 /**
- * The custom card order lives in the account's preferences, shared with the web and other phones: send ours when it
- * changed here, else take the server's when it is newer. The server keeps whichever change is newest.
+ * The custom card order lives in the account's preferences, shared with the web and other phones. Changed here:
+ * send it. Either way, take what the server then holds: it decides which change is newest (with its own clock, so a
+ * phone whose clock runs fast can't pin its order or miss newer ones).
  */
 async function syncOrder(url: string) {
   if (!can("cardOrder")) return;
@@ -168,13 +169,15 @@ async function syncOrder(url: string) {
       })
     : await api<{ user: User }>(url, "/auth/me");
   const theirs: Partial<UserPreferences> = res.user.preferences ?? {};
-  const now = getSettings().cardOrder;
-  if (now !== mine) return; // reordered again meanwhile: the next sync sends that
-  const newer = !!theirs.cardOrderAt && (!now.at || theirs.cardOrderAt > now.at);
-  if (newer) {
-    updateSettings({ cardOrder: { ids: theirs.cardOrder ?? [], at: theirs.cardOrderAt ?? null, dirty: false } });
-    if (getSettings().sort === "custom") void import("@/widgets/refresh").then((m) => m.refreshWidgets());
-  } else if (mine.dirty) updateSettings({ cardOrder: { ...mine, dirty: false } });
+  if (getSettings().cardOrder !== mine) return; // reordered again meanwhile: the next sync sends that
+  const ids = theirs.cardOrder ?? [];
+  const at = theirs.cardOrderAt ?? null;
+  // Nothing on the server yet (and nothing sent): keep the phone's own.
+  if (!at && !mine.dirty) return;
+  const same = !mine.dirty && mine.at === at && mine.ids.join() === ids.join();
+  if (same) return;
+  updateSettings({ cardOrder: { ids, at, dirty: false } });
+  if (mine.ids.join() !== ids.join() && getSettings().sort === "custom") void import("@/widgets/refresh").then((m) => m.refreshWidgets());
 }
 
 function applyServerCard(c: Card) {

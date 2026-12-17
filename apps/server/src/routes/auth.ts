@@ -103,11 +103,18 @@ export const authRoutes = new Hono<AppEnv>()
     const patch = userPreferencesPatch.parse(await c.req.json());
     const current = userPreferences.parse(user.preferences ?? {});
     // The custom order: the newest change wins (a phone syncing an older order after the web changed it is ignored).
-    if (patch.cardOrder && current.cardOrderAt && patch.cardOrderAt && patch.cardOrderAt < current.cardOrderAt) {
-      delete patch.cardOrder;
-      delete patch.cardOrderAt;
+    // Times past the server's clock count as now: a device with its clock ahead must not pin its order forever.
+    if (patch.cardOrder) {
+      const now = new Date().toISOString();
+      const at = (t: string | null | undefined) => (t ? new Date(t).toISOString() : null);
+      const clamp = (t: string | null) => (t && t > now ? now : t);
+      const incoming = clamp(at(patch.cardOrderAt)) ?? now;
+      const stored = clamp(at(current.cardOrderAt));
+      if (stored && incoming < stored) {
+        delete patch.cardOrder;
+        delete patch.cardOrderAt;
+      } else patch.cardOrderAt = incoming;
     }
-    if (patch.cardOrder && !patch.cardOrderAt) patch.cardOrderAt = new Date().toISOString();
     const preferences = { ...current, ...patch };
     const [updated] = await db
       .update(schema.users)
