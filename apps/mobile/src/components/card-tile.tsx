@@ -1,14 +1,14 @@
 import { BARCODE_2D, expiryStatus, readableOn, type WalletLayout } from "@stampcard/shared";
 import { router } from "expo-router";
 import { CalendarClock, Users } from "lucide-react-native";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { View, type ViewStyle } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Sortable from "react-native-sortables";
 import type { LocalCard } from "@/lib/cards";
 import { fieldIcon } from "@/lib/field-icons";
 import { RADIUS, useTheme } from "@/lib/theme";
-import { type Corners, measure, setOrigin, unscale, useOpenCard, type ViewRef } from "@/lib/transition";
+import { type Corners, measure, type Origin, registerTile, setOrigin, unscale, useOpenCard, type ViewRef } from "@/lib/transition";
 import { Barcode } from "./barcode";
 import { hexA, PressScale } from "./buttons";
 import { CardLogo } from "./card-logo";
@@ -38,23 +38,27 @@ function useOpen(card: LocalCard, corners: Corners, inset: number, nameSize: num
   const logo = useRef<ViewRef>(null);
   const name = useRef<ViewRef>(null);
   const scale = useSharedValue(1);
-  const open = async () => {
+  const where = async (): Promise<Origin | null> => {
     const [b, l, n] = await Promise.all([measure(box), measure(logo), measure(name)]);
-    if (!b) {
-      setOrigin(null);
-    } else {
-      // Measured mid press-spring: map everything back to the tile's resting size.
-      const s = scale.value;
-      const rest = unscale(b, b, s)!;
-      setOrigin({
-        id: card.id,
-        box: { x: rest.x - inset, y: rest.y - inset, width: rest.width + inset * 2, height: rest.height + inset * 2 },
-        radius: corners,
-        logo: unscale(l, b, s),
-        name: unscale(n, b, s),
-        nameSize,
-      });
-    }
+    if (!b) return null;
+    // Measured mid press-spring: map everything back to the tile's resting size.
+    const s = scale.value;
+    const rest = unscale(b, b, s)!;
+    return {
+      id: card.id,
+      box: { x: rest.x - inset, y: rest.y - inset, width: rest.width + inset * 2, height: rest.height + inset * 2 },
+      radius: corners,
+      logo: unscale(l, b, s),
+      name: unscale(n, b, s),
+      nameSize,
+    };
+  };
+  // The latest `where` (corners change with the tile's place in a list), for the closing card to find this tile.
+  const latest = useRef(where);
+  latest.current = where;
+  useEffect(() => registerTile(card.id, () => latest.current()), [card.id]);
+  const open = async () => {
+    setOrigin(await where());
     router.push(`/card/${card.id}`);
   };
   return { box, logo, name, scale, open };

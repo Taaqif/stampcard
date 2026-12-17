@@ -31,7 +31,7 @@ import { T } from "@/components/text";
 import { markUsed, setArchived, toggleFavorite, useCard } from "@/lib/cards";
 import { can } from "@/lib/settings";
 import { RADIUS } from "@/lib/theme";
-import { measure, peekOrigin, type Rect, setOpenCard, type ViewRef } from "@/lib/transition";
+import { measure, peekOrigin, type Rect, remeasureTile, setOpenCard, type ViewRef } from "@/lib/transition";
 
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 const OPEN_MS = 280;
@@ -47,7 +47,9 @@ export default function CardScreen() {
   const card = useCard(id);
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const origin = useRef(peekOrigin(id)).current;
+  // The tile it grew from. Measured again on close: the tile may have moved meanwhile (favourited, re-sorted).
+  const [origin, setOriginNow] = useState(() => peekOrigin(id));
+  const hasOrigin = !!origin;
   useKeepAwake();
 
   // 0 = still the wallet tile, 1 = the open card.
@@ -142,18 +144,31 @@ export default function CardScreen() {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    // From a pull: let go of it in step with the card shrinking back to its tile.
-    pull.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
-    p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
-    // Leave on a plain timer once the shrink has run. Not from the animation's finish callback: that runs on the UI
-    // thread, also when an animation is cancelled (as the screen is torn down), and calling into navigation from
-    // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
-    setTimeout(() => {
+    const shrink = () => {
+      // From a pull: let go of it in step with the card shrinking back to its tile.
+      pull.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
+      p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
+      // Leave on a plain timer once the shrink has run. Not from the animation's finish callback: that runs on the UI
+      // thread, also when an animation is cancelled (as the screen is torn down), and calling into navigation from
+      // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
+      setTimeout(() => {
+        if (!mounted.current) return;
+        if (router.canGoBack()) router.back();
+        else router.replace("/");
+      }, CLOSE_MS + 16);
+    };
+    if (!origin) return shrink();
+    // Back to where the tile is now. Gone from the list, or scrolled out of sight: close like a card opened from a
+    // widget (slide away) rather than flying to a stale spot.
+    void remeasureTile(id).then((now) => {
       if (!mounted.current) return;
-      if (router.canGoBack()) router.back();
-      else router.replace("/");
-    }, CLOSE_MS + 16);
-  }, [p, pull]);
+      const seen = !!now && now.box.width > 0 && now.box.y + now.box.height > 0 && now.box.y < H;
+      if (seen && same(now.box, origin.box) && now.radius.tl === origin.radius.tl && now.radius.bl === origin.radius.bl) return shrink();
+      setOriginNow(seen ? now : null);
+      // Let the new end point reach the animated styles before shrinking towards it.
+      requestAnimationFrame(() => requestAnimationFrame(shrink));
+    });
+  }, [p, pull, origin, id, H]);
 
   // The pull gets harder the further it goes and never passes PULL_MAX (about half the screen). Far enough
   // (CLOSE_AT) or quick enough (a flick) closes the card on release; otherwise it springs back.
@@ -209,10 +224,10 @@ export default function CardScreen() {
   const corners = origin?.radius ?? { tl: 0, tr: 0, bl: 0, br: 0 };
   // Hide the wallet tile underneath while this copy of it is on screen.
   useEffect(() => {
-    if (!origin) return;
+    if (!hasOrigin) return;
     setOpenCard(id);
     return () => setOpenCard(null);
-  }, [id, origin]);
+  }, [id, hasOrigin]);
   const surface = useAnimatedStyle(() => ({
     left: interpolate(p.value, [0, 1], [box.x, 0]),
     top: interpolate(p.value, [0, 1], [box.y, 0]),

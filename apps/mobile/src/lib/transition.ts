@@ -60,3 +60,17 @@ export const useOpenCard = () =>
     (l) => (listeners.add(l), () => void listeners.delete(l)),
     () => openId,
   );
+
+/**
+ * Each card's tile, as it is now: tiles register how to measure themselves, so a closing card can shrink back to
+ * where its tile is *now* (it may have moved while the card was open: favourited, re-sorted, synced).
+ */
+const tiles = new Map<string, () => Promise<Origin | null>>();
+export function registerTile(id: string, measureTile: () => Promise<Origin | null>) {
+  tiles.set(id, measureTile);
+  return () => {
+    if (tiles.get(id) === measureTile) tiles.delete(id);
+  };
+}
+/** Where this card's tile is now (null: not in the list any more). */
+export const remeasureTile = (id: string) => tiles.get(id)?.() ?? Promise.resolve(null);
