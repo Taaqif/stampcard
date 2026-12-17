@@ -17,7 +17,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { CalendarClock, Users } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { readableOn } from "@/lib/color";
 import { fieldIcon } from "@/lib/field-icons";
@@ -47,22 +47,31 @@ export function CardGrid({
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 6 } }),
   );
-  // Letting go of a drag must not open the card under the pointer: the click that follows the drop is swallowed.
-  // Set from the drag's start and kept a moment after it ends (the click can arrive after the drop has settled).
-  const dragged = useRef(false);
-  const settle = () => setTimeout(() => (dragged.current = false), 300);
+  // Letting go of a drag must not open the card under the pointer. The click that follows the drop is swallowed by
+  // a native listener on the window (capture phase), from the drag's start until a moment after the drop: React's
+  // own handlers can miss it (the link is being moved by the reorder right then), and the browser would then follow
+  // the link as a full page load, cancelling the order being saved.
+  const unblock = useRef<(() => void) | null>(null);
+  const onDragStart = () => {
+    unblock.current?.();
+    const block = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("click", block, true);
+    unblock.current = () => window.removeEventListener("click", block, true);
+  };
+  const settle = () => {
+    const done = unblock.current;
+    unblock.current = null;
+    setTimeout(() => done?.(), 300);
+  };
+  useEffect(() => () => unblock.current?.(), []);
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     settle();
     if (!over || active.id === over.id || !onReorder) return;
     const ids = cards.map((c) => c.id);
     onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
-  };
-  const guard = (e: React.MouseEvent) => {
-    if (dragged.current) {
-      dragged.current = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }
   };
   const list = layout === "list";
 
@@ -70,7 +79,6 @@ export function CardGrid({
     // Dark mode: a faint light hairline round the list and between rows, so near-black cards don't melt
     // into the page (the shadow/black ring that does this in light mode is invisible on dark).
     <ul
-      onClickCapture={guard}
       className="rounded-[1.75rem] shadow-xl shadow-black/10 ring-1 ring-black/5 dark:divide-y dark:divide-white/[0.06] dark:ring-white/10"
     >
       {cards.map((card) => (
@@ -88,7 +96,6 @@ export function CardGrid({
     </ul>
   ) : (
     <ul
-      onClickCapture={guard}
       className={cn(
         "grid gap-2.5 sm:gap-4",
         // Two columns on phones (compact tiles), one only on very narrow screens, three on desktop.
@@ -108,7 +115,7 @@ export function CardGrid({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragStart={() => (dragged.current = true)}
+      onDragStart={onDragStart}
       onDragCancel={settle}
       onDragEnd={onDragEnd}
     >
