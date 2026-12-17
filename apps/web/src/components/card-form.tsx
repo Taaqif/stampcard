@@ -47,6 +47,9 @@ type Props = {
   onSubmit: (values: CardFormValues) => void;
 };
 
+/** The form's id: a Save button outside it (the page header) submits it with form={CARD_FORM_ID}. */
+export const CARD_FORM_ID = "card-form";
+
 export function CardForm({ initial, canShare, submitLabel, submitting, startWithScanner, onSubmit }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
   const [number, setNumber] = useState(initial?.number ?? "");
@@ -238,7 +241,7 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10 lg:space-y-0">
+    <form id={CARD_FORM_ID} onSubmit={submit} className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10 lg:space-y-0">
       {scanning && (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-black" />}>
           <Scanner

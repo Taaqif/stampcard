@@ -2,7 +2,9 @@ import { KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { Barcode } from "@/components/barcode";
 import { BrandMark } from "@/components/brand";
+import { readableOn } from "@/lib/color";
 import { FullPageSpinner } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -134,25 +136,48 @@ export function LoginPage() {
   );
 }
 
+/** The art beside the form: the card list as it looks today, with one card open over it. */
 const DEMO = [
-  { name: "Corner Coffee", color: "#0a0a0a" },
-  { name: "Green Grocer", color: "#00704a" },
-  { name: "Sunny Bakery", color: "#f5c518", dark: true },
-  { name: "Red Rooster", color: "#e4002b" },
-  { name: "Blue Lagoon Swim", color: "#006491" },
+  { name: "Corner Coffee", number: "2601", color: "#F27655" },
+  { name: "Green Grocer", number: "4516", color: "#00704a" },
+  { name: "Sunny Bakery", number: "3641", color: "#f5c518" },
+  { name: "Red Rooster", number: "0438", color: "#e4002b" },
+  { name: "Blue Lagoon Swim", number: "5118", color: "#006491" },
 ];
 
 function DecorativeStack() {
+  const open = DEMO[1]!;
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-16">
-      <ul className="w-full max-w-md -rotate-6 overflow-hidden rounded-[2rem] shadow-2xl shadow-black/50">
-        {DEMO.map((d) => (
-          <li key={d.name} className="flex items-center gap-4 px-6 py-5" style={{ backgroundColor: d.color, color: d.dark ? "#0a0a0a" : "#fff" }}>
-            <span className="grid size-12 place-items-center rounded-full border-2 border-current text-xl font-black">{d.name[0]}</span>
-            <span className="text-xl font-extrabold tracking-tight">{d.name}</span>
-          </li>
-        ))}
-      </ul>
+    <div aria-hidden className="absolute inset-0 flex items-center justify-center p-16">
+      <div className="relative w-full max-w-md">
+        <ul className="-rotate-6 overflow-hidden rounded-[1.75rem] shadow-2xl ring-1 shadow-black/60 ring-white/10 divide-y divide-white/[0.06]">
+          {DEMO.map((d) => (
+            <li key={d.name} className="flex items-center gap-3 py-4 pr-5 pl-3" style={{ backgroundColor: d.color, color: readableOn(d.color) }}>
+              <span className="flex w-16 shrink-0 justify-center">
+                <span className="grid size-12 place-items-center rounded-full border-2 border-current text-xl font-black">{d.name[0]}</span>
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-lg leading-tight font-extrabold tracking-tight">{d.name}</span>
+                <span className="block font-mono text-sm font-bold opacity-80">•••• {d.number}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {/* One card open, its barcode ready at the till. */}
+        <div
+          className="absolute -right-10 -bottom-16 w-64 rotate-3 overflow-hidden rounded-[1.75rem] shadow-2xl ring-1 shadow-black/60 ring-white/10"
+          style={{ backgroundColor: open.color, color: readableOn(open.color) }}
+        >
+          <div className="flex items-center gap-3 px-5 pt-5 pb-4">
+            <span className="grid size-9 place-items-center rounded-full border-2 border-current text-base font-black">{open.name[0]}</span>
+            <span className="text-lg font-black tracking-tighter">{open.name}</span>
+          </div>
+          <div className="rounded-t-[1.5rem] bg-white px-5 pt-5 pb-4 text-neutral-950">
+            <Barcode format="CODE_128" value={`4271 0039 ${open.number}`} className="[&>svg]:h-16" />
+            <p className="mt-2 text-center font-mono text-sm font-bold tracking-wider">4271 0039 {open.number}</p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

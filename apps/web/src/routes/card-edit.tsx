@@ -1,8 +1,8 @@
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { FullPageSpinner, Page, PageHeader } from "@/components/app-shell";
-import { CardForm } from "@/components/card-form";
+import { CARD_FORM_ID, CardForm } from "@/components/card-form";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,7 +34,10 @@ export function NewCardPage() {
       <PageHeader
         title="Add card"
         back={() => (location.key !== "default" ? navigate(-1) : navigate("/", { replace: true }))}
-      />
+        sticky
+      >
+        <SaveButton busy={busy} label="Add" />
+      </PageHeader>
       <CardForm
         canShare={!!me.householdId}
         submitLabel="Add card"
@@ -80,7 +83,10 @@ export function EditCardPage() {
         title="Edit card"
         // Back goes to the wallet. If we came wallet → card → edit, pop both instead of pushing (no loops).
         back={() => (editState?.cardFromWallet ? navigate(-2) : navigate("/", { replace: true }))}
-      />
+        sticky
+      >
+        <SaveButton busy={busy} label="Save" />
+      </PageHeader>
       <CardForm
         initial={card}
         canShare={!!me.householdId}
@@ -156,5 +162,14 @@ export function EditCardPage() {
         </AlertDialogContent>
       </AlertDialog>
     </Page>
+  );
+}
+
+/** Save, pinned in the header (like the app's tick): submits the card form from outside it. */
+function SaveButton({ busy, label }: { busy: boolean; label: string }) {
+  return (
+    <Button type="submit" form={CARD_FORM_ID} disabled={busy} className="h-11 rounded-full px-5 font-bold">
+      <Check strokeWidth={3} /> {busy ? "Saving…" : label}
+    </Button>
   );
 }

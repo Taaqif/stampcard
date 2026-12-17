@@ -128,10 +128,12 @@ type PageHeaderProps = {
   back?: boolean | (() => void);
   /** Element before the title (e.g. the profile menu on the home screen). */
   leading?: React.ReactNode;
+  /** Stay at the top while the page scrolls (forms: their Save button stays in reach). */
+  sticky?: boolean;
   children?: React.ReactNode;
 };
 
-export function PageHeader({ title, back, leading, children }: PageHeaderProps) {
+export function PageHeader({ title, back, leading, sticky, children }: PageHeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const goBack =
@@ -139,7 +141,14 @@ export function PageHeader({ title, back, leading, children }: PageHeaderProps) 
       ? back
       : () => (location.key !== "default" ? navigate(-1) : navigate("/", { replace: true }));
   return (
-    <div className="flex items-center justify-between gap-3 pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] pb-6">
+    <div
+      className={cn(
+        "flex items-center justify-between gap-3 pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] pb-6",
+        // Solid, in the page's own colour (the shell's bg-muted/50 over the background, made opaque), full width of
+        // the page's padding, so the form scrolls away behind it with no band showing.
+        sticky && "sticky top-0 z-20 -mx-4 bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-background))] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4 sm:-mx-6 sm:px-6",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-3">
         {back && (
           <Button
