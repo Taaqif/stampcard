@@ -38,7 +38,8 @@ export const WIDGET_STYLE = {
   /** Widget corners: matches One UI's widget stack (52px at 450dpi). Keep equal to bleedTopRadius and cardRadius. */
   radius: 18.5,
   pad: 7,
-  /** Space between the barcode panel and the card list. */
+  /** Space between the barcode panel and the card list (the Wallet widget measures it from the panel, coloured
+   * edge included, and matches it to bottomPad). */
   gap: 20,
   /**
    * Space under the card list. In a widget stack the launcher draws its page dots over the bottom edge of the
@@ -657,7 +658,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
       : Number(s.columns) || 2;
   const fits = Math.max(1, Math.floor((width - s.pad * 2 + s.rowGap) / (s.minTileWidth + s.rowGap)));
   const cols = width >= 250 ? Math.min(want, fits) : 1;
-  const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
+  // Barcode panel to list = list to the widget's bottom: the coloured edge under the panel counts towards it.
+  const gap = Math.max(4, s.bottomPad - fw);
+  const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + gap : 0);
   // Room for the barcode panel once the list, the header and the padding (or the coloured block's border) are out.
   const below = (r: number) => (r ? s.bottomPad : s.pad);
   const codeH = (r: number, head: number) =>
@@ -707,9 +710,9 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   const list = !rows
     ? null
     : grid.length > rows ? (
-        <ListWidget style={{ width: "match_parent", height: listH(rows) - s.gap, marginTop: s.gap }}>{rowItems}</ListWidget>
+        <ListWidget style={{ width: "match_parent", height: listH(rows) - gap, marginTop: gap }}>{rowItems}</ListWidget>
       ) : (
-        <FlexWidget style={{ width: "match_parent", marginTop: s.gap }}>{rowItems}</FlexWidget>
+        <FlexWidget style={{ width: "match_parent", marginTop: gap }}>{rowItems}</FlexWidget>
       );
 
   if (bleed) {
