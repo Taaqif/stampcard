@@ -199,7 +199,7 @@ const isWordmark = (card: LocalCard, s: WidgetStyle) =>
  * box it fills too (narrower when the space allows less). Each crops what doesn't fit. No logo: the initial on the
  * card's colour.
  */
-function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
+function Logo({ card, size, s, pill }: { card: LocalCard; size: number; s: WidgetStyle; /** Inside a pill tile: a rectangle takes the pill's shape (its corners would poke past the tile's curves). */ pill?: boolean }) {
   const logo = widgetLogo(card);
   if (logo) {
     const shape = shapeOf(card);
@@ -209,7 +209,7 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
       );
     }
     const w = Math.round(size * Math.min(RECT_RATIO, Math.max(1, s.logoMaxRatio)));
-    return <ImageWidget image={logo.uri} imageWidth={w} imageHeight={size} radius={Math.round(size * RECT_RADIUS)} resizeMode="cover" />;
+    return <ImageWidget image={logo.uri} imageWidth={w} imageHeight={size} radius={pill ? size / 2 : Math.round(size * RECT_RADIUS)} resizeMode="cover" />;
   }
   return (
     <FlexWidget
@@ -468,11 +468,13 @@ function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palet
  */
 function Tile({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle; width: number }) {
   const radius = Math.min(s.rowRadius, s.rowHeight / 2);
-  const inset = s.wordmarkInset;
+  // On a card-coloured widget the shown card's own tile would vanish into it: outline in the widget's text colour.
+  // The logo moves in by the ring's width, so the ring isn't drawn over.
+  const RING = 2.5;
+  const ring = on ? { borderWidth: RING, borderColor: hex(p.fg) } : {};
+  const inset = s.wordmarkInset + (on ? Math.ceil(RING) : 0);
   const size = s.rowHeight - inset * 2;
   const fg = readableOn(card.color);
-  // On a card-coloured widget the shown card's own tile would vanish into it: outline in the widget's text colour.
-  const ring = on ? { borderWidth: 2.5, borderColor: hex(p.fg) } : {};
   return (
     <FlexWidget
       clickAction={SELECT}
@@ -489,7 +491,7 @@ function Tile({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Pale
       }}
     >
       {widgetLogo(card) ? (
-        <Logo card={card} size={size} s={{ ...s, logoMaxRatio: Math.max(1, (width - inset * 2) / size) }} />
+        <Logo card={card} size={size} s={{ ...s, logoMaxRatio: Math.max(1, (width - inset * 2) / size) }} pill />
       ) : (
         <FlexWidget style={{ width: width - 16, alignItems: "center" }}>
           <TextWidget text={card.name} maxLines={1} truncate="END" style={{ fontSize: 13, fontFamily: F.bold, color: hex(fg) }} />

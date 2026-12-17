@@ -218,6 +218,8 @@ struct LogoBadge: View {
   let card: WidgetCard
   let size: CGFloat
   var maxRatio: CGFloat = 3
+  /// Inside a capsule tile: a rectangle takes the capsule's shape (its corners would poke past the tile's ends).
+  var pill = false
 
   var body: some View {
     if let image = Store.logo(card) {
@@ -239,7 +241,7 @@ struct LogoBadge: View {
           .resizable()
           .scaledToFill()
           .frame(width: w, height: size)
-          .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+          .clipShape(RoundedRectangle(cornerRadius: pill ? size / 2 : size * 0.22, style: .continuous))
       } else {
         // A box exactly the logo's shape, nothing behind it: white there showed round the edges as a ring.
         let ratio = CGFloat(max(card.logoRatio ?? 1, 0.1))
@@ -376,7 +378,7 @@ struct CardTile: View {
     Button(intent: ShowCardIntent(cardId: card.id)) {
       Group {
         if card.logo != nil {
-          LogoBadge(card: card, size: L.rowHeight - L.tileInset * 2, maxRatio: 4)
+          LogoBadge(card: card, size: L.rowHeight - L.tileInset * 2, maxRatio: 4, pill: true)
         } else {
           Text(card.name)
             .font(.system(size: 13, weight: .bold))
