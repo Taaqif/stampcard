@@ -41,7 +41,7 @@ export const knownLogoRatio = (src: string | null | undefined) => (src ? ratios.
 
 /**
  * A logo image in a shape: the given one, or the best guess (see guessLogoShape). Circle and square are filled by
- * the logo; the rectangle is a 2:1 white plate with the whole logo fitted inside.
+ * the logo, and so is the rectangle (a 2:1 box): every shape is filled, cropping what doesn't fit.
  */
 export function LogoImage({
   src,
@@ -75,14 +75,8 @@ export function LogoImage({
       loading="lazy"
       style={{
         ...(drawn === "rect"
-          ? {
-              width: "auto",
-              aspectRatio: RECT_RATIO,
-              background: "#fff",
-              // Percentages here are of the width (twice the height): a tenth of the height of padding all round.
-              padding: `${10 / RECT_RATIO}%`,
-              borderRadius: `${(RECT_RADIUS / RECT_RATIO) * 100}% / ${RECT_RADIUS * 100}%`,
-            }
+          ? // A 2:1 box the logo fills, like the circle and the square.
+            { width: "auto", aspectRatio: RECT_RATIO, borderRadius: `${(RECT_RADIUS / RECT_RATIO) * 100}% / ${RECT_RADIUS * 100}%` }
           : null),
         ...(drawn === "rounded" ? { borderRadius: `${SQUARE_RADIUS * 100}%` } : null),
         // Shape not known yet (first time this logo is seen, shape left to the guess): show it once it is, rather
@@ -92,7 +86,7 @@ export function LogoImage({
       }}
       className={cn(
         "size-12 shrink-0",
-        drawn === "circle" ? "rounded-full object-cover" : drawn === "rounded" ? "object-cover" : "object-contain",
+        drawn === "circle" ? "rounded-full object-cover" : "object-cover",
         className,
         drawn === "rect" && rectClassName,
       )}

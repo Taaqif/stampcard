@@ -213,7 +213,7 @@ struct Initial: View {
 }
 
 /// The card's logo like the app draws it, in the card's shape: a circle or square it fills, or (rectangle) a 2:1
-/// white plate with the whole logo inside. Wordmarks (a maxRatio of 10 or more) keep their own shape. No logo: the initial.
+/// box it fills too (each crops what doesn't fit). Wordmarks (a maxRatio of 10 or more) keep their own shape. No logo: the initial.
 struct LogoBadge: View {
   let card: WidgetCard
   let size: CGFloat
@@ -235,15 +235,11 @@ struct LogoBadge: View {
           .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
       } else if maxRatio < 10 {
         let w = size * min(2, max(1, maxRatio))
-        ZStack {
-          Color.white
-          Image(uiImage: image)
-            .resizable()
-            .scaledToFit()
-            .padding(size * 0.1)
-        }
-        .frame(width: w, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        Image(uiImage: image)
+          .resizable()
+          .scaledToFill()
+          .frame(width: w, height: size)
+          .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
       } else {
         // A box exactly the logo's shape, nothing behind it: white there showed round the edges as a ring.
         let ratio = CGFloat(max(card.logoRatio ?? 1, 0.1))

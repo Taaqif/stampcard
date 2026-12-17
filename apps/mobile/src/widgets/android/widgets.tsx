@@ -194,17 +194,10 @@ const shapeOf = (card: LocalCard) => resolveLogoShape(card.logoShape, widgetLogo
 const isWordmark = (card: LocalCard, s: WidgetStyle) =>
   s.wordmarks === "fill" && shapeOf(card) === "rect" && (widgetLogo(card)?.ratio ?? 0) >= s.wordmarkRatio;
 
-/** The image fitted inside a w × h box, keeping its shape. */
-function Fit({ uri, ratio, w, h }: { uri: `data:image${string}`; ratio: number; w: number; h: number }) {
-  const iw = Math.max(1, Math.round(Math.min(w, h * ratio)));
-  const ih = Math.max(1, Math.round(iw / ratio));
-  return <ImageWidget image={uri} imageWidth={iw} imageHeight={ih} resizeMode="contain" />;
-}
-
 /**
  * The card's logo, like the app's CardLogo, in the card's shape: a circle or square it fills, or (rectangle) a 2:1
- * white plate with the whole logo inside (narrower when the space allows less). No logo: the initial on the card's
- * colour.
+ * box it fills too (narrower when the space allows less). Each crops what doesn't fit. No logo: the initial on the
+ * card's colour.
  */
 function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle }) {
   const logo = widgetLogo(card);
@@ -216,14 +209,7 @@ function Logo({ card, size, s }: { card: LocalCard; size: number; s: WidgetStyle
       );
     }
     const w = Math.round(size * Math.min(RECT_RATIO, Math.max(1, s.logoMaxRatio)));
-    const pad = Math.max(1, Math.round(size * 0.1));
-    return (
-      <FlexWidget
-        style={{ width: w, height: size, borderRadius: Math.round(size * RECT_RADIUS), backgroundColor: "#ffffff", alignItems: "center", justifyContent: "center" }}
-      >
-        <Fit uri={logo.uri} ratio={logo.ratio} w={w - pad * 2} h={size - pad * 2} />
-      </FlexWidget>
-    );
+    return <ImageWidget image={logo.uri} imageWidth={w} imageHeight={size} radius={Math.round(size * RECT_RADIUS)} resizeMode="cover" />;
   }
   return (
     <FlexWidget

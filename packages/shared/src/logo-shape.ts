@@ -2,7 +2,7 @@
  * How a card's logo is framed: chosen per card, or "auto" for the best guess from the logo's own shape.
  * - circle: cropped to a circle (round marks, app icons)
  * - rounded ("Square"): cropped to a square with softly rounded corners
- * - rect ("Rectangle"): a 2:1 box (RECT_RATIO), the whole logo fitted inside on a white plate (wordmarks, wide logos)
+ * - rect ("Rectangle"): cropped to a 2:1 box (RECT_RATIO) with softly rounded corners (wordmarks, wide logos)
  * The stored values stay as they were ("rounded", "rect"); only how they look and are named changed.
  */
 export const LOGO_SHAPES = ["auto", "circle", "rounded", "rect"] as const;

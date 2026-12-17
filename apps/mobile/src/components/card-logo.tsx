@@ -54,12 +54,11 @@ export function CardLogo({
       <View
         style={[
           {
-            // Circle and square: the logo fills them. Rectangle: a 2:1 white plate with the whole logo inside.
+            // Circle, square and the 2:1 rectangle: the logo fills each, cropping what doesn't fit.
             width: rect ? h * RECT_RATIO : size,
             height: h,
             borderRadius: drawn === "circle" ? size / 2 : h * (rect ? RECT_RADIUS : SQUARE_RADIUS),
             overflow: "hidden",
-            ...(rect ? { backgroundColor: "#fff", padding: Math.round(h * 0.1) } : null),
           },
           style,
         ]}
@@ -68,7 +67,7 @@ export function CardLogo({
         <Image
           source={{ uri: card.logoUri }}
           style={{ width: "100%", height: "100%" }}
-          contentFit={rect ? "contain" : "cover"}
+          contentFit="cover"
           transition={0}
           onLoad={(e) => {
             if (!e.source.width || !e.source.height || !card.logoUri) return;
