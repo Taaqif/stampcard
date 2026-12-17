@@ -70,10 +70,10 @@ enum LookOption: String, AppEnum {
 }
 
 enum ColumnsOption: String, AppEnum {
-  case app, auto, two, three
+  case app, auto, two, three, four
   static var typeDisplayRepresentation: TypeDisplayRepresentation = "Columns"
   static var caseDisplayRepresentations: [ColumnsOption: DisplayRepresentation] = [
-    .app: "Same as the app", .auto: "Auto", .two: "2", .three: "3",
+    .app: "Same as the app", .auto: "Auto", .two: "2", .three: "3", .four: "4",
   ]
 }
 
@@ -89,7 +89,7 @@ struct WalletIntent: WidgetConfigurationIntent {
   static var title: LocalizedStringResource = "Favourites widget"
   static var description = IntentDescription("How this widget looks. Leave a setting on “Same as the app” to follow Settings → Favourites widget.")
   @Parameter(title: "Border", default: .app) var look: LookOption
-  @Parameter(title: "Cards shown (0–6)") var cards: Int?
+  @Parameter(title: "Cards shown (0–8)") var cards: Int?
   @Parameter(title: "Columns", default: .app) var columns: ColumnsOption
   @Parameter(title: "Number under the barcode", default: .app) var number: NumberOption
 }
@@ -99,12 +99,13 @@ extension WidgetPrefs {
   func applying(_ i: WalletIntent) -> WidgetPrefs {
     var p = self
     if let b = i.look.border { p.border = b }
-    if let n = i.cards { p.favourites = max(0, min(6, n)) }
+    if let n = i.cards { p.favourites = max(0, min(8, n)) }
     switch i.columns {
     case .app: break
     case .auto: p.columns = "auto"
     case .two: p.columns = "2"
     case .three: p.columns = "3"
+    case .four: p.columns = "4"
     }
     switch i.number {
     case .app: break
@@ -425,9 +426,9 @@ struct ListWidgetView: View {
     if let shown = entry.shown {
       // Large: tiles under the barcode (as many as the settings allow); medium has room for the barcode only.
       let wanted = Array(entry.cards.prefix(family == .systemLarge ? prefs.favourites : 0))
-      // Columns: auto = 3 when every listed logo is square, else 2.
+      // Columns: auto = 3 when every listed logo is square (4 when there are more than 6 to show), else 2.
       let allSquare = wanted.allSatisfy { $0.logo == nil || $0.roundLogo }
-      let cols = prefs.columns == "auto" ? (allSquare ? 3 : 2) : max(1, min(3, Int(prefs.columns) ?? 2))
+      let cols = prefs.columns == "auto" ? (allSquare ? (wanted.count > 6 ? 4 : 3) : 2) : max(1, min(4, Int(prefs.columns) ?? 2))
       let chips = Array(wanted.prefix(cols * L.maxRows))
       let rows = stride(from: 0, to: chips.count, by: cols).map { Array(chips[$0 ..< min($0 + cols, chips.count)]) }
       VStack(spacing: 0) {

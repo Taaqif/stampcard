@@ -64,7 +64,7 @@ struct WidgetPrefs {
     if let v = raw["border"] as? String { prefs.border = v }
     if let v = raw["borderWidth"] as? Double { prefs.borderWidth = CGFloat(v) }
     if let v = raw["showNumber"] as? Bool { prefs.showNumber = v }
-    if let v = raw["favourites"] as? Int { prefs.favourites = max(0, min(6, v)) }
+    if let v = raw["favourites"] as? Int { prefs.favourites = max(0, min(8, v)) }
     if let v = raw["list"] as? String { prefs.list = v }
     if let v = raw["columns"] as? String { prefs.columns = v } else if let v = raw["columns"] as? Int { prefs.columns = String(v) }
     return prefs

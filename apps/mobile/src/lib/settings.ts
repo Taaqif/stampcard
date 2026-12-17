@@ -30,8 +30,8 @@ export type WidgetPrefs = {
   showNumber: boolean;
   /** Cards listed under the barcode in the Wallet widget (0 = just the barcode). */
   favourites: number;
-  /** Wallet widget: list columns. Auto = 3 when the widget is wide enough and every logo is square, else 2. */
-  columns: "auto" | 2 | 3;
+  /** Wallet widget: list columns. Auto = 3 or 4 when the widget is wide enough and every logo is square, else 2. */
+  columns: "auto" | 2 | 3 | 4;
 };
 export const WIDGET_DEFAULTS: WidgetPrefs = { border: "bleed", borderWidth: 6, showNumber: true, favourites: 6, columns: "auto" };
 

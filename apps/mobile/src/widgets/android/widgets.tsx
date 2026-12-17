@@ -48,10 +48,15 @@ export const WIDGET_STYLE = {
   panelRadius: 20,
   /** Card list (Wallet widget): tiles of the logo alone on the card's colour, or logo and name per card. */
   list: "logos" as "names" | "logos",
-  /** Auto = 3 when the widget is at least threeColumnsWidth wide and every listed logo is square, else 2. */
-  columns: "auto" as "auto" | 1 | 2 | 3,
+  /** Auto = 3 (4) when the widget is at least threeColumnsWidth (fourColumnsWidth) wide and every listed logo is
+   * square, else 2. */
+  columns: "auto" as "auto" | 1 | 2 | 3 | 4,
   threeColumnsWidth: 320,
-  maxRows: 3,
+  fourColumnsWidth: 380,
+  /** Narrowest a list tile may get: fewer columns than asked for when they wouldn't fit. */
+  minTileWidth: 60,
+  // Rows in view: as many as the cards shown need at this width (8 cards = 3 rows of 3, 4 of 2, 8 of 1), until the barcode would get too small.
+  maxRows: 8,
   /** Cards in view before scrolling (the rows and columns above are the other limit); the list scrolls to the rest. */
   maxCards: 6,
   rowHeight: 41,
@@ -645,8 +650,13 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   const fw = s.colour === "frame" || bleed ? s.frameWidth : 0;
   const block = fw > 0;
   const square = (c: LocalCard) => shapeOf(c) !== "rect" || ((widgetLogo(c)?.ratio ?? 1) > 0.85 && (widgetLogo(c)?.ratio ?? 1) < 1.2);
-  const want = s.columns === "auto" ? (width >= s.threeColumnsWidth && cards.every(square) ? 3 : 2) : Number(s.columns) || 2;
-  const cols = width >= 250 ? want : 1;
+  const allSquare = cards.every(square);
+  const want =
+    s.columns === "auto"
+      ? allSquare && width >= s.fourColumnsWidth ? 4 : allSquare && width >= s.threeColumnsWidth ? 3 : 2
+      : Number(s.columns) || 2;
+  const fits = Math.max(1, Math.floor((width - s.pad * 2 + s.rowGap) / (s.minTileWidth + s.rowGap)));
+  const cols = width >= 250 ? Math.min(want, fits) : 1;
   const listH = (r: number) => (r ? r * s.rowHeight + (r - 1) * s.rowGap + s.gap : 0);
   // Room for the barcode panel once the list, the header and the padding (or the coloured block's border) are out.
   const below = (r: number) => (r ? s.bottomPad : s.pad);
