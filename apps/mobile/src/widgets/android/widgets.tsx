@@ -196,20 +196,30 @@ const isWordmark = (card: LocalCard, s: WidgetStyle) =>
 
 /**
  * The card's logo, like the app's CardLogo, in the card's shape: a circle or square it fills, or (rectangle) a 2:1
- * box it fills too (narrower when the space allows less). Each crops what doesn't fit. No logo: the initial on the
- * card's colour.
+ * box (narrower when the space allows less) it sits in whole. No logo: the initial on the card's colour.
  */
 function Logo({ card, size, s, pill }: { card: LocalCard; size: number; s: WidgetStyle; /** Inside a pill tile: a rectangle takes the pill's shape (its corners would poke past the tile's curves). */ pill?: boolean }) {
   const logo = widgetLogo(card);
   if (logo) {
     const shape = shapeOf(card);
-    if (shape !== "rect") {
-      return (
-        <ImageWidget image={logo.uri} imageWidth={size} imageHeight={size} radius={shape === "circle" ? size / 2 : Math.round(size * SQUARE_RADIUS)} resizeMode="cover" />
-      );
-    }
-    const w = Math.round(size * Math.min(RECT_RATIO, Math.max(1, s.logoMaxRatio)));
-    return <ImageWidget image={logo.uri} imageWidth={w} imageHeight={size} radius={pill ? size / 2 : Math.round(size * RECT_RADIUS)} resizeMode="cover" />;
+    // The shape's box: a circle or square, or (rectangle) up to 2:1.
+    const bw = shape === "rect" ? Math.round(size * Math.min(RECT_RATIO, Math.max(1, s.logoMaxRatio))) : size;
+    // Sized here, not by resizeMode: the widget library scales the bitmap to exactly imageWidth × imageHeight first,
+    // which stretched every logo that wasn't the box's shape. Rectangle: the logo whole at its own proportions.
+    // Circle and square fill the box; a logo that isn't nearly square (it would visibly stretch, and a widget can't
+    // crop it) is drawn whole at its own proportions instead.
+    const ratio = logo.ratio > 0 ? logo.ratio : 1;
+    const fill = shape !== "rect" && ratio > 0.9 && ratio < 1.1;
+    const iw = fill ? size : Math.max(1, Math.round(Math.min(bw, size * ratio)));
+    const ih = fill ? size : Math.max(1, Math.round(Math.min(size, iw / ratio)));
+    const short = Math.min(iw, ih);
+    const radius =
+      shape === "circle" ? short / 2 : shape === "rect" ? (pill ? ih / 2 : Math.round(ih * RECT_RADIUS)) : Math.round(short * SQUARE_RADIUS);
+    return (
+      <FlexWidget style={{ width: bw, height: size, alignItems: "center", justifyContent: "center" }}>
+        <ImageWidget image={logo.uri} imageWidth={iw} imageHeight={ih} radius={radius} resizeMode="contain" />
+      </FlexWidget>
+    );
   }
   return (
     <FlexWidget

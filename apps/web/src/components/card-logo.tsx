@@ -40,8 +40,8 @@ function remember(src: string, ratio: number) {
 export const knownLogoRatio = (src: string | null | undefined) => (src ? ratios.get(src) : undefined);
 
 /**
- * A logo image in a shape: the given one, or the best guess (see guessLogoShape). Circle and square are filled by
- * the logo, and so is the rectangle (a 2:1 box): every shape is filled, cropping what doesn't fit.
+ * A logo image in a shape: the given one, or the best guess (see guessLogoShape): circle, square or a 2:1 rectangle.
+ * Circle and square are filled by the logo; in the rectangle it's shown whole, never cut off.
  */
 export function LogoImage({
   src,
@@ -62,36 +62,46 @@ export function LogoImage({
   const known = ratios.get(src) ?? ratio;
   const drawn = resolveLogoShape(shape, known);
   return (
-    <img
-      onLoad={(e) => {
-        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-        if (!w || !h) return;
-        remember(src, w / h);
-        setRatio(w / h);
-        onRatio?.(w / h);
-      }}
-      src={src}
-      alt=""
-      loading="lazy"
+    // The shape's box: circle, square or 2:1.
+    <span
       style={{
-        ...(drawn === "rect"
-          ? // A 2:1 box the logo fills, like the circle and the square.
-            { width: "auto", aspectRatio: RECT_RATIO, borderRadius: `${(RECT_RADIUS / RECT_RATIO) * 100}% / ${RECT_RADIUS * 100}%` }
-          : null),
-        ...(drawn === "rounded" ? { borderRadius: `${SQUARE_RADIUS * 100}%` } : null),
+        ...(drawn === "rect" ? { width: "auto", aspectRatio: RECT_RATIO } : null),
         // Shape not known yet (first time this logo is seen, shape left to the guess): show it once it is, rather
         // than change shape in view.
         ...(known === undefined && (!shape || shape === "auto") ? { opacity: 0 } : null),
         ...style,
       }}
-      className={cn(
-        "size-12 shrink-0",
-        drawn === "circle" ? "rounded-full object-cover" : "object-cover",
-        className,
-        drawn === "rect" && rectClassName,
-      )}
-    />
+      className={cn("flex size-12 shrink-0 items-center justify-center", className, drawn === "rect" && rectClassName)}
+    >
+      <img
+        onLoad={(e) => {
+          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+          if (!w || !h) return;
+          remember(src, w / h);
+          setRatio(w / h);
+          onRatio?.(w / h);
+        }}
+        src={src}
+        alt=""
+        loading="lazy"
+        style={{ borderRadius: drawn === "rect" ? cornerRadius(known) : drawn === "circle" ? "9999px" : `${SQUARE_RADIUS * 100}%` }}
+        className={cn(
+          "block",
+          // Circle and square: the logo fills the shape. Rectangle: whole, at its own proportions (never cut off).
+          drawn === "rect" ? "h-auto max-h-full w-auto max-w-full" : "size-full object-cover",
+        )}
+      />
+    </span>
   );
+}
+
+/**
+ * Corners for a rectangle logo drawn at its own proportions: 22% of its height, as percentages of its width / height
+ * so they're round (not oval) whatever its shape.
+ */
+function cornerRadius(ratio = RECT_RATIO): string {
+  const r = ratio > 0 ? ratio : RECT_RATIO;
+  return `${(RECT_RADIUS / r) * 100}% / ${RECT_RADIUS * 100}%`;
 }
 
 /** The card's logo in its shape (see LogoImage); no logo: the initial in a ring like a stamp. */

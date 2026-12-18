@@ -25,7 +25,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Archive, CalendarClock, Check, ChevronDown, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
+import { Archive, CalendarClock, Check, ChevronDown, Crop, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -40,6 +40,7 @@ import { Barcode } from "./barcode";
 import { Button, Chip, CircleButton, hexA } from "./buttons";
 import { CardLogo, knownLogoRatio } from "./card-logo";
 import { Field, Input } from "./form";
+import { LogoCropper } from "./logo-cropper";
 import { PinnedBar, useBarHeight } from "./pinned-bar";
 import { T } from "./text";
 
@@ -85,6 +86,8 @@ export function CardForm({
   const [fetchingUrl, setFetchingUrl] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [logo, setLogo] = useState<{ uri: string } | null>(initial?.logo ?? null);
+  /** The logo being cropped (the cropper is open while set). */
+  const [cropping, setCropping] = useState<string | null>(null);
   /** How the logo is framed: "auto" until the user picks one (the best guess is shown pre-selected). */
   const [logoShape, setLogoShape] = useState<LogoShape>(initial?.logoShape ?? "auto");
   const [logoRatio, setLogoRatio] = useState<number | undefined>(() => knownLogoRatio(initial?.logo?.uri));
@@ -153,7 +156,7 @@ export function CardForm({
   );
 
   const pickLogo = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.9 });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.9 });
     if (!res.canceled && res.assets[0]) await applyLogo(await shrinkLogo(res.assets[0].uri));
   };
 
@@ -404,40 +407,10 @@ export function CardForm({
               )}
             </Field>
 
-            <Field label="Colour">
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                {[...brandColors, ...CARD_COLORS.filter((c) => !brandColors.includes(c))].map((c) => (
-                  <Pressable
-                    key={c}
-                    onPress={() => pickColor(c)}
-                    accessibilityLabel={brandColors.includes(c) ? `Brand colour ${c}` : `Colour ${c}`}
-                    style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border }}
-                  >
-                    {color.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
-                    {brandColors.includes(c) && (
-                      <View style={{ position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
-                        <Sparkles size={11} color={t.text} strokeWidth={2.5} />
-                      </View>
-                    )}
-                  </Pressable>
-                ))}
-              </View>
-              <Input
-                value={hexText}
-                onChangeText={setHexText}
-                onEndEditing={applyHex}
-                returnKeyType="done"
-                placeholder="Custom colour, e.g. #3949ab"
-                mono
-                autoCapitalize="none"
-                autoCorrect={false}
-                maxLength={7}
-              />
-            </Field>
-
             <Field label="Logo">
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Button title={logo ? "Replace" : "Upload"} icon={ImagePlus} variant="outline" onPress={() => void pickLogo()} style={{ flex: 1 }} />
+                {logo && <Button title="Crop" icon={Crop} variant="outline" onPress={() => setCropping(logo.uri)} style={{ flex: 1 }} />}
                 {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => setLogo(null)} style={{ flex: 1 }} />}
               </View>
               <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
@@ -510,6 +483,37 @@ export function CardForm({
                 </View>
               </Field>
             )}
+
+            <Field label="Colour">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {[...brandColors, ...CARD_COLORS.filter((c) => !brandColors.includes(c))].map((c) => (
+                  <Pressable
+                    key={c}
+                    onPress={() => pickColor(c)}
+                    accessibilityLabel={brandColors.includes(c) ? `Brand colour ${c}` : `Colour ${c}`}
+                    style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border }}
+                  >
+                    {color.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
+                    {brandColors.includes(c) && (
+                      <View style={{ position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
+                        <Sparkles size={11} color={t.text} strokeWidth={2.5} />
+                      </View>
+                    )}
+                  </Pressable>
+                ))}
+              </View>
+              <Input
+                value={hexText}
+                onChangeText={setHexText}
+                onEndEditing={applyHex}
+                returnKeyType="done"
+                placeholder="Custom colour, e.g. #3949ab"
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={7}
+              />
+            </Field>
 
             <Field label="Expiry date">
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -630,6 +634,16 @@ export function CardForm({
         }
         left={<CircleButton icon={X} color={fg} label="Cancel" onPress={() => router.back()} />}
         right={<CircleButton icon={Check} color={fg} label="Save" onPress={save} />}
+      />
+      <LogoCropper
+        uri={cropping}
+        onCancel={() => setCropping(null)}
+        onDone={(uri) => {
+          setCropping(null);
+          // Same logo, new framing: the shape picked stays; the best guess follows the new proportions.
+          setLogo({ uri });
+          setLogoRatio(undefined);
+        }}
       />
     </KeyboardAvoidingView>
   );

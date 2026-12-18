@@ -70,37 +70,35 @@ export function CardLogo({
     const drawn = resolveLogoShape(shape ?? card.logoShape, known ?? loaded);
     const rect = drawn === "rect";
     const h = rect && rectHeight ? rectHeight : size;
+    const w = rect ? h * RECT_RATIO : size;
     const uri = card.logoUri;
+    // Circle and square: the logo fills the shape. Rectangle: the logo whole, at its own proportions, as large as
+    // fits the 2:1 box, its corners rounded to match (a wordmark is never cut off). Not known yet: the whole box.
+    const ratio = known ?? loaded;
+    const iw = rect && ratio ? Math.min(w, h * ratio) : w;
+    const ih = rect && ratio ? Math.min(h, iw / ratio) : h;
+    const radius = drawn === "circle" ? size / 2 : rect ? ih * RECT_RADIUS : size * SQUARE_RADIUS;
     return (
-      <View
-        style={[
-          {
-            // Circle, square and the 2:1 rectangle: the logo fills each, cropping what doesn't fit.
-            width: rect ? h * RECT_RATIO : size,
-            height: h,
-            borderRadius: drawn === "circle" ? size / 2 : h * (rect ? RECT_RADIUS : SQUARE_RADIUS),
-            overflow: "hidden",
-          },
-          style,
-        ]}
-      >
-        {/* Nothing behind the image: an initial there showed through see-through parts of logos as a ghost. */}
-        {/* Keyed by file and attempt: a changed logo is a fresh image, never the old one's leftover state. */}
-        <Image
-          key={`${card.logoUri}#${attempt}`}
-          source={{ uri: card.logoUri }}
-          style={{ width: "100%", height: "100%" }}
-          contentFit="cover"
-          transition={0}
-          onLoad={(e) => {
-            if (!e.source.width || !e.source.height || !card.logoUri) return;
-            const r = e.source.width / e.source.height;
-            ratios.set(card.logoUri, r);
-            setLoaded(r);
-            onRatio?.(r);
-          }}
-          onError={() => failed(uri)}
-        />
+      <View style={[{ width: w, height: h, alignItems: "center", justifyContent: "center" }, style]}>
+        <View style={{ width: iw, height: ih, borderRadius: radius, overflow: "hidden" }}>
+          {/* Nothing behind the image: an initial there showed through see-through parts of logos as a ghost. */}
+          {/* Keyed by file and attempt: a changed logo is a fresh image, never the old one's leftover state. */}
+          <Image
+            key={`${card.logoUri}#${attempt}`}
+            source={{ uri: card.logoUri }}
+            style={{ width: "100%", height: "100%" }}
+            contentFit={rect ? "contain" : "cover"}
+            transition={0}
+            onLoad={(e) => {
+              if (!e.source.width || !e.source.height || !card.logoUri) return;
+              const r = e.source.width / e.source.height;
+              ratios.set(card.logoUri, r);
+              setLoaded(r);
+              onRatio?.(r);
+            }}
+            onError={() => failed(uri)}
+          />
+        </View>
       </View>
     );
   }

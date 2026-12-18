@@ -239,9 +239,10 @@ struct LogoBadge: View {
         let w = size * min(2, max(1, maxRatio))
         Image(uiImage: image)
           .resizable()
-          .scaledToFill()
+          .scaledToFit()
+          // Rounded to the logo's own outline (it sits whole inside the box, at its own proportions).
+          .clipShape(pill ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)))
           .frame(width: w, height: size)
-          .clipShape(RoundedRectangle(cornerRadius: pill ? size / 2 : size * 0.22, style: .continuous))
       } else {
         // A box exactly the logo's shape, nothing behind it: white there showed round the edges as a ring.
         let ratio = CGFloat(max(card.logoRatio ?? 1, 0.1))

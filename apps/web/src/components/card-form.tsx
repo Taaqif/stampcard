@@ -10,7 +10,7 @@ import {
   guessLogoShape,
   LOGO_SHAPE_LABELS,
 } from "@stampcard/shared";
-import { Check, Globe, ImagePlus, Loader2, ScanLine, Sparkles, Trash2 } from "lucide-react";
+import { Check, Crop, Globe, ImagePlus, Loader2, ScanLine, Sparkles, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Barcode } from "./barcode";
 import { knownLogoRatio, LogoImage } from "./card-logo";
+import { LogoCropper } from "./logo-cropper";
 import { ColorPicker } from "./color-picker";
 import { FieldsEditor, toEditable, type EditableField } from "./fields-editor";
 import type { ScanResult } from "./scanner";
@@ -91,6 +92,8 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
   useEffect(() => () => void (logo.preview?.startsWith("blob:") && URL.revokeObjectURL(logo.preview)), [logo.preview]);
   /** How the logo is framed: "auto" until the user picks one (the best guess is shown pre-selected). */
   const [logoShape, setLogoShape] = useState<LogoShape>(initial?.logoShape ?? "auto");
+  /** The logo being cropped (the cropper is open while set). */
+  const [cropping, setCropping] = useState<string | null>(null);
   const [logoRatio, setLogoRatio] = useState<number | undefined>(() => knownLogoRatio(logo.preview));
 
   const effectiveColor = color;
@@ -410,20 +413,6 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
         )}
 
         <div className="space-y-2">
-          <Label>Colour</Label>
-          <div className="flex flex-wrap gap-2">
-            {swatches.map((c, i) => renderSwatch(c, i < brandColors.length))}
-            {swatches.length > 0 && <span className="mx-1 w-px self-stretch bg-border" aria-hidden />}
-            {presetSwatches.map((c) => renderSwatch(c, false))}
-            <ColorPicker
-              value={color}
-              onChange={pickColor}
-              active={![...swatches, ...presetSwatches].includes(color)}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2">
           <Label>Logo</Label>
           <div className="flex items-center gap-2">
             <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-4 text-sm font-semibold hover:bg-accent">
@@ -440,6 +429,11 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
                 }}
               />
             </label>
+            {logo.preview && (
+              <Button type="button" variant="outline" onClick={() => setCropping(logo.preview)}>
+                <Crop /> Crop
+              </Button>
+            )}
             {logo.preview && (
               <Button
                 type="button"
@@ -510,6 +504,20 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
               </Button>
             </div>
           )}
+        </div>
+
+        <div className="space-y-2">
+          <Label>Colour</Label>
+          <div className="flex flex-wrap gap-2">
+            {swatches.map((c, i) => renderSwatch(c, i < brandColors.length))}
+            {swatches.length > 0 && <span className="mx-1 w-px self-stretch bg-border" aria-hidden />}
+            {presetSwatches.map((c) => renderSwatch(c, false))}
+            <ColorPicker
+              value={color}
+              onChange={pickColor}
+              active={![...swatches, ...presetSwatches].includes(color)}
+            />
+          </div>
         </div>
 
         <div className="space-y-2">
@@ -586,6 +594,16 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
           {submitting ? "Saving…" : submitLabel}
         </Button>
       </div>
+      <LogoCropper
+        src={cropping}
+        onCancel={() => setCropping(null)}
+        onDone={(file) => {
+          setCropping(null);
+          // Same logo, new framing: the shape picked stays; the best guess follows the new proportions.
+          setLogo({ file, preview: URL.createObjectURL(file), changed: true });
+          setLogoRatio(undefined);
+        }}
+      />
     </form>
   );
 }
