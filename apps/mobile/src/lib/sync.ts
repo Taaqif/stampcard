@@ -1,9 +1,10 @@
 import type { Card, ServerInfo, SyncChange, SyncResponse, User, UserPreferences } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
+import { Image } from "expo-image";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, getToken, normalizeServerUrl, setToken } from "./api";
 import { type CardRow, deleteLogoFile, logoDir, notifyCardsChanged } from "./cards";
-import { db, migrate } from "./db";
+import { db, kvGet, kvSet, migrate } from "./db";
 import { shrinkLogo, sniff } from "./logo-lookup";
 import { can, getSettings, updateServer, updateSettings } from "./settings";
 
@@ -221,7 +222,41 @@ function applyServerCard(c: Card) {
   }
 }
 
+/** The logo file is there and starts like an image (not empty, not an error page saved by mistake). */
+function fileOk(uri: string | null) {
+  if (!uri) return false;
+  try {
+    const f = new File(uri);
+    if (!f.exists || !(f.size > 0)) return false;
+    const h = f.open();
+    try {
+      return !!sniff(h.readBytesSync(Math.min(f.size, 1024)));
+    } finally {
+      h.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
+/** The last thing that went wrong fetching a logo, for Settings → Debug (logo errors are otherwise silent). */
+const LOGO_ERROR = "logo:lastError";
+function logoError(r: CardRow, step: string, e?: unknown) {
+  const why = e instanceof Error ? e.message : e ? String(e) : "";
+  kvSet(LOGO_ERROR, `${new Date().toISOString().slice(0, 16).replace("T", " ")} · ${r.name}: ${step}${why ? ` (${why.slice(0, 200)})` : ""}`);
+}
+export const lastLogoError = () => kvGet(LOGO_ERROR);
+
 /** Upload changed logos, then download ones the server has that we don't (or that changed). */
+
+/** Fingerprint (FNV-1a and length) of a logo's bytes as the server holds them, kept per card. */
+const fingerprint = (b: Uint8Array) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i]!, 0x01000193);
+  return `${b.length}:${h >>> 0}`;
+};
+const serverLogoKey = (id: string) => `logo-server:${id}`;
+
 async function syncLogos(server: string) {
   const token = await getToken();
   const up = db.getAllSync<CardRow>("SELECT * FROM cards WHERE logo_dirty != 0 AND deleted_at IS NULL AND is_owner = 1");
@@ -232,8 +267,13 @@ async function syncLogos(server: string) {
       if (r.logo_dirty === 1 && r.logo_uri) {
         const file = new File(r.logo_uri);
         if (!file.exists) continue;
-        const put = async (f: File) =>
-          api<{ card: Card }>(server, `/cards/${r.id}/logo`, { method: "PUT", raw: (await f.bytes()) as unknown as BodyInit, token });
+        let sentBytes: Uint8Array | null = null;
+        const put = async (f: File) => {
+          const bytes = await f.bytes();
+          const out = await api<{ card: Card }>(server, `/cards/${r.id}/logo`, { method: "PUT", raw: bytes as unknown as BodyInit, token });
+          sentBytes = bytes;
+          return out;
+        };
         let res: { card: Card };
         let uploaded = r.logo_uri;
         try {
@@ -257,6 +297,7 @@ async function syncLogos(server: string) {
           `UPDATE cards SET ${sent === uploaded ? "logo_dirty = 0, " : ""}logo_version = ?, updated_at = ?, has_logo = 1 WHERE id = ?`,
           [res.card.updatedAt, res.card.updatedAt, r.id],
         );
+        if (sentBytes) kvSet(serverLogoKey(r.id), fingerprint(sentBytes));
       } else if (r.logo_dirty === 2) {
         await api(server, `/cards/${r.id}/logo`, { method: "DELETE", token });
         db.runSync("UPDATE cards SET logo_dirty = 0, has_logo = 0, logo_version = NULL WHERE id = ?", [r.id]);
@@ -276,7 +317,7 @@ async function syncLogos(server: string) {
     )
     .filter((r) =>
       r.has_logo
-        ? !r.logo_uri || !r.logo_version || r.logo_version !== r.updated_at || untyped(r.logo_uri)
+        ? !fileOk(r.logo_uri) || !r.logo_version || r.logo_version !== r.updated_at || untyped(r.logo_uri)
         : !!r.logo_uri,
     );
   let changed = up.length > 0;
@@ -300,10 +341,27 @@ async function syncLogos(server: string) {
         headers: { Authorization: `Bearer ${token ?? ""}`, "X-Stampcard-Client": "app" },
       });
       const file = await task.downloadAsync();
-      if (!file) continue;
-      const ext = sniff(await file.bytes());
+      if (!file) {
+        logoError(r, "download paused");
+        continue;
+      }
+      const bytes = await file.bytes();
+      const ext = sniff(bytes);
       if (!ext) {
+        logoError(r, `server sent ${bytes.length} bytes that aren't an image`, new TextDecoder().decode(bytes.subarray(0, 80)));
         file.delete();
+        continue;
+      }
+      // The card changed but not its logo (the version follows the card): the same bytes as last time, so keep the
+      // file the phone already has. Replacing it on every edit churned files under open screens.
+      const print = fingerprint(bytes);
+      if (r.logo_uri && kvGet(serverLogoKey(r.id)) === print && fileOk(r.logo_uri)) {
+        db.runSync("UPDATE cards SET logo_version = ? WHERE id = ? AND logo_dirty = 0 AND logo_uri IS ?", [r.updated_at, r.id, r.logo_uri]);
+        try {
+          file.delete();
+        } catch {
+          /* cache */
+        }
         continue;
       }
       // A name with the right extension, so whatever reads it next (and the fallback below) knows the format.
@@ -318,6 +376,31 @@ async function syncLogos(server: string) {
       } catch {
         /* cache: cleared by the OS anyway */
       }
+      // Only a logo that loads replaces a working copy on the phone: a download that came out unreadable keeps the
+      // old one. With no working copy there's nothing to lose, so it's taken anyway (the widgets may still read it).
+      if (!fileOk(dest.uri)) {
+        logoError(r, "saved copy is empty or not an image");
+        try {
+          dest.delete();
+        } catch {
+          /* swept on the next start */
+        }
+        continue;
+      }
+      const readable = await Image.loadAsync(dest.uri)
+        .then((img) => img.width > 0 && img.height > 0)
+        .catch((e: unknown) => {
+          logoError(r, "downloaded logo didn't load", e);
+          return false;
+        });
+      if (!readable && fileOk(r.logo_uri)) {
+        try {
+          dest.delete();
+        } catch {
+          /* swept on the next start */
+        }
+        continue;
+      }
       // Only if the logo is still the one we set out to replace: a logo picked on the phone while this was
       // downloading wins (it goes up on the next sync).
       const res = db.runSync("UPDATE cards SET logo_uri = ?, logo_version = ? WHERE id = ? AND logo_dirty = 0 AND logo_uri IS ?", [
@@ -325,10 +408,11 @@ async function syncLogos(server: string) {
       ]);
       if (res.changes) {
         deleteLogoFile(r.logo_uri);
+        kvSet(serverLogoKey(r.id), print);
         changed = true;
       } else deleteLogoFile(dest.uri);
-    } catch {
-      /* try again next sync */
+    } catch (e) {
+      logoError(r, "download failed", e); // tried again next sync
     }
   }
   if (changed) notifyCardsChanged("sync");
@@ -433,7 +517,10 @@ export function logoStats() {
        SUM(CASE WHEN logo_dirty != 0 THEN 1 ELSE 0 END) AS waiting
      FROM cards WHERE deleted_at IS NULL`,
   );
-  return { cards: r?.cards ?? 0, here: r?.here ?? 0, server: r?.server ?? 0, waiting: r?.waiting ?? 0 };
+  // Logos the database points at whose file isn't there (or is empty): shown as the card's initial.
+  const files = db.getAllSync<{ logo_uri: string }>("SELECT logo_uri FROM cards WHERE logo_uri IS NOT NULL AND deleted_at IS NULL");
+  const missing = files.filter(({ logo_uri }) => !fileOk(logo_uri)).length;
+  return { cards: r?.cards ?? 0, here: r?.here ?? 0, server: r?.server ?? 0, waiting: r?.waiting ?? 0, missing, error: lastLogoError() };
 }
 
 /** Fetch every logo the server has again (replacing this phone's copies), then sync. */

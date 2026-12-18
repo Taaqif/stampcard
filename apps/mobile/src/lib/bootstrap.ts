@@ -1,5 +1,5 @@
 import { AppState } from "react-native";
-import { onCardsChanged } from "./cards";
+import { onCardsChanged, sweepLogoFiles } from "./cards";
 import { migrate } from "./db";
 import { scheduleSync, syncNow } from "./sync";
 import { checkForUpdate } from "./updates";
@@ -12,6 +12,7 @@ export function bootstrap() {
   if (started) return;
   started = true;
   migrate();
+  sweepLogoFiles();
   onCardsChanged((reason) => {
     if (reason === "local") scheduleSync();
     refreshWidgets();

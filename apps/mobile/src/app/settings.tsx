@@ -16,7 +16,7 @@ import { clearCrash, type CrashLog, crashText, lastCrash } from "@/lib/crash-log
 import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
 import { serverCompatibility, updateServer, updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
-import { checkServer, disconnect, logoStats, pendingCount, redownloadLogos, syncNow, useSyncState } from "@/lib/sync";
+import { checkServer, disconnect, lastLogoError, logoStats, pendingCount, redownloadLogos, syncNow, useSyncState } from "@/lib/sync";
 import { appVersion, checkForUpdate, type DownloadProgress, downloadAndInstall, installsFromGithub, SETTINGS_TTL, useUpdateState } from "@/lib/updates";
 import { RADIUS, useTheme } from "@/lib/theme";
 import { WidgetPrefsForm } from "@/widgets/prefs-form";
@@ -290,7 +290,7 @@ export default function Settings() {
                 <Row
                   icon={ImageIcon}
                   title="Logos"
-                  detail={`${logos.here} on this phone · ${logos.server} on the server${logos.waiting ? ` · ${logos.waiting} to upload` : ""}`}
+                  detail={`${logos.here} on this phone${logos.missing ? ` (${logos.missing} missing)` : ""} · ${logos.server} on the server${logos.waiting ? ` · ${logos.waiting} to upload` : ""}${logos.error ? `\nLast problem: ${logos.error}` : ""}`}
                 />
                 <Button
                   title="Re-download logos"
@@ -301,7 +301,7 @@ export default function Settings() {
                     void redownloadLogos().then(() => {
                       setLogos(logoStats());
                       const st = logoStats();
-                      Alert.alert("Logos", `${st.here} of ${st.cards} cards have a logo on this phone (${st.server} on the server).`);
+                      Alert.alert("Logos", `${st.here} of ${st.cards} cards have a logo on this phone${st.missing ? `, ${st.missing} of them missing` : ""} (${st.server} on the server).`);
                     })
                   }
                 />

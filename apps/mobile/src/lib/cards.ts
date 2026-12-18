@@ -238,13 +238,36 @@ export const logoDir = () => {
   return d;
 };
 
-export function deleteLogoFile(uri: string | null | undefined) {
-  if (!uri) return;
+/**
+ * A logo file no card uses any more. Not deleted now: a screen that's open (the card, its edit form) may still be
+ * showing it, and saving that form copies it, so deleting it under them blanked the logo and lost it on save.
+ * sweepLogoFiles() clears unused files on the next app start.
+ */
+export function deleteLogoFile(_uri: string | null | undefined) {}
+
+/** App start: delete logo files no card refers to (replaced or removed logos, from deleteLogoFile). */
+export function sweepLogoFiles() {
   try {
-    const f = new File(uri);
-    if (f.exists) f.delete();
+    const dir = logoDir();
+    // By file name (not the whole URI, whose spelling could differ and would then sweep every logo away).
+    const name = (uri: string) => decodeURIComponent(uri.slice(uri.lastIndexOf("/") + 1));
+    const used = new Set(
+      db
+        .getAllSync<{ logo_uri: string }>("SELECT logo_uri FROM cards WHERE logo_uri IS NOT NULL")
+        .map((r) => name(r.logo_uri)),
+    );
+    for (const f of dir.list()) {
+      // Not one written in the last few minutes: a sync (here or in the widgets' runtime) may be about to point a card at it.
+      if (f instanceof File && !used.has(name(f.uri)) && Date.now() - (f.info().modificationTime ?? 0) > 10 * 60_000) {
+        try {
+          f.delete();
+        } catch {
+          /* next time */
+        }
+      }
+    }
   } catch {
-    /* already gone */
+    /* next start */
   }
 }
 
@@ -254,6 +277,8 @@ export function setLogo(id: string, source: { uri: string } | null) {
   let uri: string | null = null;
   if (source) {
     const src = new File(source.uri);
+    // The picked file is gone (a cache the OS cleared): keep the card's logo rather than fail half way through.
+    if (!src.exists) return;
     // The extension from the bytes, not the name: a picked photo or a cached download may have none, or the wrong one.
     const ext = sniff(src.bytesSync()) ?? "png";
     // New name per version so <Image> caches never show the old logo.
