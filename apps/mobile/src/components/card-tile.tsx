@@ -60,11 +60,16 @@ function useOpen(card: LocalCard, corners: Corners, inset: number, nameSize: num
   latest.current = where;
   useEffect(() => registerTile(card.id, () => latest.current()), [card.id]);
   const open = async () => {
+    // One card at a time: a second tap while one is opening stacked two see-through card screens.
+    if (Date.now() - lastOpen < 800) return;
+    lastOpen = Date.now();
     setOrigin(await where());
     router.push(`/card/${card.id}`);
   };
   return { box, logo, name, scale, open };
 }
+
+let lastOpen = 0;
 
 export function CardTile({
   card,

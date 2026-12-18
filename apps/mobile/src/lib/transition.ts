@@ -33,7 +33,13 @@ export function measure(ref: React.RefObject<ViewRef | null>): Promise<Rect | nu
   return new Promise((resolve) => {
     const node = ref.current;
     if (!node) return resolve(null);
-    node.measureInWindow((x, y, width, height) => resolve(width ? { x, y, width, height } : null));
+    // A view that's detached (its screen going away) may never answer: give up rather than wait forever, which
+    // left an opening or closing card stuck part way, on top of everything.
+    const timer = setTimeout(() => resolve(null), 300);
+    node.measureInWindow((x, y, width, height) => {
+      clearTimeout(timer);
+      resolve(width ? { x, y, width, height } : null);
+    });
   });
 }
 
@@ -73,4 +79,9 @@ export function registerTile(id: string, measureTile: () => Promise<Origin | nul
   };
 }
 /** Where this card's tile is now (null: not in the list any more). */
-export const remeasureTile = (id: string) => tiles.get(id)?.() ?? Promise.resolve(null);
+export const remeasureTile = (id: string) =>
+  Promise.race([
+    tiles.get(id)?.() ?? Promise.resolve(null),
+    // Never left waiting: closing goes ahead (sliding away) if the tile doesn't answer in time.
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 300)),
+  ]);

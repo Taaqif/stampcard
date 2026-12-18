@@ -58,6 +58,8 @@ export default function CardScreen() {
   const logoRef = useRef<ViewRef>(null);
   const nameRef = useRef<ViewRef>(null);
   const closing = useRef(false);
+  /** Closing: from now on taps go to the screen underneath, even if this one is slow to go (or never does). */
+  const [leaving, setLeaving] = useState(false);
   /** Still on screen: nothing (a late measurement, the close timer) touches the screen once it has gone. */
   const mounted = useRef(true);
   useEffect(
@@ -114,6 +116,16 @@ export default function CardScreen() {
     started.current = true;
     p.value = withTiming(1, { duration: origin ? OPEN_MS : 230, easing: EASE });
   }, [p, origin]);
+  // The card shows even if the measuring never answers: an opening card stuck at nothing would be an invisible
+  // screen over the wallet, swallowing every tap.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!mounted.current || started.current || closing.current) return;
+      started.current = true;
+      p.value = withTiming(1, { duration: 230, easing: EASE });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [p]);
 
   // Swipe down to dismiss: how far the card has been pulled down (already rubber-banded), and the scroll position
   // (a pull only starts with the content scrolled to the top).
@@ -137,7 +149,18 @@ export default function CardScreen() {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    setLeaving(true);
+    // Whatever happens to the animation or the navigation below, the screen goes: if it's still here well after
+    // it should have left, go home directly.
+    setTimeout(() => {
+      if (!mounted.current) return;
+      if (router.canDismiss()) router.dismissTo("/");
+      else router.replace("/");
+    }, CLOSE_MS + 1200);
+    let shrunk = false;
     const shrink = () => {
+      if (shrunk) return;
+      shrunk = true;
       // From a pull: let go of it in step with the card shrinking back to its tile.
       pull.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
       p.value = withTiming(0, { duration: CLOSE_MS, easing: EASE });
@@ -158,6 +181,7 @@ export default function CardScreen() {
       setOriginNow(seen ? now : null);
       // Let the new end point reach the animated styles before shrinking towards it.
       requestAnimationFrame(() => requestAnimationFrame(shrink));
+      setTimeout(shrink, 100); // frames pause in the background: don't wait on them
     });
   }, [p, pull, origin, id, H, leave]);
 
@@ -307,7 +331,7 @@ export default function CardScreen() {
   const codeWidth = Math.min(W - 40, 520);
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} pointerEvents={leaving ? "none" : "auto"}>
       <StatusBar style={fg === "#ffffff" ? "light" : "dark"} />
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
