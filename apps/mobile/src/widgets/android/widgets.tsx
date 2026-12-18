@@ -469,10 +469,11 @@ function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palet
 function Tile({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle; width: number }) {
   const radius = Math.min(s.rowRadius, s.rowHeight / 2);
   // On a card-coloured widget the shown card's own tile would vanish into it: outline in the widget's text colour.
-  // The logo moves in by the ring's width, so the ring isn't drawn over.
+  // Every tile's logo is the same size, selected or not (it used to shrink when tapped): the ring sits in the margin
+  // round it, with a hair of the tile's colour between the two.
   const RING = 2.5;
   const ring = on ? { borderWidth: RING, borderColor: hex(p.fg) } : {};
-  const inset = s.wordmarkInset + (on ? Math.ceil(RING) : 0);
+  const inset = Math.max(s.wordmarkInset, Math.ceil(RING) + 2);
   const size = s.rowHeight - inset * 2;
   const fg = readableOn(card.color);
   return (

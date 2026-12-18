@@ -1,4 +1,5 @@
 import { type LogoShape, RECT_RADIUS, RECT_RATIO, readableOn, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
+import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View, type ViewStyle } from "react-native";
@@ -33,14 +34,33 @@ export function CardLogo({
   onRatio?: (ratio: number) => void;
 }) {
   const fg = readableOn(card.color);
-  const [broken, setBroken] = useState(false);
+  /**
+   * The file that failed to draw. Tied to the file, not the component: a new logo (a new file name) is tried straight
+   * away, and an error the old image reports late can't hide it.
+   */
+  const [brokenUri, setBrokenUri] = useState<string | null>(null);
+  const broken = !!card.logoUri && brokenUri === card.logoUri;
+  /** Tries for the current file: one that's there gets a few more goes (it may have just been written). */
+  const [attempt, setAttempt] = useState(0);
   /** Width ÷ height of the logo once loaded: wide or tall logos keep their shape instead of being cropped to a circle. */
   const known = card.logoUri ? ratios.get(card.logoUri) : undefined;
   const [loaded, setLoaded] = useState(known);
   useEffect(() => {
-    setBroken(false);
+    setAttempt(0);
     setLoaded(card.logoUri ? ratios.get(card.logoUri) : undefined);
   }, [card.logoUri]);
+  const failed = (uri: string) => {
+    if (uri !== card.logoUri) return;
+    let there = false;
+    try {
+      const f = new File(uri);
+      there = f.exists && f.size > 0;
+    } catch {
+      /* not a file we can check */
+    }
+    if (there && attempt < 3) setTimeout(() => setAttempt((a) => a + 1), 250 * (attempt + 1));
+    else setBrokenUri(uri);
+  };
   const initial = card.name.trim().charAt(0).toUpperCase() || "?";
   useEffect(() => {
     if (onRatio && known !== undefined) onRatio(known);
@@ -50,6 +70,7 @@ export function CardLogo({
     const drawn = resolveLogoShape(shape ?? card.logoShape, known ?? loaded);
     const rect = drawn === "rect";
     const h = rect && rectHeight ? rectHeight : size;
+    const uri = card.logoUri;
     return (
       <View
         style={[
@@ -64,7 +85,9 @@ export function CardLogo({
         ]}
       >
         {/* Nothing behind the image: an initial there showed through see-through parts of logos as a ghost. */}
+        {/* Keyed by file and attempt: a changed logo is a fresh image, never the old one's leftover state. */}
         <Image
+          key={`${card.logoUri}#${attempt}`}
           source={{ uri: card.logoUri }}
           style={{ width: "100%", height: "100%" }}
           contentFit="cover"
@@ -76,7 +99,7 @@ export function CardLogo({
             setLoaded(r);
             onRatio?.(r);
           }}
-          onError={() => setBroken(true)}
+          onError={() => failed(uri)}
         />
       </View>
     );
