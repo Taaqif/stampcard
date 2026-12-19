@@ -47,11 +47,12 @@ function toChange(r: CardRow): SyncChange {
     change.favorite = r.favorite === 1;
     if (can("archive")) change.archived = r.archived === 1;
   }
-  if (r.dirty && r.is_owner) {
+  // The owner's changes, and a contributor's (the server checks): everything but who it's shared with.
+  if (r.dirty && (r.is_owner || r.access === "contributor")) {
     for (const [k, col] of OWNER_FIELDS) (change as Record<string, unknown>)[k] = r[col];
     change.fields = JSON.parse(r.fields);
     change.logoColors = parseColors(r.logo_colors);
-    change.sharedWithHousehold = r.shared_with_household === 1;
+    if (r.is_owner) change.sharedWithHousehold = r.shared_with_household === 1;
   }
   return change;
 }
@@ -185,23 +186,28 @@ async function syncOrder(url: string) {
 
 function applyServerCard(c: Card) {
   const local = db.getFirstSync<CardRow>("SELECT * FROM cards WHERE id = ?", [c.id]);
-  const keepLocalFields = !!local?.dirty && local.updated_at > c.updatedAt;
+  // A newer edit made here wins, unless it can't be sent any more (no longer allowed to edit the card).
+  const mayEdit = c.isOwner || c.access === "contributor";
+  const keepLocalFields = !!local?.dirty && local.updated_at > c.updatedAt && mayEdit;
+  const access = c.isOwner ? "owner" : (c.access ?? "viewer");
+  const households = JSON.stringify(c.households ?? []);
   const lastUsed = [local?.last_used_at, c.lastUsedAt].filter(Boolean).sort().pop() ?? null;
   if (!local) {
     db.runSync(
       `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
          expires_on, fields, favorite, archived, shared_with_household, has_logo, last_used_at, created_at, updated_at,
-         logo_shape, logo_colors, text_color, dirty, fav_dirty, logo_dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+         logo_shape, logo_colors, text_color, access, households, dirty, fav_dirty, logo_dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
       [
         c.id, c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes,
         c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.archived ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
         c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt, c.logoShape ?? "auto", JSON.stringify(c.logoColors ?? []),
-        c.textColor ?? "auto",
+        c.textColor ?? "auto", access, households,
       ],
     );
     return;
   }
+  db.runSync("UPDATE cards SET access = ?, households = ? WHERE id = ?", [access, households, c.id]);
   if (keepLocalFields) {
     db.runSync("UPDATE cards SET owner_name = ?, has_logo = ?, last_used_at = ? WHERE id = ?", [
       c.ownerName, c.hasLogo ? 1 : 0, lastUsed, c.id,
@@ -265,7 +271,7 @@ const serverLogoKey = (id: string) => `logo-server:${id}`;
 
 async function syncLogos(server: string) {
   const token = await getToken();
-  const up = db.getAllSync<CardRow>("SELECT * FROM cards WHERE logo_dirty != 0 AND deleted_at IS NULL AND is_owner = 1");
+  const up = db.getAllSync<CardRow>("SELECT * FROM cards WHERE logo_dirty != 0 AND deleted_at IS NULL AND (is_owner = 1 OR access = 'contributor')");
   // One logo at a time, each on its own: a logo the server turns down (or a network hiccup) mustn't hold up the
   // rest of the uploads, or the downloads after them.
   for (const r of up) {

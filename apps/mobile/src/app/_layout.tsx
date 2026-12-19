@@ -57,6 +57,7 @@ export default function RootLayout() {
           options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" }, gestureEnabled: false }}
         />
         <Stack.Screen name="card/[id]/edit" />
+        <Stack.Screen name="card/[id]/sharing" />
         <Stack.Screen name="new" />
         <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
         <Stack.Screen
@@ -65,6 +66,8 @@ export default function RootLayout() {
         />
         <Stack.Screen name="settings" />
         <Stack.Screen name="archived" />
+        <Stack.Screen name="households" />
+        <Stack.Screen name="invite/[token]" />
         <Stack.Screen name="connect" />
         <Stack.Screen name="pair" options={{ animation: "fade" }} />
       </Stack>

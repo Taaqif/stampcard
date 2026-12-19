@@ -25,7 +25,8 @@ export default function EditCard() {
         router.back();
       }}
       onArchive={can("archive") && !card.archived ? archive : undefined}
-      onDelete={() =>
+      // Only the owner deletes (a contributor can edit the card, not remove it for everyone).
+      onDelete={!card.isOwner ? undefined : () =>
         Alert.alert(`Delete ${card.name}?`, "This removes the card from this phone" + (card.ownerId !== "local" ? " and your server." : ".") + (can("archive") && !card.archived ? " Archive it instead to keep it out of the way." : ""), [
           { text: "Cancel", style: "cancel" },
           ...(can("archive") && !card.archived ? [{ text: "Archive", onPress: archive }] : []),

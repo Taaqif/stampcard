@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { ArrowLeft, Bug, Image as ImageIcon, TriangleAlert, CircleArrowUp, Copy, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload } from "lucide-react-native";
+import { ArrowLeft, Bug, Image as ImageIcon, TriangleAlert, CircleArrowUp, Copy, Cloud, CloudOff, Download, ExternalLink, LayoutGrid, RefreshCw, Server, Smartphone, Unplug, Upload, Users } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Switch, View } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api";
 import { clearCrash, type CrashLog, crashText, lastCrash } from "@/lib/crash-log";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { useCards } from "@/lib/cards";
+import { useInvites } from "@/lib/sharing";
 import { serverCompatibility, updateServer, updateSettings, useSettings, widgetPrefs, type WidgetPrefs } from "@/lib/settings";
 import { checkServer, disconnect, lastLogoError, logoStats, pendingCount, redownloadLogos, syncNow, useSyncState } from "@/lib/sync";
 import { appVersion, checkForUpdate, type DownloadProgress, downloadAndInstall, installsFromGithub, SETTINGS_TTL, useUpdateState } from "@/lib/updates";
@@ -38,6 +39,7 @@ export default function Settings() {
   const cards = useCards();
   const [name, setName] = useState(s.name);
   const pending = pendingCount();
+  const invites = useInvites().data?.invites.length ?? 0;
   // The server's own version, read live (nothing is shown while offline).
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   const serverUrl = s.server?.url;
@@ -168,6 +170,22 @@ export default function Settings() {
             )}
           </Panel>
         </View>
+
+        {s.server && (
+          <View>
+            <SectionTitle>Sharing</SectionTitle>
+            <Panel>
+              <Pressable onPress={() => router.push("/households")} accessibilityRole="button">
+                <Row
+                  icon={Users}
+                  dot={invites > 0}
+                  title="Households and invitations"
+                  detail={invites > 0 ? `${invites} invitation${invites === 1 ? "" : "s"} waiting` : "Share cards with the people you live with"}
+                />
+              </Pressable>
+            </Panel>
+          </View>
+        )}
 
         {!s.server && (
           <View>

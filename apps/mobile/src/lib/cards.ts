@@ -15,6 +15,8 @@ type Row = {
   owner_id: string | null;
   owner_name: string;
   is_owner: number;
+  access: string | null;
+  households: string;
   name: string;
   number: string;
   barcode_format: string | null;
@@ -53,6 +55,18 @@ export function parseColors(json: string | null | undefined): string[] {
   }
 }
 
+function parseHouseholds(json: string | null | undefined): { id: string; name: string }[] {
+  try {
+    const v = JSON.parse(json ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((h): h is { id: string; name: string } => !!h && typeof h.id === "string" && typeof h.name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The owner, or someone it's shared with as a contributor: may change the card (only the owner deletes or shares). */
+export const canEditCard = (card: Pick<LocalCard, "isOwner" | "access">) => card.isOwner || card.access === "contributor";
+
 function parseFields(json: string): CardField[] {
   try {
     const v = JSON.parse(json) as unknown;
@@ -82,6 +96,8 @@ export function toCard(r: Row): LocalCard {
     favorite: r.favorite === 1,
     archived: r.archived === 1,
     sharedWithHousehold: r.shared_with_household === 1,
+    access: r.is_owner === 1 ? "owner" : r.access === "contributor" ? "contributor" : "viewer",
+    households: parseHouseholds(r.households),
     hasLogo: !!r.logo_uri,
     lastUsedAt: r.last_used_at,
     createdAt: r.created_at,

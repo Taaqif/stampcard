@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
+import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, Copy, Eye, Globe, Home, Pencil, Share as ShareIcon, Star, Sun, UserPlus, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Linking, Platform, Pressable, Share, useWindowDimensions, View } from "react-native";
 import { GestureDetector, ScrollView, usePanGesture } from "react-native-gesture-handler";
@@ -28,7 +28,8 @@ import { CardDetails } from "@/components/card-details";
 import { CardLogo, knownLogoRatio } from "@/components/card-logo";
 import { BarLogo, PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { T } from "@/components/text";
-import { markUsed, setArchived, toggleFavorite, useCard } from "@/lib/cards";
+import { canEditCard, markUsed, setArchived, toggleFavorite, useCard } from "@/lib/cards";
+import { useSharingAvailable } from "@/lib/sharing";
 import { can } from "@/lib/settings";
 import { RADIUS } from "@/lib/theme";
 import { measure, peekOrigin, type Rect, remeasureTile, type ViewRef } from "@/lib/transition";
@@ -45,6 +46,7 @@ const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView);
 export default function CardScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const card = useCard(id);
+  const sharing = useSharingAvailable();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The tile it grew from. Measured again on close: the tile may have moved meanwhile (favourited, re-sorted).
@@ -369,14 +371,6 @@ export default function CardScreen() {
               </T>
             </Animated.View>
           </View>
-          {!card.isOwner && (
-            <Animated.View style={[{ flexDirection: "row", alignItems: "center", gap: 6, opacity: 0.75 }, controls]}>
-              <Users size={14} color={fg} />
-              <T weight="semibold" size={14} color={fg}>
-                Shared by {card.ownerName}
-              </T>
-            </Animated.View>
-          )}
         </View>
       </Animated.View>
 
@@ -455,6 +449,7 @@ export default function CardScreen() {
                 </View>
               )}
 
+              <SharingBadges card={card} />
               <MoreInfo card={card} />
 
               {can("archive") && (
@@ -515,7 +510,10 @@ export default function CardScreen() {
                 toggleFavorite(card);
               }}
             />
-            {card.isOwner && <CircleButton icon={Pencil} color={fg} label="Edit card" onPress={() => router.push(`/card/${card.id}/edit`)} />}
+            {card.isOwner && sharing && (
+              <CircleButton icon={UserPlus} color={fg} label="Sharing" onPress={() => router.push(`/card/${card.id}/sharing`)} />
+            )}
+            {canEditCard(card) && <CircleButton icon={Pencil} color={fg} label="Edit card" onPress={() => router.push(`/card/${card.id}/edit`)} />}
           </View>
         }
       />
@@ -523,6 +521,43 @@ export default function CardScreen() {
   );
 }
 
+
+/**
+ * Who else has the card, as badges above More info. Yours: the households it's in (tap: sharing). Someone else's:
+ * who shared it, what you can do, and through which household.
+ */
+function SharingBadges({ card }: { card: NonNullable<ReturnType<typeof useCard>> }) {
+  const sharing = useSharingAvailable();
+  const households = card.households ?? [];
+  const badge = (key: string, Icon: typeof Users, text: string) => (
+    <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#f5f5f5", borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7, maxWidth: "100%" }}>
+      <Icon size={15} color="#737373" />
+      <T weight="semibold" size={14} color="#404040" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {text}
+      </T>
+    </View>
+  );
+  const items = card.isOwner
+    ? households.map((h) => badge(h.id, Home, h.name))
+    : [
+        badge("by", Users, `Shared by ${card.ownerName}`),
+        badge("can", card.access === "contributor" ? Pencil : Eye, card.access === "contributor" ? "You can edit" : "View only"),
+        ...households.map((h) => badge(h.id, Home, h.name)),
+      ];
+  if (!items.length) return null;
+  const row = <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{items}</View>;
+  return (
+    <View style={{ marginTop: 24 }}>
+      {card.isOwner && sharing ? (
+        <Pressable onPress={() => router.push(`/card/${card.id}/sharing`)} accessibilityRole="button" accessibilityLabel="Sharing">
+          {row}
+        </Pressable>
+      ) : (
+        row
+      )}
+    </View>
+  );
+}
 
 function MoreInfo({ card }: { card: NonNullable<ReturnType<typeof useCard>> }) {
   const [open, setOpen] = useState(false);

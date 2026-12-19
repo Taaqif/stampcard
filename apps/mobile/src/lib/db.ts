@@ -44,6 +44,10 @@ const MIGRATIONS: string[] = [
   // Colours from the logo (JSON array of #rrggbb), offered as the card's colours; text colour: auto | light | dark.
   `ALTER TABLE cards ADD COLUMN logo_colors TEXT NOT NULL DEFAULT '[]';
    ALTER TABLE cards ADD COLUMN text_color TEXT NOT NULL DEFAULT 'auto';`,
+  // Sharing: what this user may do with the card (owner | contributor | viewer; NULL = from is_owner), and the
+  // households it's in that this user can see (JSON array of {id, name}).
+  `ALTER TABLE cards ADD COLUMN access TEXT;
+   ALTER TABLE cards ADD COLUMN households TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 let migrated = false;

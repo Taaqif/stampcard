@@ -16,13 +16,14 @@ import { can, serverCompatibility, setCardOrder, useSettings } from "@/lib/setti
 import { useUpdateState } from "@/lib/updates";
 import { sortCards } from "@/lib/sort";
 import { scheduleSync, syncNow, useSyncState } from "@/lib/sync";
+import { useInvites } from "@/lib/sharing";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
 import { refreshWidgets } from "@/widgets/refresh";
 
 const QUICK_FILTERS: { value: QuickFilter; label: string; heading: string; icon: typeof Users }[] = [
   { value: "expiring", label: "Expiring", heading: "Expiring soon", icon: CalendarClock },
   { value: "expired", label: "Expired", heading: "Expired", icon: CalendarX },
-  { value: "shared", label: "Shared", heading: "Shared with household", icon: Users },
+  { value: "shared", label: "Shared", heading: "Shared cards", icon: Users },
 ];
 
 type Section = { key: string; title: string | null; cards: LocalCard[] };
@@ -141,6 +142,8 @@ export default function Wallet() {
           )}
         </Animated.View>
       )}
+
+      <InvitationsBanner />
 
       {cards.length > 0 && (
         <View style={{ gap: 12, marginBottom: 24 }}>
@@ -290,6 +293,36 @@ function EmptyState() {
       </T>
       <Button title="Scan a card" icon={ScanLine} onPress={() => router.push("/new?scan=1")} style={{ alignSelf: "stretch" }} />
       <Button title="Type the number" icon={Keyboard} variant="outline" onPress={() => router.push("/new")} style={{ alignSelf: "stretch" }} />
+    </Animated.View>
+  );
+}
+
+/** Someone invited you to a household or a card: one tap to Households, where you join. */
+function InvitationsBanner() {
+  const t = useTheme();
+  const invites = useInvites().data?.invites ?? [];
+  if (!invites.length) return null;
+  const first = invites[0]!;
+  return (
+    <Animated.View entering={FadeIn}>
+      <PressScale
+        onPress={() => router.push("/households")}
+        accessibilityRole="button"
+        scaleTo={0.98}
+        style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: t.primary, borderRadius: 16, paddingVertical: 12, paddingLeft: 14, paddingRight: 10, marginBottom: 12 }}
+      >
+        <Users size={18} color={t.primaryText} />
+        <T weight="semibold" size={14} color={t.primaryText} style={{ flex: 1 }} numberOfLines={2}>
+          {invites.length === 1
+            ? `${first.invitedBy} invited you to ${first.kind === "household" ? "the household" : "the card"} ${first.name}`
+            : `You have ${invites.length} invitations`}
+        </T>
+        <View style={{ backgroundColor: t.primaryText, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 5 }}>
+          <T weight="bold" size={13} color={t.primary}>
+            View
+          </T>
+        </View>
+      </PressScale>
     </Animated.View>
   );
 }
