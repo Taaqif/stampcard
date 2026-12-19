@@ -29,8 +29,9 @@ export function RoleSelect({
   const roles: HouseholdRole[] = card ? ["contributor", "viewer"] : ["manager", "contributor", "viewer"];
   return (
     <Select value={value} onValueChange={(v) => onChange(v as HouseholdRole)} disabled={disabled}>
-      <SelectTrigger className={cn("h-10 w-36 shrink-0 font-semibold", className)} aria-label="Role">
-        <SelectValue />
+      {/* The closed picker shows just the role (the hint is in the list): same height as the inputs beside it. */}
+      <SelectTrigger className={cn("w-36 shrink-0 font-semibold", className)} aria-label="Role">
+        <SelectValue>{HOUSEHOLD_ROLE_LABELS[value]}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {roles.map((r) => (

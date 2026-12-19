@@ -15,7 +15,7 @@ export const Input = forwardRef<React.ComponentRef<typeof TextInput>, TextInputP
       {...props}
       style={[
         {
-          minHeight: 50,
+          minHeight: 52,
           borderRadius: RADIUS.field,
           backgroundColor: t.surface,
           borderWidth: 1,

@@ -102,7 +102,7 @@ function HouseholdSection() {
           : "Make a household to share cards with the people you live with. "}
         Share a single card, or make a timed public link, from the card's sharing button.
       </p>
-      <Button asChild variant="outline" className="mt-4 rounded-full font-bold">
+      <Button asChild variant="outline" className="mt-4 h-12 px-5 font-bold">
         <Link to="/households">
           Manage households
           {invites.length > 0 && (
@@ -204,7 +204,7 @@ function PasswordSection({ hasPassword }: { hasPassword: boolean }) {
           <Label htmlFor="newPassword">New password</Label>
           <Input id="newPassword" name="newPassword" type="password" required minLength={10} autoComplete="new-password" />
         </div>
-        <Button type="submit" disabled={busy} className="font-bold">
+        <Button type="submit" disabled={busy} className="h-12 px-5 font-bold">
           {busy ? "Saving…" : "Update password"}
         </Button>
       </form>
@@ -265,7 +265,7 @@ function PairSection() {
           </div>
         </div>
       ) : (
-        <Button onClick={() => void start()} disabled={busy} className="mt-4 font-bold">
+        <Button onClick={() => void start()} disabled={busy} className="mt-4 h-12 px-5 font-bold">
           <Smartphone /> Pair a phone
         </Button>
       )}

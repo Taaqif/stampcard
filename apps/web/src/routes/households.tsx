@@ -49,8 +49,8 @@ export function HouseholdsPage() {
         )}
 
         <form onSubmit={create} className="flex gap-2 rounded-[1.5rem] bg-background p-4 shadow-sm ring-1 ring-border">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="New household, e.g. Home" maxLength={80} className="h-12 text-base" />
-          <Button type="submit" size="lg" className="h-12 rounded-xl font-bold" disabled={!name.trim() || action.isPending}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="New household, e.g. Home" maxLength={80} />
+          <Button type="submit" className="h-12 px-4 font-bold" disabled={!name.trim() || action.isPending}>
             <Plus /> Create
           </Button>
         </form>
@@ -74,8 +74,8 @@ function JoinWithLink() {
       className="flex flex-wrap items-center gap-2 rounded-[1.5rem] bg-background p-4 shadow-sm ring-1 ring-border"
     >
       <p className="w-full text-sm font-bold">Got an invitation link?</p>
-      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste it here" className="h-12 min-w-0 flex-1 text-base" />
-      <Button type="submit" size="lg" variant="outline" className="h-12 rounded-xl font-bold" disabled={!text.trim()}>
+      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste it here" className="min-w-0 flex-1" />
+      <Button type="submit" variant="outline" className="h-12 px-4 font-bold" disabled={!text.trim()}>
         Open
       </Button>
     </form>
@@ -120,7 +120,7 @@ function Invitations({ invites }: { invites: IncomingInvite[] }) {
                 )
               }
             >
-              <Check /> Accept
+              <Check /> Join
             </Button>
             <Button
               size="sm"
@@ -129,7 +129,7 @@ function Invitations({ invites }: { invites: IncomingInvite[] }) {
               disabled={answer.isPending}
               onClick={() => answer.mutate({ id: i.id, accept: false })}
             >
-              Decline
+              Not now
             </Button>
           </div>
         </div>
@@ -172,11 +172,11 @@ function HouseholdPanel({ household: h }: { household: Household }) {
               run("", "PATCH", { name: newName.trim() }, () => setRenaming(false));
             }}
           >
-            <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} autoFocus className="h-11 text-lg font-bold" />
-            <Button type="submit" disabled={!newName.trim()}>
+            <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} autoFocus className="font-bold" />
+            <Button type="submit" className="h-12 px-4" disabled={!newName.trim()}>
               Save
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setRenaming(false)}>
+            <Button type="button" variant="ghost" className="h-12 px-4" onClick={() => setRenaming(false)}>
               Cancel
             </Button>
           </form>
@@ -211,7 +211,7 @@ function HouseholdPanel({ household: h }: { household: Household }) {
               </div>
               {manager && !self ? (
                 <>
-                  <RoleSelect value={m.role} onChange={(r) => run(`/members/${m.id}`, "PATCH", { role: r })} />
+                  <RoleSelect value={m.role} onChange={(r) => run(`/members/${m.id}`, "PATCH", { role: r })} className="h-9 text-sm" />
                   <Button
                     variant="ghost"
                     size="icon"
@@ -254,10 +254,10 @@ function HouseholdPanel({ household: h }: { household: Household }) {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Invite by email"
               autoComplete="off"
-              className="h-10 min-w-48 flex-1"
+              className="min-w-48 flex-1"
             />
             <RoleSelect value={role} onChange={setRole} />
-            <Button type="submit" disabled={!email.trim() || action.isPending}>
+            <Button type="submit" className="h-12 px-4 font-bold" disabled={!email.trim() || action.isPending}>
               <Mail /> Invite
             </Button>
           </div>
@@ -275,7 +275,7 @@ function HouseholdPanel({ household: h }: { household: Household }) {
         {manager && (
           <Button
             variant="ghost"
-            className="text-destructive hover:text-destructive"
+            className="h-12 px-4 text-destructive hover:text-destructive"
             onClick={() => confirm(`Delete ${h.name}? Everyone in it stops seeing its cards (their own cards stay theirs).`) && run("", "DELETE")}
           >
             <Trash2 /> Delete household
@@ -283,6 +283,7 @@ function HouseholdPanel({ household: h }: { household: Household }) {
         )}
         <Button
           variant="outline"
+          className="h-12 px-4"
           onClick={() => confirm(`Leave ${h.name}? You'll stop seeing its cards.`) && run(`/members/${me.id}`, "DELETE")}
         >
           <LogOut /> Leave

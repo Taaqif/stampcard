@@ -122,7 +122,7 @@ export function CardSharingSheet({ card, open, onOpenChange }: { card: Card; ope
                         <p className="truncate font-semibold">{p.name}</p>
                         <p className="truncate text-sm text-muted-foreground">{p.email}</p>
                       </div>
-                      <RoleSelect card value={p.role} onChange={(r) => run(`/people/${p.id}`, "PATCH", { role: r })} className="w-32" />
+                      <RoleSelect card value={p.role} onChange={(r) => run(`/people/${p.id}`, "PATCH", { role: r })} className="h-9 w-32 text-sm" />
                       <Button
                         variant="ghost"
                         size="icon"
@@ -149,9 +149,9 @@ export function CardSharingSheet({ card, open, onOpenChange }: { card: Card; ope
                 </ul>
               )}
               <form onSubmit={invite} className="flex flex-wrap gap-2">
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email address" autoComplete="off" className="h-10 min-w-40 flex-1" />
-                <RoleSelect card value={role} onChange={setRole} className="w-32" />
-                <Button type="submit" disabled={!email.trim() || action.isPending}>
+                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email address" autoComplete="off" className="basis-full" />
+                <RoleSelect card value={role} onChange={setRole} className="flex-1" />
+                <Button type="submit" className="h-12 px-4 font-bold" disabled={!email.trim() || action.isPending}>
                   <Plus /> Invite
                 </Button>
               </form>
@@ -217,7 +217,6 @@ export function CardSharingSheet({ card, open, onOpenChange }: { card: Card; ope
                       min={localInput(new Date(Date.now() + 5 * 60_000))}
                       max={localInput(new Date(Date.now() + 90 * 24 * 3600_000))}
                       onChange={(e) => setUntil(e.target.value)}
-                      className="h-10"
                     />
                   )}
                   <label className="flex items-center justify-between gap-3 text-sm">
@@ -227,7 +226,7 @@ export function CardSharingSheet({ card, open, onOpenChange }: { card: Card; ope
                     </span>
                     <Switch checked={details} onCheckedChange={setDetails} />
                   </label>
-                  <Button className="w-full font-bold" disabled={action.isPending} onClick={makeLink}>
+                  <Button className="h-12 w-full font-bold" disabled={action.isPending} onClick={makeLink}>
                     <Link2 /> Create link
                   </Button>
                 </div>

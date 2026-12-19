@@ -90,8 +90,8 @@ function HouseholdsOnline() {
                   detail={`${i.invitedBy} invited you ${i.kind === "household" ? "to this household" : "to this card"} as ${HOUSEHOLD_ROLE_LABELS[i.role].toLowerCase()}`}
                 />
                 <View style={{ flexDirection: "row", gap: 10 }}>
-                  <Button title="Join" onPress={() => void answer(i, true)} style={{ flex: 1, height: 46 }} />
-                  <Button title="Not now" variant="outline" onPress={() => void answer(i, false)} style={{ flex: 1, height: 46 }} />
+                  <Button title="Join" onPress={() => void answer(i, true)} style={{ flex: 1 }} />
+                  <Button title="Not now" variant="outline" onPress={() => void answer(i, false)} style={{ flex: 1 }} />
                 </View>
               </Panel>
             ))}
@@ -176,11 +176,13 @@ function JoinWithLink({ onJoined }: { onJoined: () => void }) {
     <View>
       <SectionTitle>Join with a link</SectionTitle>
       <Panel>
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-          <Input value={text} onChangeText={setText} placeholder="Paste an invitation link" autoCapitalize="none" autoCorrect={false} style={{ flex: 1 }} onSubmitEditing={() => void join(text)} returnKeyType="go" />
-          <SmallButton
-            icon={ClipboardPaste}
+        <Input value={text} onChangeText={setText} placeholder="Paste an invitation link" autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => void join(text)} returnKeyType="go" />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Button
             title="Paste"
+            icon={ClipboardPaste}
+            variant="outline"
+            style={{ flex: 1 }}
             onPress={() =>
               void Clipboard.getStringAsync().then((v) => {
                 setText(v);
@@ -188,8 +190,8 @@ function JoinWithLink({ onJoined }: { onJoined: () => void }) {
               })
             }
           />
+          <Button title="Join" disabled={!text.trim() || busy} loading={busy} onPress={() => void join(text)} style={{ flex: 1 }} />
         </View>
-        <Button title="Join" disabled={!text.trim() || busy} loading={busy} onPress={() => void join(text)} />
       </Panel>
     </View>
   );
@@ -218,15 +220,17 @@ function HouseholdPanel({ h, act, busy }: { h: Household; act: (path: string, me
   return (
     <Panel>
       {renaming !== null ? (
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-          <Input value={renaming} onChangeText={setRenaming} autoFocus style={{ flex: 1 }} autoCapitalize="words" />
-          <SmallButton
-            title="Save"
-            variant="primary"
-            disabled={!renaming.trim()}
-            onPress={() => void act(`/${h.id}`, "PATCH", { name: renaming.trim() }).then((r) => r && setRenaming(null))}
-          />
-          <SmallButton icon={X} onPress={() => setRenaming(null)} />
+        <View style={{ gap: 10 }}>
+          <Input value={renaming} onChangeText={setRenaming} autoFocus autoCapitalize="words" />
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Button title="Cancel" variant="outline" style={{ flex: 1 }} onPress={() => setRenaming(null)} />
+            <Button
+              title="Save"
+              style={{ flex: 1 }}
+              disabled={!renaming.trim()}
+              onPress={() => void act(`/${h.id}`, "PATCH", { name: renaming.trim() }).then((r) => r && setRenaming(null))}
+            />
+          </View>
         </View>
       ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

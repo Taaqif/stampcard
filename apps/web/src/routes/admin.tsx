@@ -99,7 +99,7 @@ function UsersTab() {
                 </TableCell>
                 <TableCell>
                   <Select value={u.role} onValueChange={(role) => patch.mutate({ id: u.id, role })}>
-                    <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-9 w-28 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="user">User</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
@@ -143,7 +143,7 @@ function CreateUserDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="font-bold"><Plus /> New user</Button>
+        <Button className="h-10 rounded-full px-4 font-bold"><Plus /> New user</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader><DialogTitle>New user</DialogTitle></DialogHeader>
@@ -158,7 +158,7 @@ function CreateUserDialog() {
               <SelectContent><SelectItem value="user">User</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
             </Select>
           </div>
-          <DialogFooter><Button type="submit" disabled={create.isPending} className="font-bold">Create</Button></DialogFooter>
+          <DialogFooter><Button type="submit" disabled={create.isPending} className="h-12 px-5 font-bold">Create</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -186,7 +186,7 @@ function ResetPasswordDialog({ user }: { user: AdminUser }) {
           className="space-y-3"
         >
           <Input name="password" type="password" minLength={10} required placeholder="New password (10+ characters)" />
-          <DialogFooter><Button type="submit" className="font-bold">Reset password</Button></DialogFooter>
+          <DialogFooter><Button type="submit" className="h-12 px-5 font-bold">Reset password</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
