@@ -1,4 +1,4 @@
-import type { Household, User } from "@stampcard/shared";
+import { HOUSEHOLD_ROLE_LABELS, type AdminHousehold, type User } from "@stampcard/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -16,13 +16,12 @@ import { useMe } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 
 type AdminUser = User & { cardCount: number };
-const NONE = "__none";
 
 function useAdminData() {
   const users = useQuery({ queryKey: ["admin", "users"], queryFn: async () => (await api<{ users: AdminUser[] }>("/admin/users")).users });
   const households = useQuery({
     queryKey: ["admin", "households"],
-    queryFn: async () => (await api<{ households: Household[] }>("/admin/households")).households,
+    queryFn: async () => (await api<{ households: AdminHousehold[] }>("/admin/households")).households,
   });
   return { users, households };
 }
@@ -35,7 +34,7 @@ function useAdminMutation<T>(fn: (v: T) => Promise<unknown>, success?: string) {
       if (success) toast.success(success);
       void qc.invalidateQueries({ queryKey: ["admin"] });
       void qc.invalidateQueries({ queryKey: ["me"] });
-      void qc.invalidateQueries({ queryKey: ["household"] });
+      void qc.invalidateQueries({ queryKey: ["households"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -65,7 +64,7 @@ function Panel({ children }: { children: React.ReactNode }) {
 
 function UsersTab() {
   const me = useMe().data!;
-  const { users, households } = useAdminData();
+  const { users } = useAdminData();
   const patch = useAdminMutation(({ id, ...body }: { id: string } & Record<string, unknown>) =>
     api(`/admin/users/${id}`, { method: "PATCH", body }),
   );
@@ -82,7 +81,6 @@ function UsersTab() {
             <TableRow>
               <TableHead className="pl-6">User</TableHead>
               <TableHead>Role</TableHead>
-              <TableHead>Household</TableHead>
               <TableHead className="text-right">Cards</TableHead>
               <TableHead className="pr-6" />
             </TableRow>
@@ -105,20 +103,6 @@ function UsersTab() {
                     <SelectContent>
                       <SelectItem value="user">User</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </TableCell>
-                <TableCell>
-                  <Select
-                    value={u.householdId ?? NONE}
-                    onValueChange={(v) => patch.mutate({ id: u.id, householdId: v === NONE ? null : v })}
-                  >
-                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>None</SelectItem>
-                      {households.data?.map((h) => (
-                        <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
-                      ))}
                     </SelectContent>
                   </Select>
                 </TableCell>
@@ -211,42 +195,41 @@ function ResetPasswordDialog({ user }: { user: AdminUser }) {
 
 function HouseholdsTab() {
   const { households } = useAdminData();
-  const [name, setName] = useState("");
-  const create = useAdminMutation((n: string) => api("/admin/households", { method: "POST", body: { name: n } }), "Household created");
-  const rename = useAdminMutation(({ id, n }: { id: string; n: string }) => api(`/admin/households/${id}`, { method: "PATCH", body: { name: n } }));
   const remove = useAdminMutation((id: string) => api(`/admin/households/${id}`, { method: "DELETE" }), "Household deleted");
 
   return (
     <div className="space-y-4">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate(name, { onSuccess: () => setName("") });
-        }}
-        className="flex gap-2"
-      >
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="New household name" required className="max-w-xs bg-background" />
-        <Button type="submit" className="font-bold"><Plus /> Create</Button>
-      </form>
-      <p className="text-sm text-muted-foreground">Assign people to a household on the Users tab. Members see each other's shared cards.</p>
+      <p className="text-sm text-muted-foreground">
+        People make their own households and invite each other from Households. Here you can see them all, and remove one if needed.
+      </p>
+      {households.data?.length === 0 && <p className="text-sm font-semibold">No households yet.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         {households.data?.map((h) => (
           <div key={h.id} className="rounded-[1.5rem] bg-background p-5 shadow-sm ring-1 ring-border">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-xl font-black tracking-tight">{h.name}</p>
-              <div className="flex">
-                <Button variant="ghost" size="icon" aria-label="Rename" onClick={() => {
-                  const n = prompt("Rename household", h.name);
-                  if (n?.trim()) rename.mutate({ id: h.id, n: n.trim() });
-                }}><Pencil /></Button>
-                <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => confirm(`Delete ${h.name}? Members keep their cards.`) && remove.mutate(h.id)}>
-                  <Trash2 className="text-destructive" />
-                </Button>
+              <div>
+                <p className="text-xl font-black tracking-tight">{h.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {h.cardCount} card{h.cardCount === 1 ? "" : "s"} shared
+                </p>
               </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete"
+                onClick={() => confirm(`Delete ${h.name}? Members keep their own cards.`) && remove.mutate(h.id)}
+              >
+                <Trash2 className="text-destructive" />
+              </Button>
             </div>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {h.members.length ? h.members.map((m) => m.name).join(", ") : "No members yet"}
-            </p>
+            <ul className="mt-3 space-y-1 text-sm">
+              {h.members.map((m) => (
+                <li key={m.id} className="flex justify-between gap-2">
+                  <span className="truncate font-semibold">{m.name}</span>
+                  <span className="shrink-0 text-muted-foreground">{HOUSEHOLD_ROLE_LABELS[m.role]}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
       </div>

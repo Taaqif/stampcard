@@ -1,4 +1,4 @@
-import type { Household, ImportResult, PairingCode } from "@stampcard/shared";
+import type { ImportResult, PairingCode } from "@stampcard/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleArrowUp, ExternalLink, FileUp, Home, KeyRound, LogOut, Smartphone } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { useLogout, useMe, useServerInfo } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 import { useUpdate } from "@/hooks/use-update";
+import { useHouseholds, useInvites } from "@/hooks/use-sharing";
+import { Link } from "react-router";
 import { useVersionLabel } from "@/lib/version";
 
 function Section({ id, icon: Icon, title, children }: { id?: string; icon: typeof Home; title: string; children: React.ReactNode }) {
@@ -90,30 +92,26 @@ export function SettingsPage() {
 }
 
 function HouseholdSection() {
-  const { data } = useQuery({
-    queryKey: ["household"],
-    queryFn: () => api<{ household: Household | null }>("/household"),
-  });
-  const h = data?.household;
+  const households = useHouseholds().data ?? [];
+  const invites = useInvites().data ?? [];
   return (
-    <Section icon={Home} title="Household">
-      {h ? (
-        <>
-          <p className="text-sm text-muted-foreground">
-            You're in <strong className="text-foreground">{h.name}</strong>. Cards marked “Share with household” are visible to:
-          </p>
-          <ul className="mt-3 divide-y rounded-xl border">
-            {h.members.map((m) => (
-              <li key={m.id} className="flex justify-between p-3 text-sm">
-                <span className="font-semibold">{m.name}</span>
-                <span className="text-muted-foreground">{m.email}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">You're not in a household. Ask your server admin to add you to one to share cards.</p>
-      )}
+    <Section icon={Home} title="Households & sharing">
+      <p className="text-sm text-muted-foreground">
+        {households.length
+          ? `You're in ${households.length === 1 ? households[0]!.name : `${households.length} households`}. `
+          : "Make a household to share cards with the people you live with. "}
+        Share a single card, or make a timed public link, from the card's sharing button.
+      </p>
+      <Button asChild variant="outline" className="mt-4 rounded-full font-bold">
+        <Link to="/households">
+          Manage households
+          {invites.length > 0 && (
+            <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+              {invites.length} invitation{invites.length === 1 ? "" : "s"}
+            </span>
+          )}
+        </Link>
+      </Button>
     </Section>
   );
 }

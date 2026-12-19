@@ -58,6 +58,10 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: "/login", element: <LoginPage /> },
+      // Public, timed card links: no account needed.
+      // Invitation links: work signed out too (sign in, or open the phone app).
+      { path: "/invite/:token", lazy: async () => ({ Component: (await import("@/routes/invite")).InvitePage }) },
+      { path: "/s/:token", lazy: async () => ({ Component: (await import("@/routes/public-card")).PublicCardPage }) },
       // Dev-only: the mobile app's home-screen widgets, rendered for styling (not in production builds).
       ...(import.meta.env.DEV
         ? [{ path: "/widget-lab", lazy: async () => ({ Component: (await import("@/routes/widget-lab")).WidgetLabPage }) }]
@@ -74,6 +78,7 @@ const router = createBrowserRouter([
               { path: "/cards/:id/edit", element: <EditCardPage /> },
               { path: "/settings", element: <SettingsPage /> },
               { path: "/archived", element: <ArchivedPage /> },
+              { path: "/households", lazy: async () => ({ Component: (await import("@/routes/households")).HouseholdsPage }) },
               {
                 element: <RequireAdmin />,
                 children: [

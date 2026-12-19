@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCards } from "@/hooks/use-cards";
+import { useInvites } from "@/hooks/use-sharing";
 import { matchesFilter, matchesQuery, type QuickFilter } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { useMe, useServerInfo, useUpdatePreferences } from "@/hooks/use-auth";
@@ -105,6 +106,8 @@ export function WalletPage() {
           </Button>
         </div>
       </PageHeader>
+
+      <InvitationsBanner />
 
       {cards && cards.length > 0 && (
         <div className="mb-6 flex flex-col gap-3">
@@ -278,10 +281,31 @@ function EmptyState() {
   );
 }
 
+/** Someone invited you to a household or a card: a nudge to the Households page, where you answer. */
+function InvitationsBanner() {
+  const invites = useInvites().data ?? [];
+  if (!invites.length) return null;
+  const first = invites[0]!;
+  return (
+    <Link
+      to="/households"
+      className="mb-6 flex items-center gap-3 rounded-2xl bg-foreground py-3 pr-3 pl-4 text-background shadow-sm transition hover:opacity-90"
+    >
+      <Users className="size-5 shrink-0" />
+      <p className="min-w-0 flex-1 text-sm font-semibold">
+        {invites.length === 1
+          ? `${first.invitedBy} invited you to ${first.kind === "household" ? "the household" : "the card"} ${first.name}`
+          : `You have ${invites.length} invitations`}
+      </p>
+      <span className="shrink-0 rounded-full bg-background px-3 py-1 text-xs font-bold text-foreground">View</span>
+    </Link>
+  );
+}
+
 const QUICK_FILTERS: { value: QuickFilter; label: string; heading: string; icon: typeof Users }[] = [
   { value: "expiring", label: "Expiring", heading: "Expiring soon", icon: CalendarClock },
   { value: "expired", label: "Expired", heading: "Expired", icon: CalendarX },
-  { value: "shared", label: "Shared", heading: "Shared with household", icon: Users },
+  { value: "shared", label: "Shared", heading: "Shared cards", icon: Users },
 ];
 
 const searchMemory: { q: string; filter: QuickFilter | null } = { q: "", filter: null };

@@ -1,6 +1,7 @@
-import { cardForeground, BARCODE_LABELS, formatCardNumber } from "@stampcard/shared";
-import { Archive, ArchiveRestore, ArrowLeft, Copy, Expand, Globe, Pencil, Share, Star, Sun, Users } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { cardForeground, BARCODE_LABELS, formatCardNumber, type Card } from "@stampcard/shared";
+import { Archive, ArchiveRestore, ArrowLeft, Copy, Expand, Eye, Globe, Link2, Pencil, Share, Star, Home, Sun, UserPlus, Users } from "lucide-react";
+import { CardSharingSheet } from "@/components/card-sharing";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
@@ -26,6 +27,7 @@ export function CardViewPage() {
   const location = useLocation();
   const barcodeRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
+  const [sharingOpen, setSharingOpen] = useState(false);
   useWakeLock(!!card);
   // Came from the wallet: pop back to it. Otherwise (deep link, after delete…): go home without growing history.
   const goBack = () =>
@@ -121,6 +123,15 @@ export function CardViewPage() {
               <Star className={cn("size-5", card.favorite && "fill-current")} style={{ color: fg }} strokeWidth={2.5} />
             </button>
             {card.isOwner && (
+              <button
+                onClick={() => setSharingOpen(true)}
+                className="grid size-11 place-items-center rounded-full bg-current/15 transition hover:bg-current/25"
+                aria-label="Sharing"
+              >
+                <UserPlus className="size-5" style={{ color: fg }} strokeWidth={2.5} />
+              </button>
+            )}
+            {(card.isOwner || card.access === "contributor") && (
               <Link
                 to={`/cards/${card.id}/edit`}
                 state={{
@@ -145,11 +156,6 @@ export function CardViewPage() {
             >
               {card.name}
             </h1>
-            {!card.isOwner && (
-              <p style={cardViewFades.meta} className="flex items-center gap-1.5 text-sm font-semibold opacity-75">
-                <Users className="size-4" /> Shared by {card.ownerName}
-              </p>
-            )}
           </div>
         </div>
       </div>
@@ -221,6 +227,8 @@ export function CardViewPage() {
             </div>
           )}
 
+          <SharingLine card={card} onOpen={() => setSharingOpen(true)} />
+
           <Accordion type="single" collapsible className="mt-6 rounded-2xl border border-neutral-200 px-4">
             <AccordionItem value="info" className="border-none">
               <AccordionTrigger className="font-bold text-neutral-900 hover:no-underline">More info</AccordionTrigger>
@@ -243,9 +251,6 @@ export function CardViewPage() {
                     </InfoRow>
                   )}
                   <InfoRow label="Owner">{card.isOwner ? "You" : card.ownerName}</InfoRow>
-                  {card.isOwner && (
-                    <InfoRow label="Household">{card.sharedWithHousehold ? "Shared" : "Not shared"}</InfoRow>
-                  )}
                   <InfoRow label="Added">{formatDate(card.createdAt)}</InfoRow>
                   {card.lastUsedAt && <InfoRow label="Last used">{formatDate(card.lastUsedAt)}</InfoRow>}
                 </dl>
@@ -263,6 +268,57 @@ export function CardViewPage() {
           </Button>
         </div>
       </div>
+      {card.isOwner && <CardSharingSheet card={card} open={sharingOpen} onOpenChange={setSharingOpen} />}
+    </div>
+  );
+}
+
+const badge = "inline-flex max-w-full items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 text-sm font-semibold text-neutral-700";
+
+/**
+ * Who else has the card, as badges above More info. Yours: where it's shared (tap to change). Someone
+ * else's: who shared it, what you can do, and through which household.
+ */
+function SharingLine({ card, onOpen }: { card: Card; onOpen: () => void }) {
+  const households = card.households ?? [];
+  if (card.isOwner) {
+    const people = card.peopleCount ?? 0;
+    const links = card.linkCount ?? 0;
+    if (!households.length && !people && !links) return null;
+    return (
+      <div className="mt-8 flex flex-wrap items-center gap-2">
+        {households.map((h) => (
+          <button key={h.id} onClick={onOpen} className={cn(badge, "transition hover:bg-neutral-200")}>
+            <Home className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">{h.name}</span>
+          </button>
+        ))}
+        {people > 0 && (
+          <button onClick={onOpen} className={cn(badge, "transition hover:bg-neutral-200")}>
+            <Users className="size-4 shrink-0 text-neutral-500" /> {people} {people === 1 ? "person" : "people"}
+          </button>
+        )}
+        {links > 0 && (
+          <button onClick={onOpen} className={cn(badge, "transition hover:bg-neutral-200")}>
+            <Link2 className="size-4 shrink-0 text-neutral-500" /> {links} public link{links === 1 ? "" : "s"}
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-8 flex flex-wrap items-center gap-2">
+      <span className={badge}>
+        <Users className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">Shared by {card.ownerName}</span>
+      </span>
+      <span className={badge}>
+        {card.access === "contributor" ? <Pencil className="size-4 text-neutral-500" /> : <Eye className="size-4 text-neutral-500" />}
+        {card.access === "contributor" ? "You can edit" : "View only"}
+      </span>
+      {households.map((h) => (
+        <span key={h.id} className={badge}>
+          <Home className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">{h.name}</span>
+        </span>
+      ))}
     </div>
   );
 }

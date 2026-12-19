@@ -42,7 +42,6 @@ export type CardFormValues = Omit<CardInput, "archived"> & { logo: { file: File 
 
 type Props = {
   initial?: Card;
-  canShare: boolean;
   submitLabel: string;
   submitting: boolean;
   startWithScanner?: boolean;
@@ -52,7 +51,7 @@ type Props = {
 /** The form's id: a Save button outside it (the page header) submits it with form={CARD_FORM_ID}. */
 export const CARD_FORM_ID = "card-form";
 
-export function CardForm({ initial, canShare, submitLabel, submitting, startWithScanner, onSubmit }: Props) {
+export function CardForm({ initial, submitLabel, submitting, startWithScanner, onSubmit }: Props) {
   const [name, setName] = useState(initial?.name ?? "");
   const [number, setNumber] = useState(initial?.number ?? "");
   const [format, setFormat] = useState<BarcodeFormat | null>(initial ? initial.barcodeFormat : "CODE_128");
@@ -83,7 +82,6 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
   const [candidates, setCandidates] = useState<LogoLookupResult["candidates"]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<number | null>(null);
   const logoLookup = useServerInfo().data?.features.logoLookup ?? false;
-  const [shared, setShared] = useState(initial?.sharedWithHousehold ?? false);
   const [scanning, setScanning] = useState(!!startWithScanner);
   const numberRef = useRef<HTMLInputElement>(null);
   const [logo, setLogo] = useState<CardFormValues["logo"]>({
@@ -236,7 +234,6 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
       logoColors,
       textColor,
       favorite: initial?.favorite ?? false,
-      sharedWithHousehold: shared,
       logo,
     });
   }
@@ -571,16 +568,6 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
             placeholder="Anything else worth remembering"
           />
         </div>
-
-        {canShare && (
-          <label className="flex items-center justify-between gap-4 rounded-xl border p-4">
-            <div>
-              <p className="font-semibold">Share with household</p>
-              <p className="text-sm text-muted-foreground">Everyone in your household can use this card.</p>
-            </div>
-            <Switch checked={shared} onCheckedChange={setShared} />
-          </label>
-        )}
 
         <Accordion type="single" collapsible className="rounded-xl border px-4">
           <AccordionItem value="advanced" className="border-none">

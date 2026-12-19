@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, Trash2 } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { FullPageSpinner, Page, PageHeader } from "@/components/app-shell";
 import { CARD_FORM_ID, CardForm } from "@/components/card-form";
@@ -15,13 +15,11 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { useMe } from "@/hooks/use-auth";
 import { useCard, useCreateCard, useDeleteCard, useSaveLogo, useUpdateCard } from "@/hooks/use-cards";
 import { errorMessage } from "@/lib/api";
 import { useState } from "react";
 
 export function NewCardPage() {
-  const me = useMe().data!;
   const location = useLocation();
   const create = useCreateCard();
   const saveLogo = useSaveLogo();
@@ -39,7 +37,6 @@ export function NewCardPage() {
         <SaveButton busy={busy} label="Add" />
       </PageHeader>
       <CardForm
-        canShare={!!me.householdId}
         submitLabel="Add card"
         submitting={busy}
         startWithScanner={params.get("scan") === "1"}
@@ -64,7 +61,6 @@ export function NewCardPage() {
 
 export function EditCardPage() {
   const { id } = useParams();
-  const me = useMe().data!;
   const { data: card, isPending } = useCard(id);
   const update = useUpdateCard(id!);
   const saveLogo = useSaveLogo();
@@ -76,6 +72,8 @@ export function EditCardPage() {
 
   if (isPending) return <FullPageSpinner />;
   if (!card) return <p className="p-8 text-center font-bold">Card not found.</p>;
+  // Viewers can't edit; send them to the card itself.
+  if (!card.isOwner && card.access !== "contributor") return <Navigate to={`/cards/${card.id}`} replace />;
 
   return (
     <Page>
@@ -89,7 +87,6 @@ export function EditCardPage() {
       </PageHeader>
       <CardForm
         initial={card}
-        canShare={!!me.householdId}
         submitLabel="Save changes"
         submitting={busy}
         // Favourite and archived are the card screen's own actions: saving the form never changes them.
@@ -109,6 +106,7 @@ export function EditCardPage() {
           }
         }}
       />
+      {card.isOwner && (
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button
@@ -122,7 +120,7 @@ export function EditCardPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {card.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It will be removed from all your devices{card.sharedWithHousehold ? " and your household" : ""}.
+              It will be removed from all your devices, and for anyone it’s shared with.
               {!card.archived && " Archive it instead to keep it out of the way."}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -161,6 +159,7 @@ export function EditCardPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      )}
     </Page>
   );
 }

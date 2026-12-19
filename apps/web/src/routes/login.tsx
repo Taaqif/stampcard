@@ -1,6 +1,6 @@
 import { KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Barcode } from "@/components/barcode";
 import { BrandMark } from "@/components/brand";
@@ -21,8 +21,12 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back to the page that sent us here (e.g. an invitation link), never off-site.
+  const fromState = (location.state as { from?: unknown } | null)?.from;
+  const from = typeof fromState === "string" && fromState.startsWith("/") && !fromState.startsWith("//") ? fromState : "/";
 
-  if (me.data) return <Navigate to="/" replace />;
+  if (me.data) return <Navigate to={from} replace />;
   if (info.isPending || me.isPending) return <FullPageSpinner />;
   const auth = info.data?.auth;
   // On a fresh install the first account becomes the admin: go straight to sign-up.
@@ -39,7 +43,7 @@ export function LoginPage() {
       await api(effectiveMode === "login" ? "/auth/login" : "/auth/register", { method: "POST", body });
       await qc.invalidateQueries({ queryKey: ["me"] });
       void qc.invalidateQueries({ queryKey: ["server-info"] });
-      navigate("/", { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
