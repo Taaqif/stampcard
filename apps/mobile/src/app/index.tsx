@@ -1,4 +1,4 @@
-import { matchesFilter, matchesQuery, type QuickFilter, reorderWithin } from "@stampcard/shared";
+import { cardSections, matchesFilter, matchesQuery, type QuickFilter, reorderWithin } from "@stampcard/shared";
 import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
 import { Archive, CalendarClock, CalendarX, CloudOff, Keyboard, LayoutGrid, LayoutList, Plus, ScanLine, Search, SquareUser, Users, X } from "lucide-react-native";
@@ -52,13 +52,9 @@ export default function Wallet() {
   const sections = useMemo(() => {
     const list = cards.filter((c) => matchesFilter(c, filter) && matchesQuery(c, q)).sort(sortCards(settings.sort, order));
     if (filter) return [{ key: "f", title: QUICK_FILTERS.find((f) => f.value === filter)!.heading, cards: list }];
-    const favs = list.filter((c) => c.favorite);
-    const out: Section[] = [
-      { key: "fav", title: "Favourites", cards: favs },
-      { key: "all", title: favs.length ? "All cards" : null, cards: list.filter((c) => !c.favorite) },
-    ];
-    return out.filter((s) => s.cards.length);
-  }, [cards, q, filter, settings.sort, order]);
+    // Favourites first, then the rest: one list, or a group per category (each keeping the order above).
+    return cardSections(list, settings.group && can("categories", settings));
+  }, [cards, q, filter, settings.sort, settings.group, order, settings]);
 
   // Hold a card and drag it to reorder (the whole wallet only: not while searching or filtering). Dropping it saves
   // the order as shown, switches the sort to Custom and syncs it (the widgets follow).
@@ -157,7 +153,7 @@ export default function Wallet() {
               returnKeyType="search"
               autoCorrect={false}
               style={{
-                height: 50,
+                height: 52,
                 borderRadius: RADIUS.field,
                 backgroundColor: t.surface,
                 borderWidth: 1,

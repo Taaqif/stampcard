@@ -40,6 +40,8 @@ export type Settings = {
   onboarded: boolean;
   layout: WalletLayout;
   sort: WalletSort;
+  /** Show the cards in groups by category (favourites still first). Per device, like the sort. */
+  group: boolean;
   /** Your name in local mode (shown on the avatar). */
   name: string;
   server: ServerLink | null;
@@ -53,7 +55,7 @@ export type Settings = {
 
 export type CardOrder = { ids: string[]; at: string | null; /** Changed here, not yet sent to the server. */ dirty: boolean };
 
-const DEFAULTS: Settings = { onboarded: false, layout: "list", sort: "name", name: "", server: null, widget: {}, updateCheck: true, cardOrder: { ids: [], at: null, dirty: false } };
+const DEFAULTS: Settings = { onboarded: false, layout: "list", sort: "name", group: false, name: "", server: null, widget: {}, updateCheck: true, cardOrder: { ids: [], at: null, dirty: false } };
 
 function read(): Settings {
   const raw = kvGet("settings");

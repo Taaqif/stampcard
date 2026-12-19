@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, Copy, Eye, Globe, Home, Pencil, Share as ShareIcon, Star, Sun, UserPlus, Users } from "lucide-react-native";
+import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, Copy, Eye, Globe, Home, Pencil, Share as ShareIcon, Star, Sun, Tag, UserPlus, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Linking, Platform, Pressable, Share, useWindowDimensions, View } from "react-native";
 import { GestureDetector, ScrollView, usePanGesture } from "react-native-gesture-handler";
@@ -453,7 +453,7 @@ export default function CardScreen() {
                 </View>
               )}
 
-              <SharingBadges card={card} />
+              <CardBadges card={card} />
               <MoreInfo card={card} />
 
               {can("archive") && (
@@ -530,34 +530,40 @@ export default function CardScreen() {
  * Who else has the card, as badges above More info. Yours: the households it's in (tap: sharing). Someone else's:
  * who shared it, what you can do, and through which household.
  */
-function SharingBadges({ card }: { card: NonNullable<ReturnType<typeof useCard>> }) {
+function CardBadges({ card }: { card: NonNullable<ReturnType<typeof useCard>> }) {
   const sharing = useSharingAvailable();
   const households = card.households ?? [];
-  const badge = (key: string, Icon: typeof Users, text: string) => (
+  const badge = (key: string, Icon: typeof Users, text: string, faint?: boolean) => (
     <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#f5f5f5", borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7, maxWidth: "100%" }}>
       <Icon size={15} color="#737373" />
-      <T weight="semibold" size={14} color="#404040" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <T weight="semibold" size={14} color={faint ? "#737373" : "#404040"} numberOfLines={1} style={{ flexShrink: 1 }}>
         {text}
       </T>
     </View>
   );
-  const items = card.isOwner
+  const shared = card.isOwner
     ? households.map((h) => badge(h.id, Home, h.name))
     : [
         badge("by", Users, `Shared by ${card.ownerName}`),
         badge("can", card.access === "contributor" ? Pencil : Eye, card.access === "contributor" ? "You can edit" : "View only"),
         ...households.map((h) => badge(h.id, Home, h.name)),
       ];
-  if (!items.length) return null;
-  const row = <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{items}</View>;
+  const categories = can("categories");
+  if (!shared.length && !categories) return null;
   return (
-    <View style={{ marginTop: 24 }}>
+    <View style={{ marginTop: 24, flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {/* The user's own category for the card: tap to change (anyone who sees it, viewers too). */}
+      {categories && (
+        <Pressable onPress={() => router.push(`/card/${card.id}/category`)} accessibilityRole="button" accessibilityLabel={card.category ? `Category ${card.category}` : "Add a category"}>
+          {badge("cat", Tag, card.category ?? "Add category", !card.category)}
+        </Pressable>
+      )}
       {card.isOwner && sharing ? (
-        <Pressable onPress={() => router.push(`/card/${card.id}/sharing`)} accessibilityRole="button" accessibilityLabel="Sharing">
-          {row}
+        <Pressable onPress={() => router.push(`/card/${card.id}/sharing`)} accessibilityRole="button" accessibilityLabel="Sharing" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {shared}
         </Pressable>
       ) : (
-        row
+        shared
       )}
     </View>
   );

@@ -1,6 +1,8 @@
 import { cardForeground, BARCODE_LABELS, formatCardNumber, type Card } from "@stampcard/shared";
-import { Archive, ArchiveRestore, ArrowLeft, Copy, Expand, Eye, Globe, Link2, Pencil, Share, Star, Home, Sun, UserPlus, Users } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Copy, Expand, Eye, Globe, Link2, Pencil, Tag, Share, Star, Home, Sun, UserPlus, Users } from "lucide-react";
 import { CardSharingSheet } from "@/components/card-sharing";
+import { CategoryPicker } from "@/components/category-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -227,7 +229,10 @@ export function CardViewPage() {
             </div>
           )}
 
-          <SharingLine card={card} onOpen={() => setSharingOpen(true)} />
+          <div className="mt-8 flex flex-wrap items-center gap-2">
+            <CategoryBadge card={card} onChange={(category) => update.mutate({ category }, { onError: (e) => toast.error(errorMessage(e)) })} />
+            <SharingLine card={card} onOpen={() => setSharingOpen(true)} />
+          </div>
 
           <Accordion type="single" collapsible className="mt-6 rounded-2xl border border-neutral-200 px-4">
             <AccordionItem value="info" className="border-none">
@@ -286,7 +291,7 @@ function SharingLine({ card, onOpen }: { card: Card; onOpen: () => void }) {
     const links = card.linkCount ?? 0;
     if (!households.length && !people && !links) return null;
     return (
-      <div className="mt-8 flex flex-wrap items-center gap-2">
+      <>
         {households.map((h) => (
           <button key={h.id} onClick={onOpen} className={cn(badge, "transition hover:bg-neutral-200")}>
             <Home className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">{h.name}</span>
@@ -302,11 +307,11 @@ function SharingLine({ card, onOpen }: { card: Card; onOpen: () => void }) {
             <Link2 className="size-4 shrink-0 text-neutral-500" /> {links} public link{links === 1 ? "" : "s"}
           </button>
         )}
-      </div>
+      </>
     );
   }
   return (
-    <div className="mt-8 flex flex-wrap items-center gap-2">
+    <>
       <span className={badge}>
         <Users className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">Shared by {card.ownerName}</span>
       </span>
@@ -319,7 +324,29 @@ function SharingLine({ card, onOpen }: { card: Card; onOpen: () => void }) {
           <Home className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">{h.name}</span>
         </span>
       ))}
-    </div>
+    </>
+  );
+}
+
+/** The card's category (the viewer's own, like a favourite): a badge that opens the picker. Anyone can set it. */
+function CategoryBadge({ card, onChange }: { card: Card; onChange: (category: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className={cn(badge, "transition hover:bg-neutral-200", !card.category && "text-neutral-500")}>
+        <Tag className="size-4 shrink-0 text-neutral-500" /> <span className="truncate">{card.category ?? "Add category"}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 space-y-3">
+        <p className="text-sm font-bold">Category</p>
+        <CategoryPicker
+          value={card.category ?? null}
+          onChange={(v) => {
+            onChange(v);
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 

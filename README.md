@@ -32,6 +32,8 @@
   closing the app: the app shell, card data and logos are cached on the device. Edits need a connection and say so.
   Signing out removes the device's offline copy.
 - Multi-user, per-user favourites
+- Categories (Shopping, Travel… or your own), each person's own; optionally group your cards by them. Favourites
+  always come first, and cards keep your order (A–Z, recently used, or dragged) inside each group
 - Sharing: households (make as many as you like; managers, contributors and viewers), single cards shared by
   email with view or edit access, and timed public links to a card (no account needed to open one). Invitations
   show up in the app and on the web, or go as a link

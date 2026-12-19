@@ -46,6 +46,7 @@ function toChange(r: CardRow): SyncChange {
   if (r.fav_dirty) {
     change.favorite = r.favorite === 1;
     if (can("archive")) change.archived = r.archived === 1;
+    if (can("categories")) change.category = r.category || null;
   }
   // The owner's changes, and a contributor's (the server checks): everything but who it's shared with.
   if (r.dirty && (r.is_owner || r.access === "contributor")) {
@@ -132,12 +133,10 @@ async function syncOnce(fullOverride = false) {
     for (const r of rows) {
       if (r.deleted_at) db.runSync("DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", [r.id]);
       else
-        db.runSync("UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ? AND updated_at = ? AND favorite = ? AND archived = ?", [
-          r.id,
-          r.updated_at,
-          r.favorite,
-          r.archived,
-        ]);
+        db.runSync(
+          "UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ? AND updated_at = ? AND favorite = ? AND archived = ? AND category IS ?",
+          [r.id, r.updated_at, r.favorite, r.archived, r.category],
+        );
     }
     // Rejected (stale / forbidden / invalid): the server's copy wins.
     for (const { id } of res.rejected) db.runSync("UPDATE cards SET dirty = 0, fav_dirty = 0 WHERE id = ?", [id]);
@@ -196,13 +195,13 @@ function applyServerCard(c: Card) {
     db.runSync(
       `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
          expires_on, fields, favorite, archived, shared_with_household, has_logo, last_used_at, created_at, updated_at,
-         logo_shape, logo_colors, text_color, access, households, dirty, fav_dirty, logo_dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+         logo_shape, logo_colors, text_color, access, households, category, dirty, fav_dirty, logo_dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
       [
         c.id, c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes,
         c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.archived ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
         c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt, c.logoShape ?? "auto", JSON.stringify(c.logoColors ?? []),
-        c.textColor ?? "auto", access, households,
+        c.textColor ?? "auto", access, households, c.category ?? null,
       ],
     );
     return;
@@ -231,6 +230,8 @@ function applyServerCard(c: Card) {
     db.runSync("UPDATE cards SET favorite = ? WHERE id = ?", [c.favorite ? 1 : 0, c.id]);
     // Servers without archiving don't send it: keep the phone's own.
     if (c.archived !== undefined) db.runSync("UPDATE cards SET archived = ? WHERE id = ?", [c.archived ? 1 : 0, c.id]);
+    // Servers without categories don't send it: keep the phone's own.
+    if (c.category !== undefined) db.runSync("UPDATE cards SET category = ? WHERE id = ?", [c.category, c.id]);
   }
 }
 

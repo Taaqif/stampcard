@@ -1,4 +1,4 @@
-import { byCustomOrder, type Card, reorderWithin, type WalletLayout, type WalletSort } from "@stampcard/shared";
+import { byCustomOrder, type Card, cardSections, reorderWithin, type WalletLayout, type WalletSort } from "@stampcard/shared";
 import {
   Archive,
   ArrowDownUp,
@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { useMe, useServerInfo, useUpdatePreferences } from "@/hooks/use-auth";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -46,6 +47,7 @@ export function WalletPage() {
   const instanceName = useServerInfo().data?.instanceName ?? "Stamp Card";
   const layout = prefs?.walletLayout ?? "list";
   const sort = prefs?.walletSort ?? "name";
+  const group = prefs?.walletGroup ?? false;
   const order = prefs?.cardOrder;
   const update = useUpdatePreferences();
   // Search + filter survive opening a card and coming back (the wallet unmounts in between); a reload clears them.
@@ -68,17 +70,20 @@ export function WalletPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const { favorites, rest } = useMemo(() => {
-    const list = (cards ?? [])
-      .filter((c) => matchesFilter(c, filter) && matchesQuery(c, q))
-      .sort(sort === "recent" ? byRecent : sort === "custom" ? byCustomOrder<Card>(order ?? []) : byName);
-    return { favorites: list.filter((c) => c.favorite), rest: list.filter((c) => !c.favorite) };
-  }, [cards, q, filter, sort, order]);
+  const list = useMemo(
+    () =>
+      (cards ?? [])
+        .filter((c) => matchesFilter(c, filter) && matchesQuery(c, q))
+        .sort(sort === "recent" ? byRecent : sort === "custom" ? byCustomOrder<Card>(order ?? []) : byName),
+    [cards, q, filter, sort, order],
+  );
+  // Favourites first, then the rest: one list, or a group per category (each keeping the order above).
+  const sections = useMemo(() => cardSections(list, group), [list, group]);
 
   // Drag a card to reorder (whole wallet only, not while searching or filtering): saves the order as shown to the
   // account (shared with the app; the newest change wins) and switches the sort to Custom.
   const reorder = (moved: string[]) => {
-    const shown = [...favorites, ...rest].map((c) => c.id);
+    const shown = sections.flatMap((s) => s.cards.map((c) => c.id));
     update.mutate({ walletSort: "custom", cardOrder: reorderWithin(shown, moved), cardOrderAt: new Date().toISOString() });
   };
   const canReorder = !q.trim() && !filter;
@@ -97,7 +102,7 @@ export function WalletPage() {
     <Page>
       <PageHeader title={instanceName} leading={<ProfileMenu />}>
         <div className="flex items-center gap-2">
-          <ViewMenu layout={layout} sort={sort} />
+          <ViewMenu layout={layout} sort={sort} group={group} />
           <Button asChild className="h-10 rounded-full px-3 font-bold sm:px-4">
             <Link to="/cards/new" aria-label="Add card">
               <Plus className="size-5" strokeWidth={3} />
@@ -192,27 +197,19 @@ export function WalletPage() {
 
       {filter ? (
         // Quick filter on: one flat section, titled so it's clear what's being shown.
-        favorites.length + rest.length > 0 && (
+        list.length > 0 && (
           <section>
             <SectionTitle>{activeFilter?.heading}</SectionTitle>
-            <CardGrid cards={[...favorites, ...rest]} layout={layout} />
+            <CardGrid cards={list} layout={layout} />
           </section>
         )
       ) : (
-        <>
-          {favorites.length > 0 && (
-            <section className="mb-8">
-              <SectionTitle>Favourites</SectionTitle>
-              <CardGrid cards={favorites} layout={layout} onReorder={canReorder ? reorder : undefined} />
-            </section>
-          )}
-          {rest.length > 0 && (
-            <section>
-              {favorites.length > 0 && <SectionTitle>All cards</SectionTitle>}
-              <CardGrid cards={rest} layout={layout} onReorder={canReorder ? reorder : undefined} />
-            </section>
-          )}
-        </>
+        sections.map((s) => (
+          <section key={s.key} className="mb-8 last:mb-0">
+            {s.title && <SectionTitle>{s.title}</SectionTitle>}
+            <CardGrid cards={s.cards} layout={layout} onReorder={canReorder ? reorder : undefined} />
+          </section>
+        ))
       )}
       {archivedCount > 0 && !searching && (
         <div className="mt-8 flex justify-center">
@@ -224,7 +221,7 @@ export function WalletPage() {
           </Link>
         </div>
       )}
-      {cards && cards.length > 0 && searching && favorites.length + rest.length === 0 && (
+      {cards && cards.length > 0 && searching && list.length === 0 && (
         <div className="py-12 text-center">
           <p className="font-medium text-muted-foreground">
             No cards match{q.trim() ? ` “${q.trim()}”` : ""}
@@ -335,8 +332,8 @@ const SORTS: { value: WalletSort; label: string }[] = [
   { value: "custom", label: "Custom (drag to reorder)" },
 ];
 
-/** Layout + sort in one menu; saved to the account so they follow you across devices. */
-function ViewMenu({ layout, sort }: { layout: WalletLayout; sort: WalletSort }) {
+/** Layout, sort and grouping in one menu; saved to the account so they follow you across devices. */
+function ViewMenu({ layout, sort, group }: { layout: WalletLayout; sort: WalletSort; group: boolean }) {
   const update = useUpdatePreferences();
   const current = LAYOUTS.find((l) => l.value === layout) ?? LAYOUTS[0]!;
   const Icon = current.icon;
@@ -365,6 +362,10 @@ function ViewMenu({ layout, sort }: { layout: WalletLayout; sort: WalletSort }) 
             {o.value === sort && <Check className="ml-auto" />}
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem checked={group} onCheckedChange={(v) => update.mutate({ walletGroup: !!v })} onSelect={(e) => e.preventDefault()}>
+          Group by category
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CategoryPicker } from "@/components/category-picker";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useServerInfo } from "@/hooks/use-auth";
@@ -73,6 +74,7 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
   /** Text on the card: auto (black or white for contrast), or the user's pick. */
   const [textColor, setTextColor] = useState<TextColor>(initial?.textColor ?? "auto");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [category, setCategory] = useState<string | null>(initial?.category ?? null);
   const [website, setWebsite] = useState(initial?.website ?? "");
   const [expiresOn, setExpiresOn] = useState<string | null>(initial?.expiresOn ?? null);
   const [showExpiry, setShowExpiry] = useState(!!initial?.expiresOn);
@@ -234,6 +236,7 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
       logoColors,
       textColor,
       favorite: initial?.favorite ?? false,
+      category,
       logo,
     });
   }
@@ -410,7 +413,7 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
         <div className="space-y-2">
           <Label>Logo</Label>
           <div className="flex items-center gap-2">
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-4 text-sm font-semibold hover:bg-accent">
+            <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-lg border px-4 font-bold hover:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
               <ImagePlus className="size-4" /> {logo.preview ? "Replace" : "Upload"}
               <input
                 type="file"
@@ -425,7 +428,7 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
               />
             </label>
             {logo.preview && (
-              <Button type="button" variant="outline" onClick={() => setCropping(logo.preview)}>
+              <Button type="button" variant="outline" size="lg" className="h-12 gap-2 px-4 font-bold" onClick={() => setCropping(logo.preview)}>
                 <Crop /> Crop
               </Button>
             )}
@@ -433,6 +436,8 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
               <Button
                 type="button"
                 variant="ghost"
+                size="lg"
+                className="h-12 gap-2 px-4 font-bold"
                 onClick={() => {
                   setLogo({ file: null, preview: null, changed: true });
                   setLogoColors([]);
@@ -479,27 +484,37 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
               </p>
             </div>
           )}
-          {logoLookup && (
-            <div className="flex gap-2">
-              <Input
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void logoFromUrl();
-                  }
-                }}
-                placeholder="…or paste an image link"
-                inputMode="url"
-                autoCapitalize="none"
-                aria-label="Logo image link"
-              />
-              <Button type="button" variant="outline" disabled={!logoUrl.trim() || fetchingUrl} onClick={() => void logoFromUrl()}>
+          {/* Paste a copied image (a screenshot, an image copied from a site or app) straight in; or an image's link. */}
+          <div className="flex gap-2">
+            <Input
+              value={logoUrl}
+              onChange={(e) => setLogoUrl(e.target.value)}
+              onPaste={(e) => {
+                const image = [...e.clipboardData.files].find((f) => f.type.startsWith("image/") && f.type !== "image/svg+xml");
+                if (!image) return;
+                e.preventDefault();
+                setSelectedCandidate(null);
+                setLogoUrl("");
+                void shrinkImage(image).then((f) => applyLogo(f));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (logoLookup) void logoFromUrl();
+                }
+              }}
+              placeholder={logoLookup ? "…or paste an image, or its link" : "…or paste an image"}
+              inputMode="url"
+              autoCapitalize="none"
+              aria-label="Paste a logo image or its link"
+              className="h-12 text-base"
+            />
+            {logoLookup && (
+              <Button type="button" variant="outline" size="lg" className="h-12 gap-2 px-4 font-bold" disabled={!logoUrl.trim() || fetchingUrl} onClick={() => void logoFromUrl()}>
                 {fetchingUrl ? <Loader2 className="animate-spin" /> : "Download"}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="space-y-2">
@@ -556,6 +571,11 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
             showExpiry={showExpiry}
             onShowExpiryChange={setShowExpiry}
           />
+        </div>
+
+        <div className="space-y-2">
+          <Label>Category</Label>
+          <CategoryPicker value={category} onChange={setCategory} />
         </div>
 
         <div className="space-y-2">

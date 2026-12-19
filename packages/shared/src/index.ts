@@ -7,3 +7,4 @@ export * from "./stamp.mjs";
 export * from "./logo-sources";
 export * from "./logo-shape";
 export * from "./version";
+export * from "./categories";

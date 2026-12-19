@@ -64,6 +64,13 @@
       "when": 1797688219246,
       "tag": "0008_public_link_token",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797721546681,
+      "tag": "0009_card_categories",
+      "breakpoints": true
     }
   ]
 }

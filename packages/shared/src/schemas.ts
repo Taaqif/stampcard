@@ -45,6 +45,8 @@ const cardShape = {
   favorite: z.boolean(),
   /** Put away: kept, but out of the wallet and widgets (per user, like favourites). */
   archived: z.boolean(),
+  /** The user's own category for the card (per user, like favourites); null: none. */
+  category: z.string().trim().max(40).nullable(),
   sharedWithHousehold: z.boolean(),
 };
 
@@ -60,6 +62,7 @@ export const cardInput = z.object({
   textColor: cardShape.textColor.default("auto"),
   favorite: cardShape.favorite.default(false),
   archived: cardShape.archived.default(false),
+  category: cardShape.category.default(null),
   // Old apps still send it; ignored since households are chosen on the card's sharing screen.
   sharedWithHousehold: cardShape.sharedWithHousehold.optional(),
 });
@@ -91,6 +94,8 @@ export type Card = {
   textColor?: TextColor;
   favorite: boolean;
   archived: boolean;
+  /** This user's category for it, or null (absent from servers older than the "categories" capability). */
+  category?: string | null;
   sharedWithHousehold: boolean;
   hasLogo: boolean;
   /**
@@ -140,6 +145,8 @@ export const userPreferences = z.object({
     "list",
   ),
   walletSort: z.enum(WALLET_SORTS).catch("name").default("name"),
+  /** Show the cards in groups by category (favourites still first). */
+  walletGroup: z.boolean().catch(false).default(false),
   /** The custom order: card ids, first first. Cards not in it (new ones) go after, newest first. */
   cardOrder: z.array(z.string().uuid()).max(5000).catch([]).default([]),
   /** When cardOrder last changed (client time): the newest change wins between web and phones. */
@@ -149,6 +156,7 @@ export type UserPreferences = z.infer<typeof userPreferences>;
 export const userPreferencesPatch = z.object({
   walletLayout: z.enum(WALLET_LAYOUTS).optional(),
   walletSort: z.enum(WALLET_SORTS).optional(),
+  walletGroup: z.boolean().optional(),
   cardOrder: z.array(z.string().uuid()).max(5000).optional(),
   cardOrderAt: z.string().datetime({ offset: true }).optional(),
 });

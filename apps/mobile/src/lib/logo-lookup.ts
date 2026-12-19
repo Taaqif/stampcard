@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { BOT_CHALLENGE_MESSAGE, isBotChallenge, logoSourcesFromHtml, logoSourcesFromManifest, pickLogoSources, type LogoSource } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
@@ -260,6 +261,24 @@ async function lookupOnPhone(website: string): Promise<LogoLookup> {
 /** A picked photo (or any image) as a stored logo: same treatment as found ones (trimmed, fitted to LONG × SHORT PNG). */
 export async function shrinkLogo(uri: string): Promise<string> {
   return (await normalize(uri))?.uri ?? uri;
+}
+
+/** A copied image (a screenshot, an image copied in another app), if the clipboard holds one. */
+export async function clipboardHasImage(): Promise<boolean> {
+  try {
+    return await Clipboard.hasImageAsync();
+  } catch {
+    return false;
+  }
+}
+
+/** Store the copied image as a logo (same treatment as a picked photo). */
+export async function logoFromClipboard(): Promise<string> {
+  const pasted = await Clipboard.getImageAsync({ format: "png" });
+  if (!pasted?.data) throw new Error("There's no image on the clipboard.");
+  const img = await storeImage(fromDataUrl(pasted.data), workDir(), "clipboard").catch(() => null);
+  if (!img) throw new Error("Couldn't read the copied image.");
+  return img.uri;
 }
 
 /** Download an image from a direct link and store it as a small PNG (same treatment as a picked photo). */

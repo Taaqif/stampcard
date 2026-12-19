@@ -8,7 +8,7 @@ import { db, schema } from "../db";
 import { sniffImage } from "../lib/image";
 import { accessOf, canEdit, householdsOf, revokedSince, visibleTo } from "../lib/access";
 
-const { cards, users, cardFavorites, cardArchives, cardShares, cardLinks } = schema;
+const { cards, users, cardFavorites, cardArchives, cardCategories, cardShares, cardLinks } = schema;
 
 const cardSelect = (userId: string) => ({
   card: {
@@ -34,6 +34,7 @@ const cardSelect = (userId: string) => ({
   ownerName: users.name,
   favorite: sql<boolean>`exists (select 1 from ${cardFavorites} f where f.card_id = ${cards.id} and f.user_id = ${userId})`,
   archived: sql<boolean>`exists (select 1 from ${cardArchives} a where a.card_id = ${cards.id} and a.user_id = ${userId})`,
+  category: sql<string | null>`(select k.category from ${cardCategories} k where k.card_id = ${cards.id} and k.user_id = ${userId})`,
   access: accessOf(userId),
   households: householdsOf(userId),
   peopleCount: sql<number>`(select count(*) from ${cardShares} s where s.card_id = ${cards.id})::int`,
@@ -69,6 +70,7 @@ function toCard(r: Row, userId: string): Card {
     textColor: (TEXT_COLORS as readonly string[]).includes(r.card.textColor) ? (r.card.textColor as TextColor) : "auto",
     favorite: r.favorite,
     archived: r.archived,
+    category: r.category ?? null,
     // Older apps read this: shared into any household.
     sharedWithHousehold: r.households.length > 0,
     access: r.access,
@@ -104,6 +106,17 @@ async function getEditable(user: UserRow, id: string) {
 async function setArchived(userId: string, cardId: string, archived: boolean) {
   if (archived) await db.insert(cardArchives).values({ userId, cardId }).onConflictDoNothing();
   else await db.delete(cardArchives).where(and(eq(cardArchives.userId, userId), eq(cardArchives.cardId, cardId)));
+}
+
+/** This user's category for a card (null or empty: none). */
+async function setCategory(userId: string, cardId: string, category: string | null) {
+  const name = category?.trim().replace(/\s+/g, " ").slice(0, 40) || null;
+  if (!name) await db.delete(cardCategories).where(and(eq(cardCategories.userId, userId), eq(cardCategories.cardId, cardId)));
+  else
+    await db
+      .insert(cardCategories)
+      .values({ userId, cardId, category: name })
+      .onConflictDoUpdate({ target: [cardCategories.userId, cardCategories.cardId], set: { category: name } });
 }
 
 async function setFavorite(userId: string, cardId: string, favorite: boolean) {
@@ -150,7 +163,7 @@ export const cardRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     // Devices may supply the id (UUID) so cards created offline keep their identity.
     const input = createInput.parse(await c.req.json());
-    const { favorite, archived, id, sharedWithHousehold: _s, ...values } = input;
+    const { favorite, archived, category, id, sharedWithHousehold: _s, ...values } = input;
     if (id) {
       const [exists] = await db.select({ id: cards.id }).from(cards).where(eq(cards.id, id));
       if (exists) throw new HTTPException(409, { message: "A card with this id already exists" });
@@ -161,6 +174,7 @@ export const cardRoutes = new Hono<AppEnv>()
       .returning({ id: cards.id });
     if (favorite) await setFavorite(user.id, created!.id, true);
     if (archived) await setArchived(user.id, created!.id, true);
+    if (category) await setCategory(user.id, created!.id, category);
     return c.json({ card: toCard(await getVisible(user, created!.id), user.id) }, 201);
   })
 
@@ -177,7 +191,7 @@ export const cardRoutes = new Hono<AppEnv>()
     for (const change of req.changes) {
       // Never let a device clock in the future pin a card forever.
       const changedAt = new Date(Math.min(new Date(change.updatedAt).getTime(), now));
-      const { id, deleted, favorite, archived, updatedAt: _u, ...fields } = change;
+      const { id, deleted, favorite, archived, category, updatedAt: _u, ...fields } = change;
       const [existing] = await db
         .select({ id: cards.id, ownerId: cards.ownerId, updatedAt: cards.updatedAt, deletedAt: cards.deletedAt })
         .from(cards)
@@ -185,15 +199,16 @@ export const cardRoutes = new Hono<AppEnv>()
 
       if (!existing) {
         if (deleted) continue; // created and deleted offline: nothing to do
-        const full = cardInput.safeParse({ ...fields, favorite, archived });
+        const full = cardInput.safeParse({ ...fields, favorite, archived, category });
         if (!full.success) {
           rejected.push({ id, reason: "invalid" });
           continue;
         }
-        const { favorite: fav, archived: arch, sharedWithHousehold: _s, ...values } = full.data;
+        const { favorite: fav, archived: arch, category: cat, sharedWithHousehold: _s, ...values } = full.data;
         await db.insert(cards).values({ ...values, id, ownerId: user.id, createdAt: changedAt, ...touch(changedAt) });
         if (fav) await setFavorite(user.id, id, true);
         if (arch) await setArchived(user.id, id, true);
+        if (cat) await setCategory(user.id, id, cat);
         continue;
       }
 
@@ -202,9 +217,10 @@ export const cardRoutes = new Hono<AppEnv>()
         rejected.push({ id, reason: "forbidden" });
         continue;
       }
-      if ((favorite !== undefined || archived !== undefined) && !existing.deletedAt) {
+      if ((favorite !== undefined || archived !== undefined || category !== undefined) && !existing.deletedAt) {
         if (favorite !== undefined) await setFavorite(user.id, id, favorite);
         if (archived !== undefined) await setArchived(user.id, id, archived);
+        if (category !== undefined) await setCategory(user.id, id, category);
         await db.update(cards).set({ modifiedAt: new Date() }).where(eq(cards.id, id));
       }
       const hasFieldChanges = deleted || Object.keys(fields).length > 0;
@@ -230,7 +246,7 @@ export const cardRoutes = new Hono<AppEnv>()
           rejected.push({ id, reason: "invalid" });
           continue;
         }
-        const { favorite: _f, archived: _a, sharedWithHousehold: _s, ...values } = patch.data;
+        const { favorite: _f, archived: _a, category: _k, sharedWithHousehold: _s, ...values } = patch.data;
         await db.update(cards).set({ ...values, ...touch(changedAt) }).where(eq(cards.id, id));
       }
     }
@@ -257,7 +273,7 @@ export const cardRoutes = new Hono<AppEnv>()
     const id = c.req.param("id");
     const patch = cardPatch.parse(await c.req.json());
     // The household switch is gone (cards are added to households from Sharing): ignored from older clients.
-    const { favorite, archived, sharedWithHousehold: _s, ...values } = patch;
+    const { favorite, archived, category, sharedWithHousehold: _s, ...values } = patch;
     const row = await getVisible(user, id);
     if (Object.keys(values).length > 0) {
       if (!canEdit(row.access)) throw new HTTPException(403, { message: "You can view this card but not change it" });
@@ -266,9 +282,10 @@ export const cardRoutes = new Hono<AppEnv>()
         .set({ ...values, ...touch() })
         .where(eq(cards.id, id));
     }
-    if (favorite !== undefined || archived !== undefined) {
+    if (favorite !== undefined || archived !== undefined || category !== undefined) {
       if (favorite !== undefined) await setFavorite(user.id, id, favorite);
       if (archived !== undefined) await setArchived(user.id, id, archived);
+      if (category !== undefined) await setCategory(user.id, id, category);
       await db.update(cards).set({ modifiedAt: new Date() }).where(eq(cards.id, id));
     }
     return c.json({ card: toCard(await getVisible(user, id), user.id) });

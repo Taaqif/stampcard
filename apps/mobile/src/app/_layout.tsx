@@ -58,6 +58,10 @@ export default function RootLayout() {
         />
         <Stack.Screen name="card/[id]/edit" />
         <Stack.Screen name="card/[id]/sharing" />
+        <Stack.Screen
+          name="card/[id]/category"
+          options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }}
+        />
         <Stack.Screen name="new" />
         <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", animation: "fade", contentStyle: { backgroundColor: "#000" } }} />
         <Stack.Screen

@@ -110,8 +110,8 @@ the pending queue, show “Reconnect”, never wipe.
   them from the queue and take the server copy.
 - `since` is matched against the server's own write time (`modified_at`), so edits made on a device with a lagging
   clock still reach other devices.
-- Favourites and `archived` are per user and always applied (the app sends both when `fav_dirty`; `archived`
-  only to servers with the `archive` capability).
+- Favourites, `archived` and `category` are per user and always applied (the app sends them when `fav_dirty`;
+  `archived` only to servers with the `archive` capability, `category` with `categories`).
 - Sharing (servers with the `sharing` capability): each card carries `access` (`owner` | `contributor` | `viewer`)
   and `households` (`{ id, name }[]`), stored locally. The owner and contributors send field and logo changes;
   viewers send only their own favourite/archived. Only the owner deletes a card or changes who it's shared with.
@@ -120,6 +120,8 @@ the pending queue, show “Reconnect”, never wipe.
   `stampcard://invite/<token>` (or paste the web link into *Households → Join with a link*).
 - Logos are separate: `PUT/DELETE /api/cards/:id/logo` after the card exists; `hasLogo` + `updatedAt` tell the app
   when to refetch `GET /api/cards/:id/logo`.
+- Grouping by category is a view option (per device in the app, `walletGroup` in the web's preferences). The
+  wallet and both widgets use the same order: favourites, then each category A–Z (none last), the sort inside each.
 - Custom card order (drag to reorder) is per account, in preferences: `cardOrder` (ids) + `cardOrderAt`. The app
   sends `PATCH /api/auth/me/preferences { cardOrder, cardOrderAt }` after a drag, else reads `GET /api/auth/me` and
   takes the server's order when newer. The server ignores an order older than the one it has. The sort choice

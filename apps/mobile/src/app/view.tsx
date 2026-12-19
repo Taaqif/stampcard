@@ -1,7 +1,7 @@
 import type { WalletLayout, WalletSort } from "@stampcard/shared";
 import * as Haptics from "expo-haptics";
 import { Check, LayoutGrid, LayoutList, SquareUser } from "lucide-react-native";
-import { Pressable, View } from "react-native";
+import { Pressable, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "@/components/text";
 import { can, updateSettings, useSettings } from "@/lib/settings";
@@ -19,7 +19,7 @@ const SORTS: { value: WalletSort; label: string }[] = [
   { value: "custom", label: "Custom" },
 ];
 
-/** Layout + sort, as a native sheet over the wallet. */
+/** Layout, sort and grouping, as a native sheet over the wallet. */
 export default function ViewOptions() {
   const s = useSettings();
   const t = useTheme();
@@ -28,7 +28,7 @@ export default function ViewOptions() {
     void Haptics.selectionAsync();
     updateSettings(patch);
     // The widgets list cards in the app's order.
-    if ("sort" in patch) refreshWidgets();
+    if ("sort" in patch || "group" in patch) refreshWidgets();
   };
   return (
     <View style={{ padding: 20, paddingTop: 28, paddingBottom: insets.bottom + 20, gap: 10, backgroundColor: t.surface }}>
@@ -70,6 +70,24 @@ export default function ViewOptions() {
           {(s.sort === value || (value === "name" && s.sort === "custom" && !can("cardOrder", s))) && <Check size={20} color={t.text} strokeWidth={3} />}
         </Pressable>
       ))}
+      {can("categories", s) && (
+        <Pressable
+          onPress={() => pick({ group: !s.group })}
+          style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14, paddingVertical: 8, paddingHorizontal: 4 }}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: s.group }}
+        >
+          <View style={{ flex: 1 }}>
+            <T weight="semibold" size={16}>
+              Group by category
+            </T>
+            <T size={13} color={t.muted}>
+              Favourites stay at the top. Cards keep this order inside each group.
+            </T>
+          </View>
+          <Switch value={s.group} onValueChange={(group) => pick({ group })} />
+        </Pressable>
+      )}
     </View>
   );
 }

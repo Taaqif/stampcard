@@ -3,7 +3,7 @@ import { File } from "expo-file-system";
 import { getCards, type LocalCard } from "@/lib/cards";
 import { db, kvGet, kvSet, migrate } from "@/lib/db";
 import { getSettings, type WidgetPrefs } from "@/lib/settings";
-import { sortCards } from "@/lib/sort";
+import { walletOrder } from "@/lib/sort";
 
 /** Widgets read the same SQLite database as the app — works with the app closed and no connection. */
 
@@ -49,9 +49,9 @@ export function setWidgetPrefs(widgetId: number, prefs: WidgetPrefs | null) {
 /** Favourites first (in the wallet's order), then the rest, for the list widget. */
 export function widgetCards(): { cards: LocalCard[]; favourites: boolean } {
   // Same order as the app's card list: favourites first, then the rest, each in the user's sort.
-  const all = getCards().filter((c) => !c.archived).sort(sortCards(getSettings().sort));
-  const favs = all.filter((c) => c.favorite);
-  return { cards: [...favs, ...all.filter((c) => !c.favorite)], favourites: favs.length > 0 };
+  // Same order as the wallet: favourites first, then the user's sort (grouped by category when that's on).
+  const cards = walletOrder(getCards().filter((c) => !c.archived));
+  return { cards, favourites: cards.some((c) => c.favorite) };
 }
 
 /** A logo for the widgets: a data: URI (widgets can't read app files directly) and its width ÷ height. */

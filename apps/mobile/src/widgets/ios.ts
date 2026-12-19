@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import { linearBars } from "@/lib/barcode";
 import { getCards, type LocalCard } from "@/lib/cards";
 import { getSettings, widgetPrefs } from "@/lib/settings";
-import { sortCards } from "@/lib/sort";
+import { walletOrder } from "@/lib/sort";
 import { widgetLogo } from "./data";
 
 export const APP_GROUP = "group.io.github.taaqif.stampcard";
@@ -18,8 +18,8 @@ export function refreshIosWidgets() {
   if (Platform.OS !== "ios") return;
   try {
     const { ExtensionStorage } = require("@bacons/apple-targets") as typeof import("@bacons/apple-targets");
-    const cards = getCards().filter((c) => !c.archived).sort(sortCards(getSettings().sort));
-    const ordered = [...cards.filter((c) => c.favorite), ...cards.filter((c) => !c.favorite)];
+    // Same order as the wallet: favourites first, then the user's sort (grouped by category when that's on).
+    const ordered = walletOrder(getCards().filter((c) => !c.archived));
     const listed = ordered.slice(0, 50);
     const logos = syncLogos(listed);
     const snapshot = listed.map((c) => ({

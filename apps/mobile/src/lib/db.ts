@@ -48,6 +48,8 @@ const MIGRATIONS: string[] = [
   // households it's in that this user can see (JSON array of {id, name}).
   `ALTER TABLE cards ADD COLUMN access TEXT;
    ALTER TABLE cards ADD COLUMN households TEXT NOT NULL DEFAULT '[]';`,
+  // This user's category for the card (per user on the server, sent with the favourite: fav_dirty covers it too).
+  `ALTER TABLE cards ADD COLUMN category TEXT;`,
 ];
 
 let migrated = false;

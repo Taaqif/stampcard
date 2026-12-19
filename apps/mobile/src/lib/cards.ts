@@ -17,6 +17,7 @@ type Row = {
   is_owner: number;
   access: string | null;
   households: string;
+  category: string | null;
   name: string;
   number: string;
   barcode_format: string | null;
@@ -95,6 +96,7 @@ export function toCard(r: Row): LocalCard {
     textColor: (TEXT_COLORS as readonly string[]).includes(r.text_color) ? (r.text_color as TextColor) : "auto",
     favorite: r.favorite === 1,
     archived: r.archived === 1,
+    category: r.category || null,
     sharedWithHousehold: r.shared_with_household === 1,
     access: r.is_owner === 1 ? "owner" : r.access === "contributor" ? "contributor" : "viewer",
     households: parseHouseholds(r.households),
@@ -175,8 +177,8 @@ export function createCard(input: Omit<CardInput, "archived"> & { archived?: boo
   db.runSync(
     `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
        expires_on, fields, logo_shape, logo_colors, text_color, favorite, archived, shared_with_household, created_at,
-       updated_at, dirty, fav_dirty)
-     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+       updated_at, category, dirty, fav_dirty)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
     [
       id,
       o.id,
@@ -197,13 +199,14 @@ export function createCard(input: Omit<CardInput, "archived"> & { archived?: boo
       input.sharedWithHousehold ? 1 : 0,
       t,
       t,
+      input.category || null,
     ],
   );
   notifyCardsChanged("local");
   return id;
 }
 
-const COLUMNS: Record<Exclude<keyof CardPatch, "favorite" | "archived">, string> = {
+const COLUMNS: Record<Exclude<keyof CardPatch, "favorite" | "archived" | "category">, string> = {
   name: "name",
   number: "number",
   barcodeFormat: "barcode_format",
@@ -219,7 +222,7 @@ const COLUMNS: Record<Exclude<keyof CardPatch, "favorite" | "archived">, string>
 };
 
 export function updateCard(id: string, patch: CardPatch) {
-  const { favorite, archived, ...rest } = patch;
+  const { favorite, archived, category, ...rest } = patch;
   const sets: string[] = [];
   const values: SQLiteBindValue[] = [];
   for (const [k, v] of Object.entries(rest) as [keyof typeof COLUMNS, unknown][]) {
@@ -233,6 +236,10 @@ export function updateCard(id: string, patch: CardPatch) {
   }
   if (favorite !== undefined) sets.push(`favorite = ${favorite ? 1 : 0}`, "fav_dirty = 1");
   if (archived !== undefined) sets.push(`archived = ${archived ? 1 : 0}`, "fav_dirty = 1");
+  if (category !== undefined) {
+    sets.push("category = ?", "fav_dirty = 1");
+    values.push(category || null);
+  }
   if (!sets.length) return;
   db.runSync(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`, [...values, id]);
   notifyCardsChanged("local");

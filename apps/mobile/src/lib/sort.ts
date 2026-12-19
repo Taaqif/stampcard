@@ -1,4 +1,4 @@
-import { type WalletSort, byCustomOrder } from "@stampcard/shared";
+import { type WalletSort, byCustomOrder, cardSections } from "@stampcard/shared";
 import type { LocalCard } from "./cards";
 import { can, getSettings } from "./settings";
 
@@ -18,3 +18,13 @@ const byRecent = (a: LocalCard, b: LocalCard) => usedAt(b).localeCompare(usedAt(
 /** The comparator for a sort. "custom" reads the dragged order from settings (pass it to re-sort when it changes). */
 export const sortCards = (sort: WalletSort, order: readonly string[] = getSettings().cardOrder.ids) =>
   sort === "recent" ? byRecent : sort === "custom" && can("cardOrder") ? byCustomOrder<LocalCard>(order) : byName;
+
+/**
+ * The cards in the order the wallet shows them (and the widgets list them): the user's sort, favourites first,
+ * then grouped by category when grouping is on.
+ */
+export function walletOrder(cards: readonly LocalCard[]): LocalCard[] {
+  const s = getSettings();
+  const sorted = [...cards].sort(sortCards(s.sort));
+  return cardSections(sorted, s.group && can("categories")).flatMap((x) => x.cards);
+}

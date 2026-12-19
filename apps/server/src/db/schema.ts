@@ -141,6 +141,22 @@ export const cardArchives = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.cardId] })],
 );
 
+/** Each user's own category for a card (shared cards too), like favourites. */
+export const cardCategories = pgTable(
+  "card_categories",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.cardId] })],
+);
+
 /** Household roles: managers run the household (members, invitations, name) and edit its cards like contributors. */
 export const HOUSEHOLD_ROLES = ["manager", "contributor", "viewer"] as const;
 /** Roles for a card shared with one person. */

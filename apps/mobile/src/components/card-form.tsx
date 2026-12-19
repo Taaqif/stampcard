@@ -1,4 +1,5 @@
 import { can } from "@/lib/settings";
+import { CategoryPicker } from "@/components/category-picker";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   BARCODE_FORMATS,
@@ -27,12 +28,12 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Archive, CalendarClock, Check, ChevronDown, Crop, Pipette, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
+import { Archive, CalendarClock, Check, ClipboardPaste, ChevronDown, Crop, Pipette, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type LogoCandidate, logoFromUrl, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
+import { clipboardHasImage, type LogoCandidate, logoFromClipboard, logoFromUrl, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
 import { logoColors as readLogoColors } from "@/lib/logo-color";
 import { fieldIcon } from "@/lib/field-icons";
 import { takeScan } from "@/lib/scan";
@@ -102,6 +103,7 @@ export function CardForm({
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [website, setWebsite] = useState(initial?.website ?? "");
   const [favorite, setFavorite] = useState(initial?.favorite ?? false);
+  const [category, setCategory] = useState<string | null>(initial?.category ?? null);
   const [picking, setPicking] = useState(false);
   const [scanned, setScanned] = useState(startWithScan ?? false);
   const nameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -242,6 +244,25 @@ export function CardForm({
     }
   };
 
+  // A copied image waiting on the clipboard: offered next to the link box (checked when the box is focused or the
+  // form opens; looking doesn't read it or show the system's paste notice).
+  const [copiedImage, setCopiedImage] = useState(false);
+  const checkClipboard = () => void clipboardHasImage().then(setCopiedImage);
+  useEffect(checkClipboard, []);
+  const useCopiedImage = async () => {
+    setFetchingUrl(true);
+    setLookupNote(null);
+    try {
+      await applyLogo(await shrinkLogo(await logoFromClipboard()));
+      setCopiedImage(false);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      setLookupNote(e instanceof Error ? e.message : "Couldn't use the copied image.");
+    } finally {
+      setFetchingUrl(false);
+    }
+  };
+
   const useLogoUrl = async () => {
     if (!logoUrl.trim() || fetchingUrl) return;
     setFetchingUrl(true);
@@ -273,6 +294,7 @@ export function CardForm({
       logoColors,
       textColor,
       favorite,
+      category,
       sharedWithHousehold: initial?.sharedWithHousehold ?? false,
       logo,
     });
@@ -377,7 +399,7 @@ export function CardForm({
                 <Pressable
                   onPress={() => void findLogo()}
                   disabled={!website.trim() || lookingUp}
-                  style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6, opacity: website.trim() ? 1 : 0.5 }}
+                  style={{ height: 52, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6, opacity: website.trim() ? 1 : 0.5 }}
                 >
                   {lookingUp ? <ActivityIndicator size="small" color={t.text} /> : <Sparkles size={18} color={t.text} />}
                   <T weight="bold" size={14}>
@@ -438,6 +460,7 @@ export function CardForm({
                     value={logoUrl}
                     onChangeText={setLogoUrl}
                     onSubmitEditing={() => void useLogoUrl()}
+                    onFocus={checkClipboard}
                     placeholder="…or paste an image link"
                     autoCapitalize="none"
                     keyboardType="url"
@@ -448,11 +471,14 @@ export function CardForm({
                 <Pressable
                   onPress={() => void useLogoUrl()}
                   disabled={!logoUrl.trim() || fetchingUrl}
-                  style={{ height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, justifyContent: "center", opacity: logoUrl.trim() ? 1 : 0.5 }}
+                  style={{ height: 52, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14, justifyContent: "center", opacity: logoUrl.trim() ? 1 : 0.5 }}
                 >
                   {fetchingUrl ? <ActivityIndicator size="small" color={t.text} /> : <T weight="bold" size={14}>Download</T>}
                 </Pressable>
               </View>
+              {copiedImage && (
+                <Button title="Use the copied image" icon={ClipboardPaste} variant="outline" onPress={() => void useCopiedImage()} loading={fetchingUrl} style={{ marginTop: 8 }} />
+              )}
             </Field>
 
             {logo && can("logoShape") && (
@@ -611,7 +637,7 @@ export function CardForm({
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Pressable
                   onPress={() => setPicking(true)}
-                  style={{ flex: 1, height: 50, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}
+                  style={{ flex: 1, height: 52, borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}
                 >
                   <CalendarClock size={18} color={t.muted} />
                   <T size={16} color={expiresOn ? t.text : t.muted}>
@@ -680,6 +706,12 @@ export function CardForm({
               </View>
               <Switch value={favorite} onValueChange={setFavorite} />
             </View>
+
+            {can("categories") && (
+              <Field label="Category">
+                <CategoryPicker value={category} onChange={setCategory} />
+              </Field>
+            )}
 
             <View style={{ borderRadius: RADIUS.field, borderWidth: 1, borderColor: t.border, overflow: "hidden" }}>
               <Pressable onPress={() => setAdvanced((a) => !a)} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, height: 54 }}>

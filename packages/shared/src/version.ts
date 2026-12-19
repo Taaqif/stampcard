@@ -74,7 +74,7 @@ export function parseLatestRelease(json: unknown): LatestRelease | null {
  * What a server can do, beyond the basics. The server lists its own in /api/server-info; an app turns off the
  * features whose capability its server lacks (they wouldn't sync), and keeps them when it has no server at all.
  */
-export const CAPABILITIES = ["logoShape", "cardOrder", "archive", "cardColors", "sharing"] as const;
+export const CAPABILITIES = ["logoShape", "cardOrder", "archive", "cardColors", "sharing", "categories"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 /**
