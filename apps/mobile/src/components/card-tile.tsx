@@ -8,7 +8,7 @@ import Sortable from "react-native-sortables";
 import type { LocalCard } from "@/lib/cards";
 import { fieldIcon } from "@/lib/field-icons";
 import { RADIUS, useTheme } from "@/lib/theme";
-import { type Corners, measure, type Origin, registerTile, setOrigin, unscale, useOpenCard, type ViewRef } from "@/lib/transition";
+import { type Corners, measure, type Origin, registerTile, setOrigin, unscale, type ViewRef } from "@/lib/transition";
 import { Barcode } from "./barcode";
 import { hexA, PressScale } from "./buttons";
 import { CardLogo } from "./card-logo";
@@ -96,8 +96,6 @@ export function CardTile({
   const corners: Corners =
     layout === "list" ? { tl: first ? R : 0, tr: first ? R : 0, bl: last ? R : 0, br: last ? R : 0 } : { tl: R, tr: R, bl: R, br: R };
   const { box, logo, name, scale, open } = useOpen(card, corners, ring, layout === "list" ? 18 : z.name);
-  // While this card is open its copy is on top; hide the tile so its ring/shadow can't peek out around it.
-  const hidden = useOpenCard() === card.id;
   const sub = subtitle(card);
 
   if (layout === "list") {
@@ -116,7 +114,6 @@ export function CardTile({
           borderBottomRightRadius: last ? 28 : 0,
           borderBottomWidth: last ? 0 : t.scheme === "dark" ? 1 : 0,
           borderColor: "rgba(255,255,255,0.06)",
-          opacity: hidden ? 0 : 1,
         }}
       >
         <View ref={box} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 12, paddingRight: 20, paddingVertical: 16 }}>
@@ -153,8 +150,7 @@ export function CardTile({
     shadowOpacity: 0.12,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: hidden ? 0 : 3,
-    opacity: hidden ? 0 : 1,
+    elevation: 3,
   };
 
   if (layout === "card") {

@@ -1,4 +1,4 @@
-import { type ComponentRef, useSyncExternalStore } from "react";
+import type { ComponentRef } from "react";
 import type { View } from "react-native";
 
 export type ViewRef = ComponentRef<typeof View>;
@@ -53,19 +53,6 @@ export function unscale(r: Rect | null, about: Rect, scale: number): Rect | null
   const cy = about.y + about.height / 2;
   return { x: cx + (r.x - cx) / scale, y: cy + (r.y - cy) / scale, width: r.width / scale, height: r.height / scale };
 }
-
-/** The card currently open over the wallet: its tile hides, so only the growing copy is seen (no double edges). */
-let openId: string | null = null;
-const listeners = new Set<() => void>();
-export function setOpenCard(id: string | null) {
-  openId = id;
-  for (const l of listeners) l();
-}
-export const useOpenCard = () =>
-  useSyncExternalStore(
-    (l) => (listeners.add(l), () => void listeners.delete(l)),
-    () => openId,
-  );
 
 /**
  * Each card's tile, as it is now: tiles register how to measure themselves, so a closing card can shrink back to

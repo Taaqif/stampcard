@@ -37,6 +37,7 @@ export function PinnedBar({
   icon,
   line,
   style,
+  rise = true,
 }: {
   /** How far the screen has scrolled. */
   y: SharedValue<number>;
@@ -55,6 +56,8 @@ export function PinnedBar({
   /** A hairline under the bar once content is passing under it (plain screens; coloured ones need none). */
   line?: string;
   style?: ComponentProps<typeof Animated.View>["style"];
+  /** The compact title rises into place as it appears (off: it only fades, e.g. when a BarLogo slides it along). */
+  rise?: boolean;
   /** How much of the solid background shows (default: all of it, always). */
   reveal?: SharedValue<number>;
 }) {
@@ -74,12 +77,14 @@ export function PinnedBar({
           ),
           transform: [
             {
-              translateY: interpolate(
-                y.value,
-                [from + (to - from) * 0.4, to],
-                [8, 0],
-                "clamp",
-              ),
+              translateY: rise
+                ? interpolate(
+                    y.value,
+                    [from + (to - from) * 0.4, to],
+                    [8, 0],
+                    "clamp",
+                  )
+                : 0,
             },
           ],
         },
