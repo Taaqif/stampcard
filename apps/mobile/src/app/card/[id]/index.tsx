@@ -60,6 +60,8 @@ export default function CardScreen() {
   const closing = useRef(false);
   /** Closing: from now on taps go to the screen underneath, even if this one is slow to go (or never does). */
   const [leaving, setLeaving] = useState(false);
+  /** Back on its tile: nothing of this screen is drawn any more. */
+  const [gone, setGone] = useState(false);
   /** Still on screen: nothing (a late measurement, the close timer) touches the screen once it has gone. */
   const mounted = useRef(true);
   useEffect(
@@ -168,7 +170,13 @@ export default function CardScreen() {
       // thread, also when an animation is cancelled (as the screen is torn down), and calling into navigation from
       // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
       setTimeout(() => {
-        if (mounted.current) leave();
+        if (!mounted.current) return;
+        // Shrunk back onto its tile: show the real tile (number, barcode and all) and drop this copy now, rather
+        // than when the screen is finally removed, which on Android can lag and left the copy (logo and name only)
+        // standing in for the tile.
+        setOpenCard(null);
+        setGone(true);
+        leave();
       }, CLOSE_MS + 16);
     };
     if (!origin) return shrink();
@@ -331,7 +339,7 @@ export default function CardScreen() {
   const codeWidth = Math.min(W - 40, 520);
 
   return (
-    <View style={{ flex: 1 }} pointerEvents={leaving ? "none" : "auto"}>
+    <View style={{ flex: 1, opacity: gone ? 0 : 1 }} pointerEvents={leaving ? "none" : "auto"}>
       <StatusBar style={fg === "#ffffff" ? "light" : "dark"} />
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
