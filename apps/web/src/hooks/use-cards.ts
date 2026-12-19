@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { warmLogos } from "@/lib/offline";
 import type { Card, CardInput, CardPatch } from "@stampcard/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -5,10 +7,15 @@ import { api } from "@/lib/api";
 const fetchCards = async () => (await api<{ cards: Card[] }>("/cards")).cards;
 
 export function useCards() {
-  return useQuery({
+  const q = useQuery({
     queryKey: ["cards"],
     queryFn: fetchCards,
   });
+  // Every logo into the offline cache, not only the ones already shown.
+  useEffect(() => {
+    if (q.data) warmLogos(q.data);
+  }, [q.data]);
+  return q;
 }
 
 /**

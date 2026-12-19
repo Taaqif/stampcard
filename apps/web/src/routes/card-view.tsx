@@ -1,4 +1,4 @@
-import { BARCODE_LABELS, formatCardNumber } from "@stampcard/shared";
+import { cardForeground, BARCODE_LABELS, formatCardNumber } from "@stampcard/shared";
 import { Archive, ArchiveRestore, ArrowLeft, Copy, Expand, Globe, Pencil, Share, Star, Sun, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
@@ -11,9 +11,9 @@ import { FullPageSpinner } from "@/components/app-shell";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { useCard, useUpdateCard } from "@/hooks/use-cards";
+import { useSwipeToClose } from "@/hooks/use-swipe-close";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { api, errorMessage } from "@/lib/api";
-import { readableOn } from "@/lib/color";
 import { cardTransition, cardViewFades, panelTransition, primeCardTransition, setActiveCard } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +25,13 @@ export function CardViewPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const barcodeRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   useWakeLock(!!card);
+  // Came from the wallet: pop back to it. Otherwise (deep link, after delete…): go home without growing history.
+  const goBack = () =>
+    (location.state as { fromWallet?: boolean } | null)?.fromWallet ? navigate(-1) : navigate("/", { replace: true, viewTransition: true });
+  // Swipe down to close, like the app.
+  useSwipeToClose(pageRef, goBack, !!card);
 
   useEffect(() => {
     if (id) void api(`/cards/${id}/used`, { method: "POST" }).catch(() => {});
@@ -64,7 +70,7 @@ export function CardViewPage() {
         onError: (e) => toast.error(errorMessage(e)),
       },
     );
-  const fg = readableOn(card.color);
+  const fg = cardForeground(card.color, card.textColor);
   const vt = cardTransition(card.id);
   const copy = () => copyText(card.number, "Card number");
   // System share sheet where available (phones, Safari, Edge); elsewhere copy the same text.
@@ -82,7 +88,7 @@ export function CardViewPage() {
 
   // Full-bleed, full-page card (best at the till); content sits in one centred column.
   return (
-    <div className="flex min-h-dvh flex-col" style={{ backgroundColor: card.color, color: fg }}>
+    <div ref={pageRef} className="flex min-h-dvh origin-top flex-col" style={{ backgroundColor: card.color, color: fg }}>
       {/* Coloured block the wallet tile morphs into (shared-element transition). */}
       <div style={{ backgroundColor: card.color, ...vt.surface }}>
         <header
@@ -90,12 +96,7 @@ export function CardViewPage() {
           className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] pb-4 sm:px-6"
         >
           <button
-            onClick={() =>
-              // Came from the wallet: pop back to it. Otherwise (deep link, after delete…): go home without growing history.
-              (location.state as { fromWallet?: boolean } | null)?.fromWallet
-                ? navigate(-1)
-                : navigate("/", { replace: true, viewTransition: true })
-            }
+            onClick={goBack}
             className="grid size-11 place-items-center rounded-full bg-current/15 transition hover:bg-current/25"
             aria-label="Back"
           >

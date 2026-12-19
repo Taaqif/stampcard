@@ -1,4 +1,4 @@
-import { BARCODE_2D, type Card, type WalletLayout } from "@stampcard/shared";
+import { cardForeground, BARCODE_2D, type Card, type WalletLayout } from "@stampcard/shared";
 import {
   closestCenter,
   DndContext,
@@ -186,7 +186,10 @@ function SortableItem({ id, className, rows, children }: { id: string; className
       role="listitem"
       // Links and logos would start the browser's own drag (a URL/image ghost) instead of ours.
       onDragStartCapture={(e) => e.preventDefault()}
-      className={cn(className, ends, "touch-manipulation", isDragging && "relative z-10 scale-[1.03] cursor-grabbing drop-shadow-2xl [&>a]:!rounded-[1.75rem]")}
+      className={cn(className, ends, "touch-manipulation", isDragging && "relative z-10 scale-[1.03] cursor-grabbing drop-shadow-2xl",
+        // A lifted list row is a whole card of its own (all corners round); grid tiles keep their own shape.
+        isDragging && rows !== undefined && "[&>a]:!rounded-[1.75rem]",
+      )}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       {children}
@@ -233,7 +236,7 @@ function TileLink({ card, className, children }: { card: Card; className: string
       viewTransition
       onClick={(e) => startCardTransition(card.id, card.color, e.currentTarget)}
       className={cn(tileBase, "w-full min-w-0", className)}
-      style={{ backgroundColor: card.color, color: readableOn(card.color), ...vt.surface }}
+      style={{ backgroundColor: card.color, color: cardForeground(card.color, card.textColor), ...vt.surface }}
     >
       {children}
     </Link>
@@ -357,7 +360,7 @@ function ListRow({ card }: { card: Card }) {
       viewTransition
       onClick={(e) => startCardTransition(card.id, card.color, e.currentTarget)}
       className="flex items-center gap-3 py-4 pr-5 pl-3 transition-[filter] outline-none hover:brightness-105 focus-visible:brightness-110 active:brightness-95"
-      style={{ backgroundColor: card.color, color: readableOn(card.color), ...vt.surface }}
+      style={{ backgroundColor: card.color, color: cardForeground(card.color, card.textColor), ...vt.surface }}
     >
       {/* Every row's logo in the same slot (a 2:1 rectangle drawn smaller, to its width), so names line up. */}
       <div className="flex w-16 shrink-0 justify-center">

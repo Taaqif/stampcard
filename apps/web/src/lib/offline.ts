@@ -58,3 +58,35 @@ export function useOnline() {
     () => true,
   );
 }
+
+/**
+ * Fetch every card's logo once while online, so the service worker has them all for offline use (it otherwise only
+ * keeps logos that have been shown). Logo URLs change with the card, so each version is fetched once; the
+ * service worker answers repeats from its cache. Quietly, a few at a time, when the browser is idle.
+ */
+const warmed = new Set<string>();
+export function warmLogos(cards: readonly { id: string; hasLogo: boolean; updatedAt: string }[]) {
+  if (!navigator.onLine || !("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return;
+  const urls = cards
+    .filter((c) => c.hasLogo)
+    .map((c) => `/api/cards/${c.id}/logo?v=${encodeURIComponent(c.updatedAt)}`)
+    .filter((u) => !warmed.has(u));
+  if (!urls.length) return;
+  urls.forEach((u) => warmed.add(u));
+  const idle = (fn: () => void) =>
+    "requestIdleCallback" in window ? window.requestIdleCallback(fn, { timeout: 5000 }) : setTimeout(fn, 1500);
+  idle(() => {
+    let next = 0;
+    const worker = async () => {
+      while (next < urls.length) {
+        const u = urls[next++]!;
+        try {
+          await fetch(u, { credentials: "same-origin" });
+        } catch {
+          warmed.delete(u); // try again next time
+        }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+  });
+}

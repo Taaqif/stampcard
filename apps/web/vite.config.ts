@@ -56,10 +56,22 @@ export default defineConfig({
           { src: "brand/icon-charcoal.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
         ],
         shortcuts: [{ name: "Add a card", url: "/cards/new", icons: [{ src: "pwa-192.png", sizes: "192x192" }] }],
+        lang: "en",
+        dir: "ltr",
+        display_override: ["standalone", "minimal-ui"],
+        // Opening the installed app again (icon, shortcut) brings back the open window rather than a second one.
+        launch_handler: { client_mode: ["navigate-existing", "auto"] },
+        prefer_related_applications: false,
+        screenshots: [
+          { src: "screenshots/wide-light.png", sizes: "2560x1600", type: "image/png", form_factor: "wide", label: "Your cards" },
+          { src: "screenshots/wide-dark.png", sizes: "2560x1600", type: "image/png", form_factor: "wide", label: "Your cards, dark" },
+        ],
       },
       workbox: {
         // App shell (incl. lazy chunks such as the scanner and the fonts) is precached, so the app opens offline.
         globPatterns: ["**/*.{js,css,html,woff2,svg,png,ico,webmanifest}"],
+        // Install-prompt screenshots: never needed offline.
+        globIgnores: ["screenshots/**"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // No navigateFallback (vite-plugin-pwa adds one unless it's null): it would answer every page load from
         // the precached, possibly old, shell. Page loads are handled by the "app-shell" route below.
