@@ -3,7 +3,7 @@ import * as Brightness from "expo-brightness";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
-import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Archive, ArchiveRestore, ArrowLeft, ChevronDown, Copy, Globe, Pencil, Share as ShareIcon, Star, Sun, Users } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -149,13 +149,15 @@ export default function CardScreen() {
   const collapse = spacer - barH;
 
   const close = useCallback(() => {
-    if (closing.current) return;
+    // Only the card in front closes (never one under the edit screen).
+    if (closing.current || !navigation.isFocused()) return;
     closing.current = true;
     setLeaving(true);
-    // Whatever happens to the animation or the navigation below, the screen goes: if it's still here well after
-    // it should have left, go home directly.
+    // Whatever happens to the animation or the navigation below, the screen goes: if it's still here (and still in
+    // front) well after it should have left, go home directly. Never once another screen is in front: that would
+    // close it instead.
     setTimeout(() => {
-      if (!mounted.current) return;
+      if (!mounted.current || !navigation.isFocused()) return;
       if (router.canDismiss()) router.dismissTo("/");
       else router.replace("/");
     }, CLOSE_MS + 1200);
@@ -170,7 +172,7 @@ export default function CardScreen() {
       // thread, also when an animation is cancelled (as the screen is torn down), and calling into navigation from
       // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
       setTimeout(() => {
-        if (!mounted.current) return;
+        if (!mounted.current || !navigation.isFocused()) return;
         // Shrunk back onto its tile: show the real tile (number, barcode and all) and drop this copy now, rather
         // than when the screen is finally removed, which on Android can lag and left the copy (logo and name only)
         // standing in for the tile.
@@ -191,7 +193,7 @@ export default function CardScreen() {
       requestAnimationFrame(() => requestAnimationFrame(shrink));
       setTimeout(shrink, 100); // frames pause in the background: don't wait on them
     });
-  }, [p, pull, origin, id, H, leave]);
+  }, [p, pull, origin, id, H, leave, navigation]);
 
   // The pull gets harder the further it goes and never passes PULL_MAX (about half the screen). Far enough
   // (CLOSE_AT) or quick enough (a flick) closes the card on release; otherwise it springs back.
@@ -234,13 +236,17 @@ export default function CardScreen() {
   });
   const pulled = useAnimatedStyle(() => ({ transform: [{ translateY: pull.value }] }));
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
-      return true;
-    });
-    return () => sub.remove();
-  }, [close]);
+  // Only while this screen is the one in front: with the edit screen over it, Back belongs to that screen. (Listening
+  // all the time closed this card from under the edit screen, and its leftover close then shut the next card opened.)
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [close]),
+  );
 
   // ---- animated pieces ----
   const box = origin?.box ?? { x: 0, y: H, width: W, height: H };
