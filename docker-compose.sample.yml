@@ -1,5 +1,6 @@
 # Minimal stack for trying Stamp Card: the published image and Postgres, plain HTTP on :3000.
 #   echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > .env
+#   echo "ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
 #   docker compose -f docker-compose.sample.yml up -d
 # Settings (single sign-on, sign-ups, limits…) go in .env: copy docker-compose.sample.env, which lists them all. The
 # app loads the whole file, so nothing here needs editing. For HTTPS and a full configuration use docker-compose.yml.
@@ -33,6 +34,7 @@ services:
       # AUTH_REGISTRATION_ENABLED: "false"   # let anyone sign up after the first account
       # AUTH_LOCAL_ENABLED: "false"          # SSO only
       # UPDATE_CHECK_ENABLED: "false"        # no "new release" check against GitHub
+      # ENCRYPTION_KEY: ${ENCRYPTION_KEY}    # encrypts stored public link addresses; keep the key itself in .env
       # Single sign-on (OIDC). Redirect URI at your provider: <PUBLIC_URL>/api/auth/oidc/callback
       # OIDC_ENABLED: "true"
       # OIDC_ISSUER: https://auth.example.com/application/o/stampcard/

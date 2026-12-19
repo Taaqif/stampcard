@@ -31,7 +31,10 @@
 - Installable PWA ("Add to Home Screen"). After one online sign-in every card works fully offline, even after
   closing the app: the app shell, card data and logos are cached on the device. Edits need a connection and say so.
   Signing out removes the device's offline copy.
-- Multi-user, households for sharing, per-user favourites
+- Multi-user, per-user favourites
+- Sharing: households (make as many as you like; managers, contributors and viewers), single cards shared by
+  email with view or edit access, and timed public links to a card (no account needed to open one). Invitations
+  show up in the app and on the web, or go as a link
 - Local accounts and/or OpenID Connect (Authentik, Keycloak, Authelia, Pocket ID, Zitadel…)
 - Import from Catima exports (`.zip` with logos, or `catima.csv`)
 - Admin area: users, households, effective server configuration
@@ -57,12 +60,13 @@ docker/         Caddyfile
 ## Quick start
 
 In a new folder, download [docker-compose.sample.yml](docker-compose.sample.yml), create a `.env` with a random
-database password, and start it. [docker-compose.sample.env](docker-compose.sample.env) is a sample `.env` to copy if
+database password and encryption key, and start it. [docker-compose.sample.env](docker-compose.sample.env) is a sample `.env` to copy if
 you'd rather fill it in by hand.
 
 ```sh
 curl -O https://raw.githubusercontent.com/Taaqif/stampcard/main/docker-compose.sample.yml
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > .env
+echo "ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
 docker compose -f docker-compose.sample.yml up -d
 ```
 
@@ -84,6 +88,8 @@ docker compose -f docker-compose.sample.yml exec db psql -U stampcard -c '\passw
 ```sh
 cp .env.example .env
 # edit PUBLIC_URL, DOMAIN, POSTGRES_PASSWORD (and OIDC_* if you use SSO)
+# recommended: an encryption key for stored public link addresses
+echo "ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
 docker compose up -d
 ```
 
@@ -95,6 +101,21 @@ Migrations run automatically on start. Data lives in the `db_data` volume; back 
 
 Already have a reverse proxy? Remove the `caddy` service from `docker-compose.yml`, publish the app on
 `127.0.0.1:3000`, and proxy your domain to it. Keep `PUBLIC_URL` set to the external `https://` URL.
+
+### Encryption key
+
+`ENCRYPTION_KEY` (optional, recommended) encrypts what the server has to be able to read back, so a copy of the
+database alone can't use it. Today that's public link addresses, which owners can copy again from a card's sharing.
+Make one with:
+
+```sh
+openssl rand -hex 32
+```
+
+(no OpenSSL? `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). It needs at least 32
+characters. Keep it with your backups: if it's changed or removed, existing public links keep working, but their
+addresses can't be shown again. Passwords, sessions and invitation links never depend on it (they're stored as
+one-way hashes). Admins can see whether it's set under *Admin → Server*.
 
 ### OIDC
 
@@ -135,6 +156,9 @@ Camera scanning needs a secure context: `localhost` works; on a phone over the L
   (`POST /api/auth/exchange`), or log in with `X-Stampcard-Client: app`.
 - `POST /api/cards/sync` — local-first sync (device-generated ids, last write wins, tombstones). Full contract in
   [apps/mobile/README.md](apps/mobile/README.md).
+- Sharing (capability `sharing`): `/api/households`, `/api/invites`, `/api/cards/:id/sharing` and friends;
+  public links at `/s/<token>` (`GET /api/public/links/:token`). Invitation links are `${PUBLIC_URL}/invite/<token>`;
+  the app also opens `stampcard://invite/<token>`.
 
 ## License
 
