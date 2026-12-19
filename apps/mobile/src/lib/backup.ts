@@ -39,6 +39,8 @@ export async function exportBackup() {
       expiresOn: c.expiresOn,
       fields: c.fields,
       logoShape: c.logoShape,
+      logoColors: c.logoColors,
+      textColor: c.textColor,
       favorite: c.favorite,
       archived: c.archived,
       sharedWithHousehold: c.sharedWithHousehold,

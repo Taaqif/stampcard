@@ -1,4 +1,4 @@
-import { type Card, type CardField, type CardInput, type CardPatch, LOGO_SHAPES, type LogoShape } from "@stampcard/shared";
+import { type Card, type CardField, type CardInput, type CardPatch, LOGO_SHAPES, type LogoShape, TEXT_COLORS, type TextColor } from "@stampcard/shared";
 import { randomUUID } from "expo-crypto";
 import type { SQLiteBindValue } from "expo-sqlite";
 import { Directory, File, Paths } from "expo-file-system";
@@ -24,6 +24,8 @@ type Row = {
   expires_on: string | null;
   fields: string;
   logo_shape: string;
+  logo_colors: string;
+  text_color: string;
   favorite: number;
   archived: number;
   shared_with_household: number;
@@ -40,6 +42,16 @@ type Row = {
 };
 
 export type CardRow = Row;
+
+/** The stored logo colours (a JSON array), or none. */
+export function parseColors(json: string | null | undefined): string[] {
+  try {
+    const v = JSON.parse(json ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((c): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseFields(json: string): CardField[] {
   try {
@@ -65,6 +77,8 @@ export function toCard(r: Row): LocalCard {
     expiresOn: r.expires_on,
     fields: parseFields(r.fields),
     logoShape: (LOGO_SHAPES as readonly string[]).includes(r.logo_shape) ? (r.logo_shape as LogoShape) : "auto",
+    logoColors: parseColors(r.logo_colors),
+    textColor: (TEXT_COLORS as readonly string[]).includes(r.text_color) ? (r.text_color as TextColor) : "auto",
     favorite: r.favorite === 1,
     archived: r.archived === 1,
     sharedWithHousehold: r.shared_with_household === 1,
@@ -144,8 +158,9 @@ export function createCard(input: Omit<CardInput, "archived"> & { archived?: boo
   const o = owner();
   db.runSync(
     `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
-       expires_on, fields, logo_shape, favorite, archived, shared_with_household, created_at, updated_at, dirty, fav_dirty)
-     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+       expires_on, fields, logo_shape, logo_colors, text_color, favorite, archived, shared_with_household, created_at,
+       updated_at, dirty, fav_dirty)
+     VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
     [
       id,
       o.id,
@@ -159,6 +174,8 @@ export function createCard(input: Omit<CardInput, "archived"> & { archived?: boo
       input.expiresOn ?? null,
       JSON.stringify(input.fields ?? []),
       input.logoShape ?? "auto",
+      JSON.stringify(input.logoColors ?? []),
+      input.textColor ?? "auto",
       input.favorite ? 1 : 0,
       input.archived ? 1 : 0,
       input.sharedWithHousehold ? 1 : 0,
@@ -180,6 +197,8 @@ const COLUMNS: Record<Exclude<keyof CardPatch, "favorite" | "archived">, string>
   expiresOn: "expires_on",
   fields: "fields",
   logoShape: "logo_shape",
+  logoColors: "logo_colors",
+  textColor: "text_color",
   sharedWithHousehold: "shared_with_household",
 };
 
@@ -190,7 +209,7 @@ export function updateCard(id: string, patch: CardPatch) {
   for (const [k, v] of Object.entries(rest) as [keyof typeof COLUMNS, unknown][]) {
     if (v === undefined) continue;
     sets.push(`${COLUMNS[k]} = ?`);
-    values.push(k === "fields" ? JSON.stringify(v) : typeof v === "boolean" ? (v ? 1 : 0) : (v as string | null));
+    values.push(k === "fields" || k === "logoColors" ? JSON.stringify(v) : typeof v === "boolean" ? (v ? 1 : 0) : (v as string | null));
   }
   if (sets.length) {
     sets.push("updated_at = ?", "dirty = 1");

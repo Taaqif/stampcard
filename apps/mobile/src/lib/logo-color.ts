@@ -1,4 +1,4 @@
-import { isUsableCardColor } from "@stampcard/shared";
+import { isUsableCardColor, logoPalette } from "@stampcard/shared";
 import { unzlibSync } from "fflate";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 
@@ -103,5 +103,18 @@ export async function dominantColor(uri: string): Promise<string | null> {
     return isUsableCardColor(c) ? c : null;
   } catch {
     return null;
+  }
+}
+
+/** The logo's colours, most prominent first (see logoPalette). Empty if it can't be read. */
+export async function logoColors(uri: string, max = 6): Promise<string[]> {
+  try {
+    const small = await ImageManipulator.manipulate(uri).resize({ width: SIZE, height: SIZE }).renderAsync();
+    const saved = await small.saveAsync({ format: SaveFormat.PNG, base64: true });
+    if (!saved.base64) return [];
+    const px = decodePng(Uint8Array.from(atob(saved.base64), (c) => c.charCodeAt(0)));
+    return px ? logoPalette(px.data, px.ch, max) : [];
+  } catch {
+    return [];
   }
 }

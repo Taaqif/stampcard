@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { type Card, type LogoShape, RECT_RADIUS, RECT_RATIO, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
-import { readableOn } from "@/lib/color";
+import { cardForeground, type Card, type LogoShape, RECT_RADIUS, RECT_RATIO, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  card: Pick<Card, "id" | "name" | "color" | "hasLogo" | "updatedAt"> & { logoShape?: LogoShape };
+  card: Pick<Card, "id" | "name" | "color" | "hasLogo" | "updatedAt" | "textColor"> & { logoShape?: LogoShape };
   className?: string;
   /** Extra classes when drawn as a rectangle (e.g. a smaller height in list rows, so every shape fits one slot). */
   rectClassName?: string;
@@ -106,7 +105,7 @@ function cornerRadius(ratio = RECT_RATIO): string {
 
 /** The card's logo in its shape (see LogoImage); no logo: the initial in a ring like a stamp. */
 export function CardLogo({ card, className, rectClassName, style }: Props) {
-  const fg = readableOn(card.color);
+  const fg = cardForeground(card.color, card.textColor);
   if (card.hasLogo) {
     return (
       <LogoImage

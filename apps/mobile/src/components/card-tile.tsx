@@ -1,4 +1,4 @@
-import { BARCODE_2D, expiryStatus, readableOn, type WalletLayout } from "@stampcard/shared";
+import { cardForeground, BARCODE_2D, expiryStatus, type WalletLayout } from "@stampcard/shared";
 import { router } from "expo-router";
 import { CalendarClock, Users } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -90,7 +90,7 @@ export function CardTile({
   const PressScale = sortable ? SortablePress : PlainPress;
   const z = compact && layout !== "list" ? COMPACT : REGULAR;
   const t = useTheme();
-  const fg = readableOn(card.color);
+  const fg = cardForeground(card.color, card.textColor);
   const ring = layout !== "list" && t.scheme === "dark" ? 1 : 0;
   const R = layout === "list" ? 28 : RADIUS.tile;
   const corners: Corners =

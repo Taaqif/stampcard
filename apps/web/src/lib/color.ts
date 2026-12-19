@@ -1,7 +1,7 @@
-import { isUsableCardColor } from "@stampcard/shared";
+import { isUsableCardColor, logoPalette } from "@stampcard/shared";
 
 // Pure helpers live in @stampcard/shared (also used by the mobile app).
-export { CARD_COLORS, colorFor, isUsableCardColor, readableOn, similarColor } from "@stampcard/shared";
+export { CARD_COLORS, cardForeground, colorFor, isUsableCardColor, mergeColors, readableOn, similarColor } from "@stampcard/shared";
 
 const toHex = (r: number, g: number, b: number) =>
   `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
@@ -44,5 +44,23 @@ export async function dominantColor(src: string): Promise<string | null> {
     return isUsableCardColor(hex) ? hex : null;
   } catch {
     return null;
+  }
+}
+
+/** A logo's colours, most prominent first (see logoPalette). Empty if it can't be read. */
+export async function logoColors(src: string, max = 6): Promise<string[]> {
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return [];
+    ctx.drawImage(img, 0, 0, size, size);
+    return logoPalette(ctx.getImageData(0, 0, size, size).data, 4, max);
+  } catch {
+    return [];
   }
 }

@@ -92,6 +92,10 @@ export const cards = pgTable(
     fields: jsonb("fields").$type<CardField[]>().notNull().default([]),
     /** circle | rounded | rect, or auto (best guess from the logo's proportions). */
     logoShape: text("logo_shape").notNull().default("auto"),
+    /** Colours from the logo (and the site's theme colour), offered as the card's colour choices. */
+    logoColors: jsonb("logo_colors").$type<string[]>().notNull().default([]),
+    /** Text on the card: auto (black or white for contrast) | light | dark. */
+    textColor: text("text_color").notNull().default("auto"),
     sharedWithHousehold: boolean("shared_with_household").notNull().default(false),
     logo: bytea("logo"),
     logoMime: text("logo_mime"),

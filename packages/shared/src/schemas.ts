@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BARCODE_FORMATS } from "./barcode";
+import { TEXT_COLORS, type TextColor } from "./color";
 import { LOGO_SHAPES, type LogoShape } from "./logo-shape";
 
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Must be a #RRGGBB colour");
@@ -37,6 +38,10 @@ const cardShape = {
   fields: z.array(cardField).max(20),
   /** How the logo is framed ("auto" = best guess from its proportions). */
   logoShape: z.enum(LOGO_SHAPES),
+  /** Colours taken from the logo (and the site's theme colour), offered as the card's colour choices. */
+  logoColors: z.array(hexColor).max(8),
+  /** Text on the card: auto (black or white for contrast), light (white) or dark (black). */
+  textColor: z.enum(TEXT_COLORS),
   favorite: z.boolean(),
   /** Put away: kept, but out of the wallet and widgets (per user, like favourites). */
   archived: z.boolean(),
@@ -51,6 +56,8 @@ export const cardInput = z.object({
   expiresOn: cardShape.expiresOn.default(null),
   fields: cardShape.fields.default([]),
   logoShape: cardShape.logoShape.default("auto"),
+  logoColors: cardShape.logoColors.default([]),
+  textColor: cardShape.textColor.default("auto"),
   favorite: cardShape.favorite.default(false),
   archived: cardShape.archived.default(false),
   sharedWithHousehold: cardShape.sharedWithHousehold.default(false),
@@ -78,6 +85,9 @@ export type Card = {
   expiresOn: string | null;
   fields: CardField[];
   logoShape: LogoShape;
+  /** Absent from servers older than the "cardColors" capability. */
+  logoColors?: string[];
+  textColor?: TextColor;
   favorite: boolean;
   archived: boolean;
   sharedWithHousehold: boolean;

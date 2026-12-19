@@ -1,4 +1,4 @@
-import { formatCardNumber, readableOn, resolveLogoShape } from "@stampcard/shared";
+import { cardForeground, formatCardNumber, resolveLogoShape } from "@stampcard/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import { linearBars } from "@/lib/barcode";
@@ -26,7 +26,7 @@ export function refreshIosWidgets() {
       id: c.id,
       name: c.name,
       color: c.color,
-      fg: readableOn(c.color),
+      fg: cardForeground(c.color, c.textColor),
       number: c.number,
       format: c.barcodeFormat ?? "",
       favorite: c.favorite ? 1 : 0,

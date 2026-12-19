@@ -7,6 +7,7 @@ import {
   type CardInput,
   type LogoLookupResult,
   type LogoShape,
+  type TextColor,
   guessLogoShape,
   LOGO_SHAPE_LABELS,
 } from "@stampcard/shared";
@@ -21,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useServerInfo } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
-import { CARD_COLORS, colorFor, dominantColor, isUsableCardColor, readableOn, similarColor } from "@/lib/color";
+import { CARD_COLORS, cardForeground, colorFor, logoColors as logoColorsOf, mergeColors, similarColor } from "@/lib/color";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Barcode } from "./barcode";
@@ -68,8 +69,10 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
    */
   const [color, setColor] = useState(initial?.color ?? "#0a0a0a");
   const [colorSource, setColorSource] = useState<"default" | "auto" | "brand" | "user">(initial ? "user" : "default");
-  /** Colours detected from the merchant (site theme colour, logo colour), offered as extra swatches. */
-  const [brandColors, setBrandColors] = useState<string[]>([]);
+  /** The logo's colours (and the site's theme colour): the card's colour choices, saved with the card. */
+  const [logoColors, setLogoColors] = useState<string[]>(initial?.logoColors ?? []);
+  /** Text on the card: auto (black or white for contrast), or the user's pick. */
+  const [textColor, setTextColor] = useState<TextColor>(initial?.textColor ?? "auto");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [website, setWebsite] = useState(initial?.website ?? "");
   const [expiresOn, setExpiresOn] = useState<string | null>(initial?.expiresOn ?? null);
@@ -98,73 +101,66 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
 
   const effectiveColor = color;
 
-  function suggestBrandColors(found: (string | null | undefined)[]) {
-    const usable = found.filter((c): c is string => !!c && isUsableCardColor(c)).map((c) => c.toLowerCase());
-    if (!usable.length) return;
-    setBrandColors((prev) => {
-      const next = [...prev];
-      for (const c of usable) if (!next.some((p) => similarColor(p, c))) next.push(c);
-      return next;
-    });
-    if (colorSource === "default" || colorSource === "auto") {
+  /** A new logo's colours replace the choices; the first is applied if the colour wasn't chosen by hand. */
+  function suggestColors(themeColor: string | null | undefined, palette: string[]) {
+    const usable = mergeColors(5, [themeColor], palette);
+    setLogoColors(usable);
+    if (usable.length && (colorSource === "default" || colorSource === "auto")) {
       setColor(usable[0]!);
       setColorSource("brand");
     }
   }
 
-  /** New logo (looked up or uploaded): offer its dominant colour, plus the site's theme colour if any. */
+  /** New logo (looked up or uploaded): its colours (plus the site's theme colour, if any) become the choices. */
   async function applyLogo(file: File, themeColor?: string | null) {
     const preview = URL.createObjectURL(file);
     setLogo({ file, preview, changed: true });
     // A new logo gets a fresh best guess (a shape picked for the old one may not suit it).
     setLogoShape("auto");
     setLogoRatio(undefined);
-    suggestBrandColors([themeColor, await dominantColor(preview)]);
+    suggestColors(themeColor, await logoColorsOf(preview));
   }
 
-  // Editing a card that already has a logo: offer the logo's colour as a swatch (without applying it).
+  // A card saved before logo colours were kept: read them from its logo once (saved with the card if it's saved).
   useEffect(() => {
-    if (!initial?.hasLogo) return;
-    void dominantColor(`/api/cards/${initial.id}/logo?v=${encodeURIComponent(initial.updatedAt)}`).then(
-      (c) => c && setBrandColors((prev) => (prev.some((p) => similarColor(p, c)) ? prev : [...prev, c])),
+    if (!initial?.hasLogo || (initial.logoColors?.length ?? 0) > 0) return;
+    let live = true;
+    void logoColorsOf(`/api/cards/${initial.id}/logo?v=${encodeURIComponent(initial.updatedAt)}`).then(
+      (c) => live && setLogoColors(mergeColors(5, c)),
     );
-  }, [initial?.hasLogo, initial?.id, initial?.updatedAt]);
+    return () => {
+      live = false;
+    };
+  }, [initial?.hasLogo, initial?.id, initial?.updatedAt, initial?.logoColors]);
 
   const pickColor = (c: string) => {
     setColor(c);
     setColorSource("user");
   };
 
-  // Swatches: detected brand colours first, then the card's own custom colour, then presets.
-  const swatches = [...brandColors];
-  if (initial && !CARD_COLORS.includes(initial.color) && !swatches.some((s) => similarColor(s, initial.color))) {
-    swatches.push(initial.color);
-  }
-  const presetSwatches = CARD_COLORS.filter((c) => !swatches.some((s) => s === c));
-
-  const renderSwatch = (c: string, brand: boolean) => (
+  /** One row of colours: the logo's, or (no logo) the presets. */
+  const brand = logoColors.slice(0, 5);
+  /** Up to 5 suggested colours, none a near-copy of the logo's. */
+  const suggested = CARD_COLORS.filter((c) => !brand.some((b) => similarColor(b, c))).slice(0, 5);
+  const swatches = [...brand, ...suggested];
+  const renderSwatch = (c: string) => (
     <button
       key={c}
       type="button"
       onClick={() => pickColor(c)}
-      aria-label={brand ? `Brand colour ${c}` : `Colour ${c}`}
-      title={brand ? "From the logo / website" : undefined}
+      role="radio"
+      aria-checked={color === c}
+      aria-label={`Colour ${c}`}
       className={cn(
-        "relative grid size-10 place-items-center rounded-xl ring-offset-2 ring-offset-background transition active:scale-95",
+        "grid size-11 shrink-0 place-items-center rounded-full border ring-offset-2 ring-offset-background transition active:scale-95",
         color === c && "ring-2 ring-foreground",
       )}
-      style={{ backgroundColor: c, color: readableOn(c) }}
+      style={{ backgroundColor: c, color: cardForeground(c, textColor) }}
     >
       {color === c && <Check className="size-5" strokeWidth={3} />}
-      {brand && (
-        <Sparkles
-          className="absolute -top-1.5 -right-1.5 size-4 rounded-full bg-background p-0.5 text-foreground"
-          strokeWidth={2.5}
-        />
-      )}
     </button>
   );
-  const fg = readableOn(effectiveColor);
+  const fg = cardForeground(effectiveColor, textColor);
 
   const onScan = useCallback((r: ScanResult) => {
     setNumber(r.value);
@@ -237,6 +233,8 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
         .filter((f) => f.value.trim())
         .map(({ label, value, secret }) => ({ label: label.trim() || "Detail", value: value.trim(), secret })),
       logoShape,
+      logoColors,
+      textColor,
       favorite: initial?.favorite ?? false,
       sharedWithHousehold: shared,
       logo,
@@ -440,6 +438,7 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
                 variant="ghost"
                 onClick={() => {
                   setLogo({ file: null, preview: null, changed: true });
+                  setLogoColors([]);
                   setSelectedCandidate(null);
                 }}
               >
@@ -508,15 +507,45 @@ export function CardForm({ initial, canShare, submitLabel, submitting, startWith
 
         <div className="space-y-2">
           <Label>Colour</Label>
-          <div className="flex flex-wrap gap-2">
-            {swatches.map((c, i) => renderSwatch(c, i < brandColors.length))}
-            {swatches.length > 0 && <span className="mx-1 w-px self-stretch bg-border" aria-hidden />}
-            {presetSwatches.map((c) => renderSwatch(c, false))}
-            <ColorPicker
-              value={color}
-              onChange={pickColor}
-              active={![...swatches, ...presetSwatches].includes(color)}
-            />
+          <div role="radiogroup" aria-label="Card colour" className="-mx-1 flex gap-2.5 overflow-x-auto px-1 py-1">
+            {brand.map((c) => renderSwatch(c))}
+            {brand.length > 0 && <span className="mx-0.5 w-px shrink-0 self-stretch bg-border" aria-hidden />}
+            {suggested.map((c) => renderSwatch(c))}
+            <ColorPicker value={color} onChange={pickColor} active={!swatches.includes(color)} className="size-11 shrink-0 rounded-full" />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {brand.length ? "The logo's colours first, then suggestions. The last swatch picks any colour." : "Add a logo to get its colours here. The last swatch picks any colour."}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Text colour</Label>
+          <div role="radiogroup" aria-label="Text colour" className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["dark", "Black", "#0a0a0a"],
+                ["light", "White", "#ffffff"],
+              ] as const
+            ).map(([value, label, ink]) => {
+              // Not chosen yet: the one that reads best on the colour is shown selected (and follows the colour).
+              const on = textColor === value || (textColor === "auto" && cardForeground(effectiveColor) === ink);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setTextColor(value)}
+                  className={cn(
+                    "flex h-12 items-center justify-center gap-1.5 rounded-xl border text-sm font-bold transition active:scale-[0.98]",
+                    on && "border-2 border-foreground",
+                  )}
+                  style={{ backgroundColor: effectiveColor, color: ink }}
+                >
+                  <span className="text-lg font-black">Aa</span> {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 

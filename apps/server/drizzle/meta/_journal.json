@@ -43,6 +43,13 @@
       "when": 1797468549204,
       "tag": "0005_card_archives",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797648336860,
+      "tag": "0006_card_colors",
+      "breakpoints": true
     }
   ]
 }

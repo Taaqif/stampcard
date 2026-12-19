@@ -1,4 +1,4 @@
-import { BARCODE_2D, formatCardNumber, readableOn, RECT_RADIUS, RECT_RATIO, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
+import { cardForeground, BARCODE_2D, formatCardNumber, RECT_RADIUS, RECT_RATIO, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
 import { FlexWidget, ImageWidget, ListWidget, OverlapWidget, SvgWidget, TextWidget } from "react-native-android-widget";
 import type { ColorProp, HexColor } from "react-native-android-widget/lib/typescript/widgets/utils/style.props";
 import { renderBarcode } from "@/lib/barcode";
@@ -157,7 +157,7 @@ type Palette = {
 function palette(s: WidgetStyle, shown: LocalCard | null, dark: boolean): Palette {
   const mode = s.background === "card" && !shown ? (dark ? "dark" : "light") : s.background;
   if (mode === "card" && shown) {
-    const fg = readableOn(shown.color);
+    const fg = cardForeground(shown.color, shown.textColor);
     // On its own colour the shown card can't be filled with it: invert instead.
     return {
       bg: shown.color,
@@ -260,7 +260,7 @@ function Logo({ card, size, s, pill }: { card: LocalCard; size: number; s: Widge
         style={{
           fontSize: size * 0.46,
           fontFamily: F.black,
-          color: hex(readableOn(card.color)),
+          color: hex(cardForeground(card.color, card.textColor)),
         }}
       />
     </FlexWidget>
@@ -453,7 +453,7 @@ function CodePanel({
 function Row({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Palette; s: WidgetStyle; width: number }) {
   const fill = on && s.selected === "fill";
   const bg = fill ? hex(p.on ?? card.color) : p.row;
-  const fg = fill ? (p.onFg ?? readableOn(card.color)) : p.rowFg;
+  const fg = fill ? (p.onFg ?? cardForeground(card.color, card.textColor)) : p.rowFg;
   const radius = Math.min(s.rowRadius, s.rowHeight / 2);
   const box = {
     width,
@@ -508,7 +508,7 @@ function Tile({ card, on, p, s, width }: { card: LocalCard; on: boolean; p: Pale
   const ring = on ? { borderWidth: RING, borderColor: hex(p.fg) } : {};
   const inset = Math.max(s.wordmarkInset, Math.ceil(RING) + 2);
   const size = s.rowHeight - inset * 2;
-  const fg = readableOn(card.color);
+  const fg = cardForeground(card.color, card.textColor);
   return (
     <FlexWidget
       clickAction={SELECT}
@@ -791,7 +791,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
               ...(head ? { paddingTop: 0 } : {}),
             }}
           >
-            {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={width - fw * 2} />}
+            {head > 0 && <Header card={shown} fg={cardForeground(shown.color, shown.textColor)} s={s} width={width - fw * 2} />}
             <CodePanel card={shown} width={width - fw * 2} height={panelH} s={s} radius={panel} stamp={!head} />
           </FlexWidget>
           {list && (
@@ -823,7 +823,7 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
         padding: fw,
       }}
     >
-      {head > 0 && <Header card={shown} fg={readableOn(shown.color)} s={s} width={inner - fw * 2} />}
+      {head > 0 && <Header card={shown} fg={cardForeground(shown.color, shown.textColor)} s={s} width={inner - fw * 2} />}
       {/* Same curve as the frame, a frame-width in. */}
       <CodePanel card={shown} width={inner - fw * 2} height={panelH} s={s} radius={Math.max(0, s.panelRadius - fw)} stamp={!head} />
     </FlexWidget>

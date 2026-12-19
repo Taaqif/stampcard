@@ -1,4 +1,4 @@
-import { type LogoShape, RECT_RADIUS, RECT_RATIO, readableOn, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
+import { cardForeground, type LogoShape, RECT_RADIUS, RECT_RATIO, resolveLogoShape, SQUARE_RADIUS } from "@stampcard/shared";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
@@ -24,7 +24,7 @@ export function CardLogo({
   onRatio,
   rectHeight,
 }: {
-  card: Pick<LocalCard, "name" | "color" | "logoUri"> & { logoShape?: LogoShape };
+  card: Pick<LocalCard, "name" | "color" | "logoUri" | "textColor"> & { logoShape?: LogoShape };
   size?: number;
   /** Height of a rectangle logo when it should be smaller than `size` (list rows: same width slot for every shape). */
   rectHeight?: number;
@@ -33,7 +33,7 @@ export function CardLogo({
   /** Told the logo's width ÷ height once it's known. */
   onRatio?: (ratio: number) => void;
 }) {
-  const fg = readableOn(card.color);
+  const fg = cardForeground(card.color, card.textColor);
   /**
    * The file that failed to draw. Tied to the file, not the component: a new logo (a new file name) is tried straight
    * away, and an error the old image reports late can't hide it.

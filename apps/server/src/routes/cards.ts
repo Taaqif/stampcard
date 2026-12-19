@@ -1,4 +1,4 @@
-import { cardInput, cardPatch, LOGO_SHAPES, syncRequest, type Card, type SyncResponse } from "@stampcard/shared";
+import { cardInput, cardPatch, LOGO_SHAPES, syncRequest, TEXT_COLORS, type Card, type SyncResponse, type TextColor } from "@stampcard/shared";
 import { and, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { Hono } from "hono";
@@ -38,6 +38,8 @@ const cardSelect = (userId: string) => ({
     expiresOn: cards.expiresOn,
     fields: cards.fields,
     logoShape: cards.logoShape,
+    logoColors: cards.logoColors,
+    textColor: cards.textColor,
     sharedWithHousehold: cards.sharedWithHousehold,
     hasLogo: sql<boolean>`${cards.logo} is not null`,
     lastUsedAt: cards.lastUsedAt,
@@ -75,6 +77,8 @@ function toCard(r: Row, userId: string): Card {
     expiresOn: r.card.expiresOn,
     fields: r.card.fields,
     logoShape: (LOGO_SHAPES as readonly string[]).includes(r.card.logoShape) ? (r.card.logoShape as Card["logoShape"]) : "auto",
+    logoColors: r.card.logoColors,
+    textColor: (TEXT_COLORS as readonly string[]).includes(r.card.textColor) ? (r.card.textColor as TextColor) : "auto",
     favorite: r.favorite,
     archived: r.archived,
     sharedWithHousehold: r.card.sharedWithHousehold,

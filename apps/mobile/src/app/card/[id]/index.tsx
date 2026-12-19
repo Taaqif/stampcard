@@ -1,4 +1,4 @@
-import { BARCODE_LABELS, formatCardNumber, readableOn, RECT_RATIO, resolveLogoShape } from "@stampcard/shared";
+import { cardForeground, BARCODE_LABELS, formatCardNumber, RECT_RATIO, resolveLogoShape } from "@stampcard/shared";
 import * as Brightness from "expo-brightness";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -335,7 +335,7 @@ export default function CardScreen() {
     );
   }
 
-  const fg = readableOn(card.color);
+  const fg = cardForeground(card.color, card.textColor);
   const pretty = formatCardNumber(card.number, card.barcodeFormat);
   const copy = async () => {
     await Clipboard.setStringAsync(card.number);

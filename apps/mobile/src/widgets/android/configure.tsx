@@ -1,4 +1,4 @@
-import { readableOn } from "@stampcard/shared";
+import { cardForeground } from "@stampcard/shared";
 import { useState } from "react";
 import { FlatList, Pressable, ScrollView, Switch, useColorScheme, View } from "react-native";
 import type { WidgetConfigurationScreenProps } from "react-native-android-widget";
@@ -123,7 +123,7 @@ function Picker({ widgetInfo, renderWidget, setResult }: WidgetConfigurationScre
             })}
           >
             <CardLogo card={item} size={40} />
-            <T weight="extrabold" size={18} tight color={readableOn(item.color)} numberOfLines={1} style={{ flex: 1 }}>
+            <T weight="extrabold" size={18} tight color={cardForeground(item.color, item.textColor)} numberOfLines={1} style={{ flex: 1 }}>
               {item.name}
             </T>
           </Pressable>

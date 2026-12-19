@@ -3,7 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, getToken, normalizeServerUrl, setToken } from "./api";
-import { type CardRow, deleteLogoFile, logoDir, notifyCardsChanged } from "./cards";
+import { type CardRow, deleteLogoFile, logoDir, notifyCardsChanged, parseColors } from "./cards";
 import { db, kvGet, kvSet, migrate } from "./db";
 import { shrinkLogo, sniff } from "./logo-lookup";
 import { can, getSettings, updateServer, updateSettings } from "./settings";
@@ -36,6 +36,7 @@ const OWNER_FIELDS = [
   ["website", "website"],
   ["expiresOn", "expires_on"],
   ["logoShape", "logo_shape"],
+  ["textColor", "text_color"],
 ] as const;
 
 function toChange(r: CardRow): SyncChange {
@@ -49,6 +50,7 @@ function toChange(r: CardRow): SyncChange {
   if (r.dirty && r.is_owner) {
     for (const [k, col] of OWNER_FIELDS) (change as Record<string, unknown>)[k] = r[col];
     change.fields = JSON.parse(r.fields);
+    change.logoColors = parseColors(r.logo_colors);
     change.sharedWithHousehold = r.shared_with_household === 1;
   }
   return change;
@@ -189,12 +191,13 @@ function applyServerCard(c: Card) {
     db.runSync(
       `INSERT INTO cards (id, owner_id, owner_name, is_owner, name, number, barcode_format, color, notes, website,
          expires_on, fields, favorite, archived, shared_with_household, has_logo, last_used_at, created_at, updated_at,
-         logo_shape, dirty, fav_dirty, logo_dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
+         logo_shape, logo_colors, text_color, dirty, fav_dirty, logo_dirty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`,
       [
         c.id, c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes,
         c.website, c.expiresOn, JSON.stringify(c.fields), c.favorite ? 1 : 0, c.archived ? 1 : 0, c.sharedWithHousehold ? 1 : 0,
-        c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt, c.logoShape ?? "auto",
+        c.hasLogo ? 1 : 0, lastUsed, c.createdAt, c.updatedAt, c.logoShape ?? "auto", JSON.stringify(c.logoColors ?? []),
+        c.textColor ?? "auto",
       ],
     );
     return;
@@ -207,11 +210,14 @@ function applyServerCard(c: Card) {
     db.runSync(
       `UPDATE cards SET owner_id = ?, owner_name = ?, is_owner = ?, name = ?, number = ?, barcode_format = ?, color = ?,
          notes = ?, website = ?, expires_on = ?, fields = ?, shared_with_household = ?, has_logo = ?, last_used_at = ?,
-         created_at = ?, updated_at = ?, logo_shape = ?, dirty = 0 WHERE id = ?`,
+         created_at = ?, updated_at = ?, logo_shape = ?, logo_colors = COALESCE(?, logo_colors),
+         text_color = COALESCE(?, text_color), dirty = 0 WHERE id = ?`,
       [
         c.ownerId, c.ownerName, c.isOwner ? 1 : 0, c.name, c.number, c.barcodeFormat, c.color, c.notes, c.website,
         c.expiresOn, JSON.stringify(c.fields), c.sharedWithHousehold ? 1 : 0, c.hasLogo ? 1 : 0, lastUsed,
-        c.createdAt, c.updatedAt, c.logoShape ?? "auto", c.id,
+        c.createdAt, c.updatedAt, c.logoShape ?? "auto",
+        // Servers without card colours don't send them: keep the phone's own.
+        c.logoColors ? JSON.stringify(c.logoColors) : null, c.textColor ?? null, c.id,
       ],
     );
   }

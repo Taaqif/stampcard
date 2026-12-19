@@ -7,11 +7,12 @@ import {
   FIELD_PRESETS,
   colorFor,
   formatDay,
-  isUsableCardColor,
-  similarColor,
   guessBarcodeFormat,
   parseDate,
-  readableOn,
+  cardForeground,
+  mergeColors,
+  similarColor,
+  type TextColor,
   toIsoDate,
   type BarcodeFormat,
   type CardField,
@@ -26,13 +27,13 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Archive, CalendarClock, Check, ChevronDown, Crop, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
+import { Archive, CalendarClock, Check, ChevronDown, Crop, Pipette, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type LogoCandidate, logoFromUrl, lookupLogos, shrinkLogo } from "@/lib/logo-lookup";
-import { dominantColor } from "@/lib/logo-color";
+import { logoColors as readLogoColors } from "@/lib/logo-color";
 import { fieldIcon } from "@/lib/field-icons";
 import { takeScan } from "@/lib/scan";
 import { FONT, RADIUS, useTheme } from "@/lib/theme";
@@ -79,7 +80,11 @@ export function CardForm({
   colorSourceRef.current = colorSource;
   const [hexText, setHexText] = useState(initial?.color ?? "");
   /** Colours found on the merchant's website, offered as extra swatches. */
-  const [brandColors, setBrandColors] = useState<string[]>([]);
+  const [logoColors, setLogoColors] = useState<string[]>(initial?.logoColors ?? []);
+  /** Text on the card: auto (black or white for contrast), or the user's pick. */
+  const [textColor, setTextColor] = useState<TextColor>(initial?.textColor ?? "auto");
+  /** The custom colour field, open after tapping the last swatch (or when the colour is a custom one). */
+  const [customOpen, setCustomOpen] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<LogoCandidate[]>([]);
@@ -114,7 +119,14 @@ export function CardForm({
 
   const effectiveFormat: BarcodeFormat | null = format === "auto" ? (number.trim() ? guessBarcodeFormat(number) : "CODE_128") : format;
   const cardColor = color || "#171717";
-  const fg = readableOn(cardColor);
+  const fg = cardForeground(cardColor, textColor);
+  /** One row of colours: the logo's, or (no logo) the presets. */
+  const brand = logoColors.slice(0, 5);
+  /** Up to 5 suggested colours, none a near-copy of the logo's. */
+  const suggested = CARD_COLORS.filter((c) => !brand.some((b) => similarColor(b, c))).slice(0, 5);
+  const swatches = [...brand, ...suggested];
+  /** The card's colour isn't one of the swatches: it was picked by hand. */
+  const custom = !!color && !swatches.includes(color.toLowerCase());
   // Same layout as the card: actions pinned at the top, the coloured preview held nearly still under them, and the
   // form coming up over it as a sheet that tucks in under the bar.
   const scrollY = useSharedValue(0);
@@ -179,15 +191,14 @@ export function CardForm({
     } else setHexText(color);
   };
 
-  /** Offer brand colours (site theme colour first, then the logo's own) and apply the best if the colour wasn't chosen by hand. */
-  const suggestColors = (found: (string | null | undefined)[]) => {
-    const usable = found.filter((c): c is string => !!c && isUsableCardColor(c)).map((c) => c.toLowerCase());
+  /**
+   * A new logo's colours (the site's theme colour first, then the logo's own) become the card's colour choices,
+   * saved with the card; the first is applied if the colour wasn't chosen by hand.
+   */
+  const suggestColors = (themeColor: string | null | undefined, palette: string[]) => {
+    const usable = mergeColors(5, [themeColor], palette);
+    setLogoColors(usable);
     if (!usable.length) return;
-    setBrandColors((prev) => {
-      const next = [...prev];
-      for (const c of usable) if (!next.some((p) => similarColor(p, c))) next.push(c);
-      return next;
-    });
     if (colorSourceRef.current === "default" || colorSourceRef.current === "auto") {
       setColor(usable[0]!);
       setHexText(usable[0]!);
@@ -195,13 +206,24 @@ export function CardForm({
     }
   };
 
+  // A card saved before logo colours were kept: read them from its logo once (saved with the card if it's saved).
+  useEffect(() => {
+    if (!initial?.logo?.uri || (initial.logoColors?.length ?? 0) > 0) return;
+    let live = true;
+    void readLogoColors(initial.logo.uri).then((c) => live && setLogoColors(mergeColors(5, c)));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** Every logo change (found on the website, a link, a photo, a candidate): set it and pick up its colour. */
   const applyLogo = async (uri: string, themeColor?: string | null) => {
     setLogo({ uri });
     // A new logo gets a fresh best guess (any shape picked for the old one may not suit it).
     setLogoShape("auto");
     setLogoRatio(knownLogoRatio(uri));
-    suggestColors([themeColor, await dominantColor(uri)]);
+    suggestColors(themeColor, await readLogoColors(uri));
   };
 
   /** Read the merchant's website for logos (and its brand colour). Quiet = the automatic try on blur. */
@@ -248,6 +270,8 @@ export function CardForm({
       expiresOn,
       fields: fields.filter((f) => f.label.trim()).map((f) => ({ ...f, label: f.label.trim(), value: f.value.trim() })),
       logoShape,
+      logoColors,
+      textColor,
       favorite,
       sharedWithHousehold: initial?.sharedWithHousehold ?? false,
       logo,
@@ -272,7 +296,7 @@ export function CardForm({
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <Pressable onPress={() => void pickLogo()} accessibilityLabel="Choose a logo">
-              <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null, logoShape }} size={64} onRatio={setLogoRatio} />
+              <CardLogo card={{ name: name || "?", color: cardColor, textColor, logoUri: logo?.uri ?? null, logoShape }} size={64} onRatio={setLogoRatio} />
               <View style={{ position: "absolute", right: -4, bottom: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" }}>
                 <ImagePlus size={14} color="#171717" />
               </View>
@@ -406,7 +430,7 @@ export function CardForm({
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <Button title={logo ? "Replace" : "Upload"} icon={ImagePlus} variant="outline" onPress={() => void pickLogo()} style={{ flex: 1 }} />
                 {logo && <Button title="Crop" icon={Crop} variant="outline" onPress={() => setCropping(logo.uri)} style={{ flex: 1 }} />}
-                {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => setLogo(null)} style={{ flex: 1 }} />}
+                {logo && <Button title="Remove" icon={Trash2} variant="ghost" onPress={() => (setLogo(null), setLogoColors([]))} style={{ flex: 1 }} />}
               </View>
               <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
                 <View style={{ flex: 1 }}>
@@ -460,7 +484,7 @@ export function CardForm({
                         }}
                       >
                         <View style={{ height: 56, width: "100%", alignItems: "center", justifyContent: "center", backgroundColor: cardColor, borderRadius: 12, marginHorizontal: 10, maxWidth: "86%" }}>
-                          <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo.uri }} shape={sh} size={38} />
+                          <CardLogo card={{ name: name || "?", color: cardColor, textColor, logoUri: logo.uri }} shape={sh} size={38} />
                         </View>
                         <T weight="bold" size={13}>
                           {LOGO_SHAPE_LABELS[sh]}
@@ -479,35 +503,108 @@ export function CardForm({
               </Field>
             )}
 
-            <Field label="Colour">
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                {[...brandColors, ...CARD_COLORS.filter((c) => !brandColors.includes(c))].map((c) => (
+            <Field label="Colour" hint={brand.length ? "The logo's colours first, then suggestions. The last swatch picks any colour." : "Add a logo to get its colours here. The last swatch picks any colour."}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingVertical: 2 }}>
+                {swatches.map((c, i) => (
                   <Pressable
                     key={c}
-                    onPress={() => pickColor(c)}
-                    accessibilityLabel={brandColors.includes(c) ? `Brand colour ${c}` : `Colour ${c}`}
-                    style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border }}
+                    onPress={() => (pickColor(c), setCustomOpen(false))}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: color.toLowerCase() === c }}
+                    accessibilityLabel={`Colour ${c}`}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      // A little gap between the logo's colours and the suggestions.
+                      marginLeft: i > 0 && i === brand.length ? 10 : 0,
+                      backgroundColor: c,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderWidth: color.toLowerCase() === c ? 3 : 1,
+                      borderColor: color.toLowerCase() === c ? t.text : t.border,
+                    }}
                   >
-                    {color.toLowerCase() === c && <Check size={18} color={readableOn(c)} strokeWidth={3} />}
-                    {brandColors.includes(c) && (
-                      <View style={{ position: "absolute", top: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }}>
-                        <Sparkles size={11} color={t.text} strokeWidth={2.5} />
-                      </View>
-                    )}
+                    {color.toLowerCase() === c && <Check size={18} color={cardForeground(c, textColor)} strokeWidth={3} />}
                   </Pressable>
                 ))}
+                {/* Any colour: shows the custom one when that's what the card has. */}
+                <Pressable
+                  onPress={() => setCustomOpen((o) => !o)}
+                  accessibilityLabel="Custom colour"
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: custom ? color : t.surface,
+                    borderWidth: custom || customOpen ? 3 : 1,
+                    borderColor: custom || customOpen ? t.text : t.border,
+                    borderStyle: custom ? "solid" : "dashed",
+                  }}
+                >
+                  <Pipette size={18} color={custom ? cardForeground(color, textColor) : t.text} />
+                </Pressable>
+              </ScrollView>
+              {(customOpen || custom) && (
+                <Input
+                  value={hexText}
+                  onChangeText={setHexText}
+                  onEndEditing={applyHex}
+                  returnKeyType="done"
+                  placeholder="Any colour, e.g. #3949ab"
+                  mono
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={7}
+                />
+              )}
+            </Field>
+
+            <Field label="Text colour">
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {(
+                  [
+                    ["dark", "Black", "#0a0a0a"],
+                    ["light", "White", "#ffffff"],
+                  ] as const
+                ).map(([value, label, ink]) => {
+                  // Not chosen yet: the one that reads best on the colour is shown selected (and follows the colour).
+                  const on = textColor === value || (textColor === "auto" && cardForeground(cardColor) === ink);
+                  return (
+                    <Pressable
+                      key={value}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setTextColor(value);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`${label} text`}
+                      style={{
+                        flex: 1,
+                        height: 52,
+                        borderRadius: RADIUS.field,
+                        backgroundColor: cardColor,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        borderWidth: on ? 3 : 1,
+                        borderColor: on ? t.text : t.border,
+                      }}
+                    >
+                      <T weight="black" size={18} color={ink}>
+                        Aa
+                      </T>
+                      <T weight="bold" size={13} color={ink}>
+                        {label}
+                      </T>
+                    </Pressable>
+                  );
+                })}
               </View>
-              <Input
-                value={hexText}
-                onChangeText={setHexText}
-                onEndEditing={applyHex}
-                returnKeyType="done"
-                placeholder="Custom colour, e.g. #3949ab"
-                mono
-                autoCapitalize="none"
-                autoCorrect={false}
-                maxLength={7}
-              />
             </Field>
 
             <Field label="Expiry date">
@@ -627,7 +724,7 @@ export function CardForm({
         align="start"
         icon={
           <BarLogo y={scrollY} to={collapse} width={barLogoW} height={30}>
-            <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null, logoShape }} size={30} />
+            <CardLogo card={{ name: name || "?", color: cardColor, textColor, logoUri: logo?.uri ?? null, logoShape }} size={30} />
           </BarLogo>
         }
         left={<CircleButton icon={X} color={fg} label="Cancel" onPress={() => router.back()} />}

@@ -41,6 +41,9 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE cards ADD COLUMN logo_shape TEXT NOT NULL DEFAULT 'auto';`,
   // Archived (put away, not deleted). Per user on the server; sent with the favourite (fav_dirty covers both).
   `ALTER TABLE cards ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
+  // Colours from the logo (JSON array of #rrggbb), offered as the card's colours; text colour: auto | light | dark.
+  `ALTER TABLE cards ADD COLUMN logo_colors TEXT NOT NULL DEFAULT '[]';
+   ALTER TABLE cards ADD COLUMN text_color TEXT NOT NULL DEFAULT 'auto';`,
 ];
 
 let migrated = false;
