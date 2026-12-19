@@ -32,7 +32,7 @@ import { canEditCard, markUsed, setArchived, toggleFavorite, useCard } from "@/l
 import { useSharingAvailable } from "@/lib/sharing";
 import { can } from "@/lib/settings";
 import { RADIUS } from "@/lib/theme";
-import { measure, peekOrigin, type Rect, remeasureTile, type ViewRef } from "@/lib/transition";
+import { measure, peekOrigin, type Rect, remeasureTile, setOpenCard, type ViewRef } from "@/lib/transition";
 
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 const OPEN_MS = 280;
@@ -175,8 +175,10 @@ export default function CardScreen() {
       // there, at that moment, is what Android was crashing on. Nothing touches this screen after it has gone.
       setTimeout(() => {
         if (!mounted.current || !navigation.isFocused()) return;
-        // Shrunk back onto its tile (and faded into it): drop this copy now, rather than when the screen is finally
-        // removed, which on Android can lag and left the copy standing in for the tile.
+        // Shrunk back onto its tile: show the real tile (its number, barcode and chips ease in) and drop this copy now,
+        // rather than when the screen is finally removed, which on Android can lag and left the copy (logo and name
+        // only) standing in for the tile.
+        setOpenCard(null);
         setGone(true);
         leave();
       }, CLOSE_MS + 16);
@@ -251,10 +253,12 @@ export default function CardScreen() {
   // ---- animated pieces ----
   const box = origin?.box ?? { x: 0, y: H, width: W, height: H };
   const corners = origin?.radius ?? { tl: 0, tr: 0, bl: 0, br: 0 };
-  // The tile stays in the wallet underneath, as it is. Grown from a tile, the whole copy cross-fades with it over the
-  // first and last stretch of the morph (like the web's view transition), so the tile's number, barcode and chips
-  // fade out as the card leaves it and back in as it lands, instead of vanishing and popping back.
-  const fade = useAnimatedStyle(() => ({ opacity: hasOrigin ? interpolate(p.value, [0, 0.2], [0, 1], "clamp") : 1 }));
+  // Hide the wallet tile underneath while this copy of it is on screen.
+  useEffect(() => {
+    if (!hasOrigin) return;
+    setOpenCard(id);
+    return () => setOpenCard(null);
+  }, [id, hasOrigin]);
   const surface = useAnimatedStyle(() => ({
     left: interpolate(p.value, [0, 1], [box.x, 0]),
     top: interpolate(p.value, [0, 1], [box.y, 0]),
@@ -343,7 +347,7 @@ export default function CardScreen() {
   const codeWidth = Math.min(W - 40, 520);
 
   return (
-    <Animated.View style={[{ flex: 1 }, gone ? { opacity: 0 } : fade]} pointerEvents={leaving ? "none" : "auto"}>
+    <View style={{ flex: 1, opacity: gone ? 0 : 1 }} pointerEvents={leaving ? "none" : "auto"}>
       <StatusBar style={fg === "#ffffff" ? "light" : "dark"} />
       {/* The coloured box that grows out of the wallet tile. */}
       <Animated.View style={[{ position: "absolute", backgroundColor: card.color, overflow: "hidden" }, surface]} />
@@ -517,7 +521,7 @@ export default function CardScreen() {
           </View>
         }
       />
-    </Animated.View>
+    </View>
   );
 }
 

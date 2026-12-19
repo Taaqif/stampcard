@@ -3,12 +3,12 @@ import { router } from "expo-router";
 import { CalendarClock, Users } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef } from "react";
 import { View, type ViewStyle } from "react-native";
-import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { Easing, interpolate, type SharedValue, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import Sortable from "react-native-sortables";
 import type { LocalCard } from "@/lib/cards";
 import { fieldIcon } from "@/lib/field-icons";
 import { RADIUS, useTheme } from "@/lib/theme";
-import { type Corners, measure, type Origin, registerTile, setOrigin, unscale, type ViewRef } from "@/lib/transition";
+import { type Corners, measure, type Origin, registerTile, setOrigin, unscale, useOpenCard, type ViewRef } from "@/lib/transition";
 import { Barcode } from "./barcode";
 import { hexA, PressScale } from "./buttons";
 import { CardLogo } from "./card-logo";
@@ -29,6 +29,26 @@ function subtitle(card: LocalCard) {
   if (expiry && expiry.state !== "ok") return { icon: CalendarClock, text: expiry.label };
   if (!card.isOwner) return { icon: Users, text: card.ownerName };
   return null;
+}
+
+/**
+ * The tile's extras (sub line, chips, number, barcode) aren't part of the card that flies back; when it lands
+ * they ease in, one after another, instead of popping up. Returns three staggered styles (first, second, third).
+ */
+function useReveal(hidden: boolean) {
+  const p = useSharedValue(1);
+  const was = useRef(hidden);
+  useEffect(() => {
+    if (hidden) p.value = 0;
+    else if (was.current) p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
+    was.current = hidden;
+  }, [hidden, p]);
+  const step = (i: number) => () => {
+    "worklet";
+    const t = interpolate(p.value, [i * 0.15, i * 0.15 + 0.7], [0, 1], "clamp");
+    return { opacity: t, transform: [{ translateY: (1 - t) * 6 }] };
+  };
+  return [useAnimatedStyle(step(0)), useAnimatedStyle(step(1)), useAnimatedStyle(step(2))] as const;
 }
 
 /**
@@ -96,6 +116,9 @@ export function CardTile({
   const corners: Corners =
     layout === "list" ? { tl: first ? R : 0, tr: first ? R : 0, bl: last ? R : 0, br: last ? R : 0 } : { tl: R, tr: R, bl: R, br: R };
   const { box, logo, name, scale, open } = useOpen(card, corners, ring, layout === "list" ? 18 : z.name);
+  // While this card is open its copy is on top; hide the tile so its ring/shadow can't peek out around it.
+  const hidden = useOpenCard() === card.id;
+  const [r0, r1, r2] = useReveal(hidden);
   const sub = subtitle(card);
 
   if (layout === "list") {
@@ -114,6 +137,7 @@ export function CardTile({
           borderBottomRightRadius: last ? 28 : 0,
           borderBottomWidth: last ? 0 : t.scheme === "dark" ? 1 : 0,
           borderColor: "rgba(255,255,255,0.06)",
+          opacity: hidden ? 0 : 1,
         }}
       >
         <View ref={box} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 12, paddingRight: 20, paddingVertical: 16 }}>
@@ -130,9 +154,13 @@ export function CardTile({
                 {card.name}
               </T>
             </View>
-            <SubLine sub={sub} fg={fg} fallback={maskNumber(card.number)} />
+            <Animated.View style={r0}>
+              <SubLine sub={sub} fg={fg} fallback={maskNumber(card.number)} />
+            </Animated.View>
           </View>
-          <RowDetail card={card} fg={fg} />
+          <Animated.View style={[{ flexShrink: 0 }, r1]}>
+            <RowDetail card={card} fg={fg} />
+          </Animated.View>
         </View>
       </PressScale>
     );
@@ -150,7 +178,8 @@ export function CardTile({
     shadowOpacity: 0.12,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    elevation: hidden ? 0 : 3,
+    opacity: hidden ? 0 : 1,
   };
 
   if (layout === "card") {
@@ -171,11 +200,15 @@ export function CardTile({
                   {card.name}
                 </T>
               </View>
-              {!card.isOwner && <SubLine sub={{ icon: Users, text: card.ownerName }} fg={fg} />}
+              {!card.isOwner && (
+                <Animated.View style={r0}>
+                  <SubLine sub={{ icon: Users, text: card.ownerName }} fg={fg} />
+                </Animated.View>
+              )}
             </View>
           </View>
           {(chips.length > 0 || alert) && (
-            <View style={{ flexDirection: "row", gap: 6, overflow: "hidden" }}>
+            <Animated.View style={[{ flexDirection: "row", gap: 6, overflow: "hidden" }, r1]}>
               {alert && (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.25)", borderRadius: 99, paddingHorizontal: compact ? 8 : 10, paddingVertical: 3 }}>
                   <CalendarClock size={12} color="#fff" strokeWidth={2.5} />
@@ -205,9 +238,9 @@ export function CardTile({
                   </View>
                 );
               })}
-            </View>
+            </Animated.View>
           )}
-          <View style={{ marginTop: "auto", flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: compact ? 8 : 16 }}>
+          <Animated.View style={[{ marginTop: "auto", flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: compact ? 8 : 16 }, r2]}>
             <T weight="monoBold" size={compact ? 11 : 12} color={fg} style={{ opacity: 0.8, letterSpacing: compact ? 0.5 : 1 }} numberOfLines={1}>
               {maskNumber(card.number)}
             </T>
@@ -220,7 +253,7 @@ export function CardTile({
                 )}
               </View>
             )}
-          </View>
+          </Animated.View>
         </View>
       </PressScale>
     );
@@ -239,7 +272,9 @@ export function CardTile({
               {card.name}
             </T>
           </View>
-          <SubLine sub={sub} fg={fg} center />
+          <Animated.View style={r0}>
+            <SubLine sub={sub} fg={fg} center />
+          </Animated.View>
         </View>
       </View>
     </PressScale>
