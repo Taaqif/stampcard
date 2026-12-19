@@ -1,4 +1,4 @@
-import { adminUserCreate, adminUserPatch, householdInput, type Household } from "@stampcard/shared";
+import { adminUserCreate, adminUserPatch, type AdminHousehold } from "@stampcard/shared";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -8,18 +8,27 @@ import { updateStatus } from "../lib/update-check";
 import { db, schema } from "../db";
 import { env } from "../env";
 import { toUser } from "../lib/serialize";
+import { deleteHousehold } from "./households";
 
-const { users, households, cards, sessions } = schema;
+const { users, households, cards, sessions, householdMembers, cardHouseholds } = schema;
 
-async function listHouseholds(): Promise<Household[]> {
+/** Every household, to look over and remove (members run their own: names, people, roles). */
+async function listHouseholds(): Promise<AdminHousehold[]> {
   const hs = await db.select().from(households).orderBy(households.name);
   const members = await db
-    .select({ id: users.id, name: users.name, email: users.email, householdId: users.householdId })
-    .from(users);
+    .select({ householdId: householdMembers.householdId, id: users.id, name: users.name, email: users.email, role: householdMembers.role })
+    .from(householdMembers)
+    .innerJoin(users, eq(users.id, householdMembers.userId));
+  const counts = await db
+    .select({ householdId: cardHouseholds.householdId, n: count() })
+    .from(cardHouseholds)
+    .groupBy(cardHouseholds.householdId);
+  const byId = new Map(counts.map((r) => [r.householdId, r.n]));
   return hs.map((h) => ({
     id: h.id,
     name: h.name,
     members: members.filter((m) => m.householdId === h.id).map(({ householdId: _, ...m }) => m),
+    cardCount: byId.get(h.id) ?? 0,
   }));
 }
 
@@ -83,21 +92,8 @@ export const adminRoutes = new Hono<AppEnv>()
 
   .get("/households", async (c) => c.json({ households: await listHouseholds() }))
 
-  .post("/households", async (c) => {
-    const { name } = householdInput.parse(await c.req.json());
-    const [h] = await db.insert(households).values({ name }).returning();
-    return c.json({ household: { ...h!, members: [] } }, 201);
-  })
-
-  .patch("/households/:id", async (c) => {
-    const { name } = householdInput.parse(await c.req.json());
-    const [h] = await db.update(households).set({ name }).where(eq(households.id, c.req.param("id"))).returning();
-    if (!h) throw new HTTPException(404, { message: "Household not found" });
-    return c.json({ ok: true });
-  })
-
   .delete("/households/:id", async (c) => {
-    await db.delete(households).where(eq(households.id, c.req.param("id")));
+    await deleteHousehold(c.req.param("id"));
     return c.json({ ok: true });
   })
 
@@ -122,6 +118,8 @@ export const adminRoutes = new Hono<AppEnv>()
         SESSION_TTL_DAYS: env.SESSION_TTL_DAYS,
         MAX_UPLOAD_MB: env.MAX_UPLOAD_MB,
         LOGO_LOOKUP_ENABLED: env.LOGO_LOOKUP_ENABLED,
+        PUBLIC_LINKS_ENABLED: env.PUBLIC_LINKS_ENABLED,
+        ENCRYPTION_KEY: env.ENCRYPTION_KEY ? "set" : "not set",
         UPDATE_CHECK_ENABLED: env.UPDATE_CHECK_ENABLED,
         AUTH_LOCAL_ENABLED: env.AUTH_LOCAL_ENABLED,
         AUTH_REGISTRATION_ENABLED: env.AUTH_REGISTRATION_ENABLED,
@@ -137,15 +135,3 @@ export const adminRoutes = new Hono<AppEnv>()
       },
     });
   });
-
-/** Non-admin view of the user's own household. */
-export const householdRoutes = new Hono<AppEnv>().use(requireAuth).get("/", async (c) => {
-  const user = c.get("user");
-  if (!user.householdId) return c.json({ household: null });
-  const [h] = await db.select().from(households).where(eq(households.id, user.householdId));
-  const members = await db
-    .select({ id: users.id, name: users.name, email: users.email })
-    .from(users)
-    .where(and(eq(users.householdId, user.householdId)));
-  return c.json({ household: h ? { id: h.id, name: h.name, members } : null });
-});

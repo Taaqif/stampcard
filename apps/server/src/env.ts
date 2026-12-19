@@ -22,6 +22,16 @@ const schema = z
     UPDATE_CHECK_ENABLED: bool(true),
     /** Let the server fetch a merchant's website to find its logo. Never reaches private/internal addresses. */
     LOGO_LOOKUP_ENABLED: bool(true),
+    PUBLIC_LINKS_ENABLED: bool(true),
+    /**
+     * Optional. Encrypts what the server keeps so it can show things again later (public link addresses). Unset:
+     * they're stored as they are. Changed or removed later: existing links still work, but can't be copied again.
+     */
+    ENCRYPTION_KEY: z
+      .string()
+      .optional()
+      .transform((v) => v || undefined)
+      .refine((v) => v === undefined || v.length >= 32, "ENCRYPTION_KEY must be at least 32 characters (try: openssl rand -hex 32)"),
 
     AUTH_LOCAL_ENABLED: bool(true),
     AUTH_REGISTRATION_ENABLED: bool(false),

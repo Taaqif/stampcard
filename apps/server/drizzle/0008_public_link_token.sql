@@ -1,0 +1,1 @@
+ALTER TABLE "card_links" ADD COLUMN "token" text;

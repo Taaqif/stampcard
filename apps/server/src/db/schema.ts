@@ -4,6 +4,7 @@ import {
   boolean,
   customType,
   date,
+  integer,
   index,
   jsonb,
   pgTable,
@@ -18,6 +19,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
+/** A group of people sharing cards. Anyone can create as many as they like; members are invited. */
 export const households = pgTable("households", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -32,7 +34,6 @@ export const users = pgTable(
     name: text("name").notNull(),
     passwordHash: text("password_hash"),
     role: text("role", { enum: ["admin", "user"] }).notNull().default("user"),
-    householdId: uuid("household_id").references(() => households.id, { onDelete: "set null" }),
     /** `${issuer}|${sub}` — stable OIDC identity */
     oidcSubject: text("oidc_subject"),
     /** UI preferences (wallet layout…); validated/defaulted by `userPreferences` on read. */
@@ -96,7 +97,6 @@ export const cards = pgTable(
     logoColors: jsonb("logo_colors").$type<string[]>().notNull().default([]),
     /** Text on the card: auto (black or white for contrast) | light | dark. */
     textColor: text("text_color").notNull().default("auto"),
-    sharedWithHousehold: boolean("shared_with_household").notNull().default(false),
     logo: bytea("logo"),
     logoMime: text("logo_mime"),
     lastUsedAt: ts("last_used_at"),
@@ -137,6 +137,127 @@ export const cardArchives = pgTable(
       .notNull()
       .references(() => cards.id, { onDelete: "cascade" }),
     createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.cardId] })],
+);
+
+/** Household roles: managers run the household (members, invitations, name) and edit its cards like contributors. */
+export const HOUSEHOLD_ROLES = ["manager", "contributor", "viewer"] as const;
+/** Roles for a card shared with one person. */
+export const SHARE_ROLES = ["contributor", "viewer"] as const;
+
+export const householdMembers = pgTable(
+  "household_members",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: HOUSEHOLD_ROLES }).notNull().default("viewer"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.userId] }), index("household_members_user_idx").on(t.userId)],
+);
+
+/** A card shared into a household: every member sees it (and contributors/managers can edit it). */
+export const cardHouseholds = pgTable(
+  "card_households",
+  {
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.householdId] }), index("card_households_household_idx").on(t.householdId)],
+);
+
+/** A card shared with one person (after they accepted the invitation). */
+export const cardShares = pgTable(
+  "card_shares",
+  {
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: SHARE_ROLES }).notNull().default("viewer"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.userId] }), index("card_shares_user_idx").on(t.userId)],
+);
+
+/**
+ * An invitation to a household or to one card, for an email address. It waits in that person's Invitations once
+ * they sign in with the address; the link (its token, stored hashed) lets whoever has it accept it instead.
+ */
+export const invites = pgTable(
+  "invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["household", "card"] }).notNull(),
+    householdId: uuid("household_id").references(() => households.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id").references(() => cards.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role", { enum: HOUSEHOLD_ROLES }).notNull(),
+    invitedBy: uuid("invited_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** sha256 of the link's token. */
+    tokenHash: text("token_hash").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    expiresAt: ts("expires_at").notNull(),
+  },
+  (t) => [uniqueIndex("invites_token_idx").on(t.tokenHash), index("invites_email_idx").on(sql`lower(${t.email})`)],
+);
+
+/** A timed public link to one card: anyone with it sees the card (read-only) until it expires or is revoked. */
+export const cardLinks = pgTable(
+  "card_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    /** sha256 of the link's token: what a visit is looked up by. */
+    tokenHash: text("token_hash").notNull(),
+    /**
+     * The token itself, so the owner can copy the link again later: encrypted when ENCRYPTION_KEY is set (lib/crypto).
+     * A link only shows the card (never secret details) and expires within 90 days, so without a key it's kept as is.
+     */
+    token: text("token"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Show the card's details and notes too (never secret ones). */
+    includeDetails: boolean("include_details").notNull().default(false),
+    views: integer("views").notNull().default(0),
+    lastViewedAt: ts("last_viewed_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    expiresAt: ts("expires_at").notNull(),
+  },
+  (t) => [uniqueIndex("card_links_token_idx").on(t.tokenHash), index("card_links_card_idx").on(t.cardId)],
+);
+
+/**
+ * Someone lost access to a card that isn't theirs (left a household, a share ended, the card left a household).
+ * A sync since then lists these as deleted on that person's devices, unless they can still see the card another way.
+ */
+export const accessRevocations = pgTable(
+  "access_revocations",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    at: ts("at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.cardId] })],
 );

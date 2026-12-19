@@ -6,24 +6,9 @@ import { HTTPException } from "hono/http-exception";
 import { requireAuth, type AppEnv, type UserRow } from "../auth/session";
 import { db, schema } from "../db";
 import { sniffImage } from "../lib/image";
+import { accessOf, canEdit, householdsOf, revokedSince, visibleTo } from "../lib/access";
 
-const { cards, users, cardFavorites, cardArchives } = schema;
-
-/** Cards the user can see: their own, plus household-shared cards from housemates. */
-function visibleTo(user: UserRow): SQL {
-  const own = eq(cards.ownerId, user.id);
-  if (!user.householdId) return own;
-  return or(
-    own,
-    and(
-      eq(cards.sharedWithHousehold, true),
-      inArray(
-        cards.ownerId,
-        db.select({ id: users.id }).from(users).where(eq(users.householdId, user.householdId)),
-      ),
-    ),
-  )!;
-}
+const { cards, users, cardFavorites, cardArchives, cardShares, cardLinks } = schema;
 
 const cardSelect = (userId: string) => ({
   card: {
@@ -40,7 +25,6 @@ const cardSelect = (userId: string) => ({
     logoShape: cards.logoShape,
     logoColors: cards.logoColors,
     textColor: cards.textColor,
-    sharedWithHousehold: cards.sharedWithHousehold,
     hasLogo: sql<boolean>`${cards.logo} is not null`,
     lastUsedAt: cards.lastUsedAt,
     createdAt: cards.createdAt,
@@ -50,6 +34,10 @@ const cardSelect = (userId: string) => ({
   ownerName: users.name,
   favorite: sql<boolean>`exists (select 1 from ${cardFavorites} f where f.card_id = ${cards.id} and f.user_id = ${userId})`,
   archived: sql<boolean>`exists (select 1 from ${cardArchives} a where a.card_id = ${cards.id} and a.user_id = ${userId})`,
+  access: accessOf(userId),
+  households: householdsOf(userId),
+  peopleCount: sql<number>`(select count(*) from ${cardShares} s where s.card_id = ${cards.id})::int`,
+  linkCount: sql<number>`(select count(*) from ${cardLinks} l where l.card_id = ${cards.id} and l.expires_at > now())::int`,
 });
 
 type Row = Awaited<ReturnType<typeof queryCards>>[number];
@@ -59,7 +47,7 @@ function queryCards(user: UserRow, where?: SQL) {
     .select(cardSelect(user.id))
     .from(cards)
     .innerJoin(users, eq(users.id, cards.ownerId))
-    .where(and(visibleTo(user), where));
+    .where(and(visibleTo(user.id), where));
 }
 
 function toCard(r: Row, userId: string): Card {
@@ -81,7 +69,11 @@ function toCard(r: Row, userId: string): Card {
     textColor: (TEXT_COLORS as readonly string[]).includes(r.card.textColor) ? (r.card.textColor as TextColor) : "auto",
     favorite: r.favorite,
     archived: r.archived,
-    sharedWithHousehold: r.card.sharedWithHousehold,
+    // Older apps read this: shared into any household.
+    sharedWithHousehold: r.households.length > 0,
+    access: r.access,
+    households: r.households,
+    ...(r.card.ownerId === userId ? { peopleCount: r.peopleCount, linkCount: r.linkCount } : {}),
     hasLogo: r.card.hasLogo,
     lastUsedAt: r.card.lastUsedAt?.toISOString() ?? null,
     createdAt: r.card.createdAt.toISOString(),
@@ -89,16 +81,23 @@ function toCard(r: Row, userId: string): Card {
   };
 }
 
-async function getVisible(user: UserRow, id: string) {
+export async function getVisible(user: UserRow, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HTTPException(404, { message: "Card not found" });
   const [row] = await queryCards(user, and(eq(cards.id, id), isNull(cards.deletedAt)));
   if (!row) throw new HTTPException(404, { message: "Card not found" });
   return row;
 }
 
-async function getOwned(user: UserRow, id: string) {
+export async function getOwned(user: UserRow, id: string) {
   const row = await getVisible(user, id);
-  if (row.card.ownerId !== user.id) throw new HTTPException(403, { message: "Only the owner can change this card" });
+  if (row.card.ownerId !== user.id) throw new HTTPException(403, { message: "Only the card's owner can do that" });
+  return row;
+}
+
+/** Owner or contributor: may change the card's details and logo. */
+async function getEditable(user: UserRow, id: string) {
+  const row = await getVisible(user, id);
+  if (!canEdit(row.access)) throw new HTTPException(403, { message: "You can view this card but not change it" });
   return row;
 }
 
@@ -140,7 +139,7 @@ export const cardRoutes = new Hono<AppEnv>()
       return c.json({
         serverTime,
         cards: rows.filter((r) => !r.card.deletedAt).map((r) => toCard(r, user.id)),
-        deleted: rows.filter((r) => r.card.deletedAt).map((r) => r.card.id),
+        deleted: [...rows.filter((r) => r.card.deletedAt).map((r) => r.card.id), ...(await revokedSince(user.id, sinceDate))],
       });
     }
     const rows = await queryCards(user, isNull(cards.deletedAt)).orderBy(sql`lower(${cards.name})`);
@@ -151,7 +150,7 @@ export const cardRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     // Devices may supply the id (UUID) so cards created offline keep their identity.
     const input = createInput.parse(await c.req.json());
-    const { favorite, archived, id, ...values } = input;
+    const { favorite, archived, id, sharedWithHousehold: _s, ...values } = input;
     if (id) {
       const [exists] = await db.select({ id: cards.id }).from(cards).where(eq(cards.id, id));
       if (exists) throw new HTTPException(409, { message: "A card with this id already exists" });
@@ -191,7 +190,7 @@ export const cardRoutes = new Hono<AppEnv>()
           rejected.push({ id, reason: "invalid" });
           continue;
         }
-        const { favorite: fav, archived: arch, ...values } = full.data;
+        const { favorite: fav, archived: arch, sharedWithHousehold: _s, ...values } = full.data;
         await db.insert(cards).values({ ...values, id, ownerId: user.id, createdAt: changedAt, ...touch(changedAt) });
         if (fav) await setFavorite(user.id, id, true);
         if (arch) await setArchived(user.id, id, true);
@@ -210,7 +209,9 @@ export const cardRoutes = new Hono<AppEnv>()
       }
       const hasFieldChanges = deleted || Object.keys(fields).length > 0;
       if (!hasFieldChanges) continue;
-      if (existing.ownerId !== user.id) {
+      // Deleting is the owner's; changing it, the owner's and contributors'.
+      const [mine] = await queryCards(user, eq(cards.id, id));
+      if (deleted ? existing.ownerId !== user.id : !mine || !canEdit(mine.access)) {
         rejected.push({ id, reason: "forbidden" });
         continue;
       }
@@ -229,17 +230,19 @@ export const cardRoutes = new Hono<AppEnv>()
           rejected.push({ id, reason: "invalid" });
           continue;
         }
-        const { favorite: _f, archived: _a, ...values } = patch.data;
+        const { favorite: _f, archived: _a, sharedWithHousehold: _s, ...values } = patch.data;
         await db.update(cards).set({ ...values, ...touch(changedAt) }).where(eq(cards.id, id));
       }
     }
 
     const serverTime = new Date().toISOString();
     const rows = await queryCards(user, req.since ? gt(cards.modifiedAt, new Date(req.since)) : undefined);
+    // Cards this person can't see any more (left a household, a share ended): gone from their devices too.
+    const revoked = req.since ? await revokedSince(user.id, new Date(req.since)) : [];
     return c.json<SyncResponse>({
       serverTime,
       cards: rows.filter((r) => !r.card.deletedAt).map((r) => toCard(r, user.id)),
-      deleted: rows.filter((r) => r.card.deletedAt).map((r) => r.card.id),
+      deleted: [...rows.filter((r) => r.card.deletedAt).map((r) => r.card.id), ...revoked],
       rejected,
     });
   })
@@ -253,11 +256,11 @@ export const cardRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     const id = c.req.param("id");
     const patch = cardPatch.parse(await c.req.json());
-    const { favorite, archived, ...values } = patch;
+    // The household switch is gone (cards are added to households from Sharing): ignored from older clients.
+    const { favorite, archived, sharedWithHousehold: _s, ...values } = patch;
     const row = await getVisible(user, id);
-    const isOwner = row.card.ownerId === user.id;
     if (Object.keys(values).length > 0) {
-      if (!isOwner) throw new HTTPException(403, { message: "Only the owner can change this card" });
+      if (!canEdit(row.access)) throw new HTTPException(403, { message: "You can view this card but not change it" });
       await db
         .update(cards)
         .set({ ...values, ...touch() })
@@ -306,7 +309,7 @@ export const cardRoutes = new Hono<AppEnv>()
 
   .put("/:id/logo", async (c) => {
     const user = c.get("user");
-    const row = await getOwned(user, c.req.param("id"));
+    const row = await getEditable(user, c.req.param("id"));
     const buf = Buffer.from(await c.req.arrayBuffer());
     if (buf.length === 0) throw new HTTPException(400, { message: "Empty image" });
     if (buf.length > MAX_LOGO_BYTES) throw new HTTPException(413, { message: "Logo must be under 1 MB" });
@@ -318,7 +321,7 @@ export const cardRoutes = new Hono<AppEnv>()
 
   .delete("/:id/logo", async (c) => {
     const user = c.get("user");
-    const row = await getOwned(user, c.req.param("id"));
+    const row = await getEditable(user, c.req.param("id"));
     await db.update(cards).set({ logo: null, logoMime: null, ...touch() }).where(eq(cards.id, row.card.id));
     return c.json({ card: toCard(await getVisible(user, row.card.id), user.id) });
   });

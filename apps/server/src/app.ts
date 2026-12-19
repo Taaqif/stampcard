@@ -8,7 +8,10 @@ import { ZodError } from "zod";
 import { csrfGuard, type AppEnv } from "./auth/session";
 import { env } from "./env";
 import { VERSION } from "./version";
-import { adminRoutes, householdRoutes } from "./routes/admin";
+import { adminRoutes } from "./routes/admin";
+import { householdRoutes } from "./routes/households";
+import { inviteRoutes } from "./routes/invites";
+import { publicRoutes, sharingRoutes } from "./routes/sharing";
 import { authRoutes, registrationOpen, userCount } from "./routes/auth";
 import { cardRoutes } from "./routes/cards";
 import { importRoutes } from "./routes/import";
@@ -38,13 +41,16 @@ export function createApp() {
           setupRequired: (await userCount()) === 0,
           oidc: { enabled: env.OIDC_ENABLED, buttonLabel: env.OIDC_BUTTON_LABEL },
         },
-        features: { logoLookup: env.LOGO_LOOKUP_ENABLED },
+        features: { logoLookup: env.LOGO_LOOKUP_ENABLED, publicLinks: env.PUBLIC_LINKS_ENABLED },
         capabilities: [...CAPABILITIES],
       }),
     )
     .route("/auth", authRoutes)
     .route("/cards", cardRoutes)
-    .route("/household", householdRoutes)
+    .route("/cards", sharingRoutes)
+    .route("/households", householdRoutes)
+    .route("/invites", inviteRoutes)
+    .route("/public", publicRoutes)
     .route("/import", importRoutes)
     .route("/logos", logoRoutes)
     .route("/admin", adminRoutes);

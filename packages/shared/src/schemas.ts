@@ -60,7 +60,8 @@ export const cardInput = z.object({
   textColor: cardShape.textColor.default("auto"),
   favorite: cardShape.favorite.default(false),
   archived: cardShape.archived.default(false),
-  sharedWithHousehold: cardShape.sharedWithHousehold.default(false),
+  // Old apps still send it; ignored since households are chosen on the card's sharing screen.
+  sharedWithHousehold: cardShape.sharedWithHousehold.optional(),
 });
 export type CardInput = z.infer<typeof cardInput>;
 
@@ -92,6 +93,16 @@ export type Card = {
   archived: boolean;
   sharedWithHousehold: boolean;
   hasLogo: boolean;
+  /**
+   * What this user may do with the card: owner (everything), contributor (edit it), viewer (look). Absent from
+   * servers older than the "sharing" capability: there, only the owner could edit.
+   */
+  access?: CardAccess;
+  /** The households the card is in that this user can see (absent from servers older than "sharing"). */
+  households?: { id: string; name: string }[];
+  /** Owner only: people it's shared with one by one, and its public links still open. */
+  peopleCount?: number;
+  linkCount?: number;
   lastUsedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -147,14 +158,14 @@ export type User = {
   email: string;
   name: string;
   role: Role;
-  householdId: string | null;
   hasPassword: boolean;
   oidcLinked: boolean;
   preferences: UserPreferences;
   createdAt: string;
 };
 
-export type Household = { id: string; name: string; members: { id: string; name: string; email: string }[] };
+/** A household as the admin sees it (to look over and remove; members run their own). */
+export type AdminHousehold = { id: string; name: string; members: { id: string; name: string; email: string; role: HouseholdRole }[]; cardCount: number };
 
 /** Public, unauthenticated server info. Mobile apps call this after the user enters a server URL. */
 export type ServerInfo = {
@@ -170,7 +181,7 @@ export type ServerInfo = {
     setupRequired: boolean;
     oidc: { enabled: boolean; buttonLabel: string };
   };
-  features: { logoLookup: boolean };
+  features: { logoLookup: boolean; publicLinks?: boolean };
   /** What this server supports (see CAPABILITIES in version.ts). Absent on servers older than the list. */
   capabilities?: string[];
 };
@@ -178,13 +189,10 @@ export type ServerInfo = {
 export const adminUserPatch = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   role: z.enum(["admin", "user"]).optional(),
-  householdId: z.string().uuid().nullable().optional(),
   password: z.string().min(10).max(256).optional(),
 });
 
 export const adminUserCreate = registerInput.extend({ role: z.enum(["admin", "user"]).default("user") });
-
-export const householdInput = z.object({ name: z.string().trim().min(1).max(80) });
 
 export type ImportResult = { imported: number; skipped: number; errors: string[] };
 
@@ -261,3 +269,98 @@ export function reorderWithin(all: readonly string[], moved: readonly string[]):
   let k = 0;
   return all.map((id) => (inSection.has(id) ? moved[k++]! : id));
 }
+
+// ---------- Sharing: households, people, invitations, public links ----------
+
+export const HOUSEHOLD_ROLES = ["manager", "contributor", "viewer"] as const;
+export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
+export const SHARE_ROLES = ["contributor", "viewer"] as const;
+export type ShareRole = (typeof SHARE_ROLES)[number];
+export type CardAccess = "owner" | ShareRole;
+
+export const HOUSEHOLD_ROLE_LABELS: Record<HouseholdRole, string> = {
+  manager: "Manager",
+  contributor: "Contributor",
+  viewer: "Viewer",
+};
+
+export const householdInput = z.object({ name: z.string().trim().min(1).max(80) });
+export const householdInviteInput = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  role: z.enum(HOUSEHOLD_ROLES).default("viewer"),
+});
+export const memberRoleInput = z.object({ role: z.enum(HOUSEHOLD_ROLES) });
+export const shareInviteInput = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  role: z.enum(SHARE_ROLES).default("viewer"),
+});
+export const shareRoleInput = z.object({ role: z.enum(SHARE_ROLES) });
+/** A public link: open until `expiresAt` (at most 90 days ahead). */
+export const cardLinkInput = z.object({
+  expiresAt: z.string().datetime({ offset: true }),
+  includeDetails: z.boolean().default(false),
+});
+
+export type HouseholdMember = { id: string; name: string; email: string; role: HouseholdRole };
+export type PendingInvite = { id: string; email: string; role: HouseholdRole; expiresAt: string; invitedBy: string };
+export type Household = {
+  id: string;
+  name: string;
+  /** This user's role in it. */
+  role: HouseholdRole;
+  members: HouseholdMember[];
+  /** Waiting invitations (managers only; empty for others). */
+  invites: PendingInvite[];
+  cardCount: number;
+};
+
+/** An invitation waiting for this user (or shown on an invite link before accepting). */
+export type IncomingInvite = {
+  id: string;
+  kind: "household" | "card";
+  /** The household's or the card's name. */
+  name: string;
+  /** For a card: its colour, so the invitation can show it. */
+  color?: string;
+  role: HouseholdRole;
+  invitedBy: string;
+  expiresAt: string;
+};
+
+export type CardLink = {
+  id: string;
+  /** The link to copy (null for links made before it was kept). */
+  url: string | null;
+  createdAt: string;
+  expiresAt: string;
+  includeDetails: boolean;
+  views: number;
+  lastViewedAt: string | null;
+};
+
+/** Everything about who a card is shared with (its owner only). */
+export type CardSharing = {
+  /** The owner's households, and whether the card is in each. */
+  households: { id: string; name: string; shared: boolean; memberCount: number }[];
+  people: { id: string; name: string; email: string; role: ShareRole }[];
+  invites: PendingInvite[];
+  links: CardLink[];
+  /** Public links are allowed on this server. */
+  linksEnabled: boolean;
+};
+
+/** A card as a public link shows it: nothing about its owner or account. */
+export type PublicCard = {
+  name: string;
+  number: string;
+  barcodeFormat: Card["barcodeFormat"];
+  color: string;
+  textColor: TextColor;
+  logoShape: LogoShape;
+  /** data: URL of the logo, if it has one. */
+  logo: string | null;
+  fields: CardField[];
+  notes: string;
+  expiresOn: string | null;
+  linkExpiresAt: string;
+};

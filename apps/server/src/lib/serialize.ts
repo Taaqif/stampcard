@@ -7,7 +7,6 @@ export function toUser(u: UserRow): User {
     email: u.email,
     name: u.name,
     role: u.role,
-    householdId: u.householdId,
     hasPassword: !!u.passwordHash,
     oidcLinked: !!u.oidcSubject,
     preferences: userPreferences.parse(u.preferences ?? {}),

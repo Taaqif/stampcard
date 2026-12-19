@@ -3,6 +3,7 @@
  * a new endpoint), not on every release: a patch-level difference between app and server is fine.
  * 1: everything up to v1.2.21. 2: card logo shapes (v1.2.22). 3: custom card order in preferences (v1.2.27).
  * 4: archived cards (v1.2.28). 5: logo colours and text colour on cards (v1.2.41).
+ * (Sharing, v1.3.1, needs no bump: older apps keep working with it, and newer ones check the "sharing" capability.)
  */
 export const API_LEVEL = 5;
 
@@ -73,7 +74,7 @@ export function parseLatestRelease(json: unknown): LatestRelease | null {
  * What a server can do, beyond the basics. The server lists its own in /api/server-info; an app turns off the
  * features whose capability its server lacks (they wouldn't sync), and keeps them when it has no server at all.
  */
-export const CAPABILITIES = ["logoShape", "cardOrder", "archive", "cardColors"] as const;
+export const CAPABILITIES = ["logoShape", "cardOrder", "archive", "cardColors", "sharing"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 /**

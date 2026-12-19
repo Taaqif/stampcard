@@ -50,6 +50,20 @@
       "when": 1797648336860,
       "tag": "0006_card_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797686768286,
+      "tag": "0007_sharing",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797688219246,
+      "tag": "0008_public_link_token",
+      "breakpoints": true
     }
   ]
 }
