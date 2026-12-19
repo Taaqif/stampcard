@@ -171,3 +171,15 @@ export function PinnedBar({
     </Animated.View>
   );
 }
+
+/**
+ * A logo that grows into the bar's title as the screen scrolls past `to` (the card screen and the edit form):
+ * it opens up from nothing to its width, scaling in, so the title slides along to make room.
+ */
+export function BarLogo({ y, to, width, height, children }: { y: SharedValue<number>; to: number; width: number; height: number; children: ReactNode }) {
+  const grow = useAnimatedStyle(() => {
+    const k = interpolate(y.value, [to - 40, to], [0, 1], "clamp");
+    return { opacity: k, width: k * (width + 8), transform: [{ scale: 0.6 + k * 0.4 }] };
+  });
+  return <Animated.View style={[{ height, alignItems: "center", justifyContent: "center", overflow: "visible" }, grow]}>{children}</Animated.View>;
+}

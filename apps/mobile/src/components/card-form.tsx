@@ -19,6 +19,7 @@ import {
   guessLogoShape,
   LOGO_SHAPE_LABELS,
   RECT_RATIO,
+  resolveLogoShape,
   type LogoShape,
 } from "@stampcard/shared";
 import * as Haptics from "expo-haptics";
@@ -41,7 +42,7 @@ import { Button, Chip, CircleButton, hexA } from "./buttons";
 import { CardLogo, knownLogoRatio } from "./card-logo";
 import { Field, Input } from "./form";
 import { LogoCropper } from "./logo-cropper";
-import { PinnedBar, useBarHeight } from "./pinned-bar";
+import { BarLogo, PinnedBar, useBarHeight } from "./pinned-bar";
 import { T } from "./text";
 
 // Archiving is its own action (the card screen), never part of saving the form.
@@ -128,14 +129,8 @@ export function CardForm({
     transform: [{ translateY: Math.max(0, scrollY.value) * 0.66 }],
     opacity: interpolate(scrollY.value, [0, collapse], [1, 0.4], "clamp"),
   }));
-  // Scrolled down to the logo settings, the preview's logo is out of sight: a small copy joins the bar's title,
-  // following the shape picked below.
-  const shownShape = logoShape === "auto" ? guessLogoShape(logoRatio) : logoShape;
-  const barLogoW = (shownShape === "rect" ? 28 * RECT_RATIO : 28) + 8;
-  const barLogo = useAnimatedStyle(() => {
-    const k = interpolate(scrollY.value, [collapse - 40, collapse], [0, 1], "clamp");
-    return { opacity: k, width: k * barLogoW, transform: [{ scale: 0.6 + k * 0.4 }] };
-  });
+  // The bar's logo: as wide as its shape draws it.
+  const barLogoW = logo && resolveLogoShape(logoShape, logoRatio) === "rect" ? 30 * RECT_RATIO : 30;
 
   // Coming back from the scanner: take what it read.
   useFocusEffect(
@@ -625,12 +620,15 @@ export function CardForm({
         to={collapse}
         bg={cardColor}
         fg={fg}
-        title={title}
+        // The card's name always in the bar; its logo grows in beside it once the preview has gone under the bar
+        // (as on the card screen).
+        title={name.trim() || title}
         titleAlways
+        align="start"
         icon={
-          <Animated.View style={[{ height: 28, alignItems: "center", justifyContent: "center", overflow: "visible" }, barLogo]}>
-            <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null, logoShape }} size={28} />
-          </Animated.View>
+          <BarLogo y={scrollY} to={collapse} width={barLogoW} height={30}>
+            <CardLogo card={{ name: name || "?", color: cardColor, logoUri: logo?.uri ?? null, logoShape }} size={30} />
+          </BarLogo>
         }
         left={<CircleButton icon={X} color={fg} label="Cancel" onPress={() => router.back()} />}
         right={<CircleButton icon={Check} color={fg} label="Save" onPress={save} />}

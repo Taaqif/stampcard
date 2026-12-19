@@ -1,4 +1,4 @@
-import { BARCODE_LABELS, formatCardNumber, readableOn } from "@stampcard/shared";
+import { BARCODE_LABELS, formatCardNumber, readableOn, RECT_RATIO, resolveLogoShape } from "@stampcard/shared";
 import * as Brightness from "expo-brightness";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -25,8 +25,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Barcode } from "@/components/barcode";
 import { CircleButton } from "@/components/buttons";
 import { CardDetails } from "@/components/card-details";
-import { CardLogo } from "@/components/card-logo";
-import { PinnedBar, useBarHeight } from "@/components/pinned-bar";
+import { CardLogo, knownLogoRatio } from "@/components/card-logo";
+import { BarLogo, PinnedBar, useBarHeight } from "@/components/pinned-bar";
 import { T } from "@/components/text";
 import { markUsed, setArchived, toggleFavorite, useCard } from "@/lib/cards";
 import { can } from "@/lib/settings";
@@ -497,7 +497,11 @@ export default function CardScreen() {
         reveal={barReveal}
         title={card.name}
         align="start"
-        icon={<CardLogo card={card} size={30} />}
+        icon={
+          <BarLogo y={scrollY} to={collapse} width={card.logoUri && resolveLogoShape(card.logoShape, knownLogoRatio(card.logoUri)) === "rect" ? 30 * RECT_RATIO : 30} height={30}>
+            <CardLogo card={card} size={30} />
+          </BarLogo>
+        }
         left={<CircleButton icon={ArrowLeft} color={fg} label="Back" onPress={close} />}
         right={
           <View style={{ flexDirection: "row", gap: 8 }}>
