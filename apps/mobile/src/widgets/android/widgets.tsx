@@ -210,11 +210,34 @@ function Logo({ card, size, s, pill }: { card: LocalCard; size: number; s: Widge
     // crop it) is drawn whole at its own proportions instead.
     const ratio = logo.ratio > 0 ? logo.ratio : 1;
     const fill = shape !== "rect" && ratio > 0.9 && ratio < 1.1;
-    const iw = fill ? size : Math.max(1, Math.round(Math.min(bw, size * ratio)));
-    const ih = fill ? size : Math.max(1, Math.round(Math.min(size, iw / ratio)));
+    let iw = fill ? size : Math.min(bw, size * ratio);
+    let ih = fill ? size : Math.min(size, iw / ratio);
+    if (pill && shape === "rect") {
+      // Inside a pill tile: the logo keeps its own (lightly rounded) corners, shrunk just enough that they clear the
+      // tile's round ends. Rounding the logo itself into a pill cut off logos that run to their corners.
+      const half = size / 2;
+      const straight = Math.max(0, (size * Math.max(1, s.logoMaxRatio)) / 2 - half);
+      const fits = (k: number) => {
+        const x = (iw * k) / 2 - straight;
+        const y = (ih * k) / 2;
+        return x <= 0 ? y <= half : x * x + y * y <= half * half;
+      };
+      let lo = 0.3;
+      let hi = 1;
+      if (!fits(hi)) {
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          if (fits(mid)) lo = mid;
+          else hi = mid;
+        }
+        iw *= lo;
+        ih *= lo;
+      }
+    }
+    iw = Math.max(1, Math.round(iw));
+    ih = Math.max(1, Math.round(ih));
     const short = Math.min(iw, ih);
-    const radius =
-      shape === "circle" ? short / 2 : shape === "rect" ? (pill ? ih / 2 : Math.round(ih * RECT_RADIUS)) : Math.round(short * SQUARE_RADIUS);
+    const radius = shape === "circle" ? short / 2 : shape === "rect" ? Math.round(ih * RECT_RADIUS) : Math.round(short * SQUARE_RADIUS);
     return (
       <FlexWidget style={{ width: bw, height: size, alignItems: "center", justifyContent: "center" }}>
         <ImageWidget image={logo.uri} imageWidth={iw} imageHeight={ih} radius={radius} resizeMode="contain" />

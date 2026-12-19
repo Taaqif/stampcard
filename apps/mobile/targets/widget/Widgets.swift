@@ -221,6 +221,34 @@ struct LogoBadge: View {
   /// Inside a capsule tile: a rectangle takes the capsule's shape (its corners would poke past the tile's ends).
   var pill = false
 
+  /// A rectangle logo's size: as large as fits boxW × size at its own proportions; inside a pill (pillW wide, size
+  /// high) small enough that its corners stay within the pill's round ends.
+  static func rectFit(image: UIImage, boxW: CGFloat, size: CGFloat, pillW: CGFloat?) -> CGSize {
+    let r = image.size.height > 0 ? max(image.size.width / image.size.height, 0.1) : 1
+    var w = min(boxW, size * r)
+    var h = min(size, w / r)
+    if let pillW {
+      let half = size / 2
+      let straight = max(0, pillW / 2 - half)
+      func fits(_ k: CGFloat) -> Bool {
+        let x = w * k / 2 - straight
+        let y = h * k / 2
+        return x <= 0 ? y <= half : x * x + y * y <= half * half
+      }
+      if !fits(1) {
+        var lo: CGFloat = 0.3
+        var hi: CGFloat = 1
+        for _ in 0..<12 {
+          let mid = (lo + hi) / 2
+          if fits(mid) { lo = mid } else { hi = mid }
+        }
+        w *= lo
+        h *= lo
+      }
+    }
+    return CGSize(width: w, height: h)
+  }
+
   var body: some View {
     if let image = Store.logo(card) {
       if card.shape == "circle" {
@@ -237,11 +265,13 @@ struct LogoBadge: View {
           .clipShape(RoundedRectangle(cornerRadius: size * 0.18, style: .continuous))
       } else if maxRatio < 10 {
         let w = size * min(2, max(1, maxRatio))
+        let fit = Self.rectFit(image: image, boxW: w, size: size, pillW: pill ? size * max(1, maxRatio) : nil)
         Image(uiImage: image)
           .resizable()
-          .scaledToFit()
-          // Rounded to the logo's own outline (it sits whole inside the box, at its own proportions).
-          .clipShape(pill ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)))
+          // The logo whole, at its own proportions, its corners lightly rounded. In a pill tile it's shrunk just
+          // enough for those corners to clear the tile's round ends (rounding it into a pill cut logos off).
+          .frame(width: fit.width, height: fit.height)
+          .clipShape(RoundedRectangle(cornerRadius: fit.height * 0.22, style: .continuous))
           .frame(width: w, height: size)
       } else {
         // A box exactly the logo's shape, nothing behind it: white there showed round the edges as a ring.
