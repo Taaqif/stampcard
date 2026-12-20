@@ -298,6 +298,12 @@ export default function CardScreen() {
     });
   const logoStyle = morph(origin?.logo, target?.logo, null);
   const nameStyle = morph(origin?.name, target?.name, (origin?.nameSize ?? TITLE) / TITLE);
+  // The name can wrap differently on the tile and here (another width, size and weight), and a scaled copy of this
+  // screen's name didn't line up with the tile's lines. So while it morphs, the tile's own version (its width, lines
+  // and weight, drawn at this size and scaled down with the rest) crossfades with this screen's.
+  const tileName = origin?.name ? { width: Math.ceil(origin.name.width * (TITLE / origin.nameSize)) + 2, lines: origin.nameLines ?? 1, align: origin.nameAlign ?? "left" } : null;
+  const ownNameFade = useAnimatedStyle(() => ({ opacity: tileName ? interpolate(p.value, [0.25, 0.7], [0, 1], "clamp") : 1 }));
+  const tileNameFade = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.25, 0.7], [1, 0], "clamp") }));
   const controls = useFadeUp(p, 0.45, 16);
   const panel = useAnimatedStyle(() => ({
     opacity: interpolate(p.value, [0.15, 0.55], [0, 1], "clamp"),
@@ -370,9 +376,18 @@ export default function CardScreen() {
         <View style={{ flex: 1, minWidth: 0 }}>
           <View ref={nameRef} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }} onLayout={() => void onContentLayout()}>
             <Animated.View style={nameStyle}>
-              <T weight="black" size={TITLE} tight color={fg} numberOfLines={2}>
-                {card.name}
-              </T>
+              <Animated.View style={ownNameFade}>
+                <T weight="black" size={TITLE} tight color={fg} numberOfLines={2}>
+                  {card.name}
+                </T>
+              </Animated.View>
+              {tileName && (
+                <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, width: tileName.width }, tileNameFade]}>
+                  <T weight="extrabold" size={TITLE} tight color={fg} numberOfLines={tileName.lines} style={{ textAlign: tileName.align }}>
+                    {card.name}
+                  </T>
+                </Animated.View>
+              )}
             </Animated.View>
           </View>
         </View>

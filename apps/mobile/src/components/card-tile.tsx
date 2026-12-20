@@ -40,12 +40,14 @@ function useReveal(hidden: boolean) {
   const was = useRef(hidden);
   useEffect(() => {
     if (hidden) p.value = 0;
-    else if (was.current) p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
+    else if (was.current) p.value = withTiming(1, { duration: 720, easing: Easing.linear });
     was.current = hidden;
   }, [hidden, p]);
+  // Each piece fades in over 45% of the run, ~120 ms after the one before (a short pause after landing first).
   const step = (i: number) => () => {
     "worklet";
-    const t = interpolate(p.value, [i * 0.15, i * 0.15 + 0.7], [0, 1], "clamp");
+    const from = 0.08 + i * 0.17;
+    const t = 1 - (1 - interpolate(p.value, [from, from + 0.45], [0, 1], "clamp")) ** 3; // ease out
     return { opacity: t, transform: [{ translateY: (1 - t) * 6 }] };
   };
   return [useAnimatedStyle(step(0)), useAnimatedStyle(step(1)), useAnimatedStyle(step(2))] as const;
@@ -55,7 +57,7 @@ function useReveal(hidden: boolean) {
  * Opens the card, recording where its pieces are so the card screen can grow out of them.
  * `inset` = the tile's border (the measured box sits inside it); `corners` = the tile's own corner radii.
  */
-function useOpen(card: LocalCard, corners: Corners, inset: number, nameSize: number) {
+function useOpen(card: LocalCard, corners: Corners, inset: number, nameSize: number, nameLines = 2, nameAlign: "left" | "center" = "left") {
   const box = useRef<ViewRef>(null);
   const logo = useRef<ViewRef>(null);
   const name = useRef<ViewRef>(null);
@@ -73,6 +75,8 @@ function useOpen(card: LocalCard, corners: Corners, inset: number, nameSize: num
       logo: unscale(l, b, s),
       name: unscale(n, b, s),
       nameSize,
+      nameLines,
+      nameAlign,
     };
   };
   // The latest `where` (corners change with the tile's place in a list), for the closing card to find this tile.
@@ -115,7 +119,9 @@ export function CardTile({
   const R = layout === "list" ? 28 : RADIUS.tile;
   const corners: Corners =
     layout === "list" ? { tl: first ? R : 0, tr: first ? R : 0, bl: last ? R : 0, br: last ? R : 0 } : { tl: R, tr: R, bl: R, br: R };
-  const { box, logo, name, scale, open } = useOpen(card, corners, ring, layout === "list" ? 18 : z.name);
+  // Names get two lines (long ones were cut off), except under the big centred logo, where there's no room.
+  const nameLines = layout === "list" || layout === "card" ? 2 : 1;
+  const { box, logo, name, scale, open } = useOpen(card, corners, ring, layout === "list" ? 18 : z.name, nameLines, layout === "list" || layout === "card" ? "left" : "center");
   // While this card is open its copy is on top; hide the tile so its ring/shadow can't peek out around it.
   const hidden = useOpenCard() === card.id;
   const [r0, r1, r2] = useReveal(hidden);
@@ -150,7 +156,7 @@ export function CardTile({
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View ref={name} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }}>
-              <T weight="extrabold" size={18} color={fg} numberOfLines={1} tight>
+              <T weight="extrabold" size={18} color={fg} numberOfLines={nameLines} tight>
                 {card.name}
               </T>
             </View>
@@ -196,7 +202,7 @@ export function CardTile({
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <View ref={name} collapsable={false} style={{ alignSelf: "flex-start", maxWidth: "100%" }}>
-                <T weight="extrabold" size={z.name} color={fg} numberOfLines={1} tight>
+                <T weight="extrabold" size={z.name} color={fg} numberOfLines={nameLines} tight>
                   {card.name}
                 </T>
               </View>

@@ -18,6 +18,9 @@ export type Origin = {
   logo: Rect | null;
   name: Rect | null;
   nameSize: number;
+  /** How the tile sets its name, so the card screen can draw the tile's version while it morphs (same line breaks). */
+  nameLines: number;
+  nameAlign: "left" | "center";
 };
 
 let origin: Origin | null = null;
