@@ -110,7 +110,40 @@ function load(): WidgetStyle {
   }
 }
 
+/**
+ * Capture mode (/widget-lab?capture=card|favourites): one widget alone, at its default home-screen size, with the
+ * app's own style, on a transparent page. Screenshotted by apps/mobile/scripts/widget-previews.sh into the
+ * Android widget picker's preview images.
+ */
+export const CAPTURE_SIZES = { card: { w: 250, h: 160 }, favourites: { w: 340, h: 260 } } as const;
+
+function Capture({ which }: { which: keyof typeof CAPTURE_SIZES }) {
+  const { w, h } = CAPTURE_SIZES[which];
+  useEffect(() => {
+    document.documentElement.style.background = "transparent";
+    document.body.style.background = "transparent";
+  }, []);
+  const favs = CARDS.filter((c) => c.favorite);
+  return (
+    <WidgetClickContext.Provider value={() => {}}>
+      <div style={{ width: w, height: h, display: "flex", flexDirection: "column" }}>
+        {which === "card" ? (
+          <CardWidget card={CARDS[0]!} width={w} height={h} dark style={WIDGET_STYLE} />
+        ) : (
+          <FavouritesWidget shown={favs[0]!} cards={favs} width={w} height={h} dark style={WIDGET_STYLE} />
+        )}
+      </div>
+    </WidgetClickContext.Provider>
+  );
+}
+
 export function WidgetLabPage() {
+  const capture = new URLSearchParams(location.search).get("capture");
+  if (capture === "card" || capture === "favourites") return <Capture which={capture} />;
+  return <WidgetLab />;
+}
+
+function WidgetLab() {
   const [style, setStyle] = useState<WidgetStyle>(load);
   const [dark, setDark] = useState(true);
   const [favouritesOnly, setFavouritesOnly] = useState(true);

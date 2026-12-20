@@ -133,9 +133,26 @@ func listEntry(_ intent: WalletIntent?) -> ListEntry {
   return ListEntry(date: .now, cards: cards, shown: shown, prefs: prefs)
 }
 
+/// Made-up cards for the widget gallery and the loading placeholder, so the picker shows what the widget looks like
+/// (same stores as the web's widget lab and the Card widget's placeholder).
+let sampleCards: [WidgetCard] = [
+  WidgetCard(id: "s1", name: "Bean & Bloom", color: "#6F4E37", fg: "#ffffff", number: "BB-20417733", format: "QR_CODE", favorite: 1, bars: nil),
+  WidgetCard(id: "s2", name: "Fresh Market", color: "#1F8A4C", fg: "#ffffff", number: "9310072004126", format: "QR_CODE", favorite: 1, bars: nil),
+  WidgetCard(id: "s3", name: "Velo Gym", color: "#E11D48", fg: "#ffffff", number: "VG00451278", format: "QR_CODE", favorite: 1, bars: nil),
+  WidgetCard(id: "s4", name: "Northside Library", color: "#1E3A8A", fg: "#ffffff", number: "21987000345612", format: "QR_CODE", favorite: 0, bars: nil),
+  WidgetCard(id: "s5", name: "Petal Pharmacy", color: "#F9A8D4", fg: "#000000", number: "PP-88120", format: "QR_CODE", favorite: 0, bars: nil),
+  WidgetCard(id: "s6", name: "Fuel Stop", color: "#FACC15", fg: "#000000", number: "6008123456789012", format: "QR_CODE", favorite: 0, bars: nil),
+]
+
 struct ListProvider: AppIntentTimelineProvider {
-  func placeholder(in context: Context) -> ListEntry { ListEntry(date: .now, cards: [], shown: nil, prefs: WidgetPrefs()) }
-  func snapshot(for configuration: WalletIntent, in context: Context) async -> ListEntry { listEntry(configuration) }
+  func placeholder(in context: Context) -> ListEntry {
+    ListEntry(date: .now, cards: sampleCards, shown: sampleCards.first, prefs: WidgetPrefs())
+  }
+  func snapshot(for configuration: WalletIntent, in context: Context) async -> ListEntry {
+    // In the widget gallery with no cards yet: show the sample cards rather than an empty widget.
+    let entry = listEntry(configuration)
+    return context.isPreview && entry.cards.isEmpty ? placeholder(in: context) : entry
+  }
   func timeline(for configuration: WalletIntent, in context: Context) async -> Timeline<ListEntry> {
     // The app reloads widgets whenever cards or settings change, so no schedule is needed.
     Timeline(entries: [listEntry(configuration)], policy: .never)
