@@ -1,5 +1,6 @@
 import { can } from "@/lib/settings";
 import { CategoryPicker } from "@/components/category-picker";
+import { ColorPicker } from "@/components/color-picker";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   BARCODE_FORMATS,
@@ -573,6 +574,7 @@ export function CardForm({
                   <Pipette size={18} color={custom ? cardForeground(color, textColor) : t.text} />
                 </Pressable>
               </ScrollView>
+              {(customOpen || custom) && <ColorPicker value={color} onChange={pickColor} />}
               {(customOpen || custom) && (
                 <Input
                   value={hexText}
