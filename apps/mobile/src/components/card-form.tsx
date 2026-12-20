@@ -29,7 +29,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Archive, CalendarClock, Check, ClipboardPaste, ChevronDown, Crop, Pipette, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
+import { Archive, CalendarClock, Check, ClipboardPaste, ChevronDown, Crop, Palette, Pipette, Eye, EyeOff, Globe, ImagePlus, Plus, ScanLine, Sparkles, Star, Trash2, X } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, interpolate, LinearTransition, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -87,6 +87,8 @@ export function CardForm({
   const [textColor, setTextColor] = useState<TextColor>(initial?.textColor ?? "auto");
   /** The custom colour field, open after tapping the last swatch (or when the colour is a custom one). */
   const [customOpen, setCustomOpen] = useState(false);
+  /** The colour picker, opened from the button beside the hex field. */
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<LogoCandidate[]>([]);
@@ -574,20 +576,41 @@ export function CardForm({
                   <Pipette size={18} color={custom ? cardForeground(color, textColor) : t.text} />
                 </Pressable>
               </ScrollView>
-              {(customOpen || custom) && <ColorPicker value={color} onChange={pickColor} />}
               {(customOpen || custom) && (
-                <Input
-                  value={hexText}
-                  onChangeText={setHexText}
-                  onEndEditing={applyHex}
-                  returnKeyType="done"
-                  placeholder="Any colour, e.g. #3949ab"
-                  mono
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={7}
-                />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      value={hexText}
+                      onChangeText={setHexText}
+                      onEndEditing={applyHex}
+                      returnKeyType="done"
+                      placeholder="Any colour, e.g. #3949ab"
+                      mono
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      maxLength={7}
+                    />
+                  </View>
+                  <Pressable
+                    onPress={() => setPickerOpen((o) => !o)}
+                    accessibilityRole="button"
+                    accessibilityLabel={pickerOpen ? "Hide colour picker" : "Show colour picker"}
+                    accessibilityState={{ expanded: pickerOpen }}
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: RADIUS.field,
+                      borderWidth: pickerOpen ? 2 : 1,
+                      borderColor: pickerOpen ? t.text : t.border,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Palette size={20} color={t.text} />
+                  </Pressable>
+                </View>
               )}
+              {(customOpen || custom) && pickerOpen && <ColorPicker value={color} onChange={pickColor} />}
             </Field>
 
             <Field label="Text colour">
