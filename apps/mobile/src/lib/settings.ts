@@ -28,12 +28,16 @@ export type WidgetPrefs = {
   borderWidth: number;
   /** Print the number under the barcode. */
   showNumber: boolean;
-  /** Cards listed under the barcode in the Wallet widget (0 = just the barcode). */
+  /** No longer a setting (replaced by rows); kept so older saved settings still parse. */
   favourites: number;
+  /** Cards widget: rows of cards in view under the barcode (at least 1); the list scrolls to the rest on Android. */
+  rows: number;
+  /** Cards widget: most cards it lists (0 = all of them). */
+  limit: number;
   /** Wallet widget: list columns. Auto = 3 or 4 when the widget is wide enough and every logo is square, else 2. */
   columns: "auto" | 2 | 3 | 4;
 };
-export const WIDGET_DEFAULTS: WidgetPrefs = { border: "bleed", borderWidth: 6, showNumber: true, favourites: 6, columns: "auto" };
+export const WIDGET_DEFAULTS: WidgetPrefs = { border: "bleed", borderWidth: 6, showNumber: true, favourites: 6, rows: 2, limit: 0, columns: "auto" };
 
 export type Settings = {
   /** First-launch choice made (local or server). */

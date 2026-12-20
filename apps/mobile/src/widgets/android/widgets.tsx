@@ -56,10 +56,11 @@ export const WIDGET_STYLE = {
   fourColumnsWidth: 380,
   /** Narrowest a list tile may get: fewer columns than asked for when they wouldn't fit. */
   minTileWidth: 60,
-  // Rows in view: as many as the cards shown need at this width (8 cards = 3 rows of 3, 4 of 2, 8 of 1), until the barcode would get too small.
-  maxRows: 8,
-  /** Cards in view before scrolling (the rows and columns above are the other limit); the list scrolls to the rest. */
-  maxCards: 6,
+  /** Rows of cards in view under the barcode (fewer only when the barcode would get too small to scan, never
+   * under one); the list scrolls to the rest. */
+  maxRows: 2,
+  /** Most cards in the list (the user's "Most cards"); 999 = all of them. */
+  maxCards: 999,
   rowHeight: 41,
   rowGap: 5,
   /** Capped at half the row height: the maximum (99) always gives a full pill. */
@@ -670,8 +671,9 @@ export function CardWidget({ card, width, height, dark, style }: Props & { card:
 }
 
 /** Favourites (or every card) with the shown card's barcode on top: tap a card underneath to switch. */
-export function FavouritesWidget({ shown, cards, width, height, dark, style }: Props & { shown: LocalCard | null; cards: LocalCard[] }) {
+export function FavouritesWidget({ shown, cards: all, width, height, dark, style }: Props & { shown: LocalCard | null; cards: LocalCard[] }) {
   const s = { ...WIDGET_STYLE, ...style };
+  const cards = all.slice(0, s.maxCards);
   const neutral = s.colour !== "background";
   // Frame / bleed: the widget itself stays neutral (dark/light, or the background setting if that isn't "card").
   const p = palette(neutral && s.background === "card" ? { ...s, background: dark ? "dark" : "light" } : s, shown, dark);
@@ -700,8 +702,8 @@ export function FavouritesWidget({ shown, cards, width, height, dark, style }: P
   // The list gives way first, then the header: the barcode keeps a scannable size.
   let head = s.header ? s.headerHeight : 0;
   const fit = () => {
-    let r = Math.min(s.maxRows, Math.ceil(Math.min(cards.length, s.maxCards) / cols));
-    while (r > 0 && codeH(r, head) < MIN_CODE) r--;
+    let r = Math.min(Math.max(1, s.maxRows), Math.ceil(cards.length / cols));
+    while (r > 1 && codeH(r, head) < MIN_CODE) r--;
     return r;
   };
   let rows = fit();

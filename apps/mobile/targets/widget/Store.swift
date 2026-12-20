@@ -51,7 +51,12 @@ struct WidgetPrefs {
   /// No longer a setting (the widgets use L.frameWidth); still read so older saved settings parse.
   var borderWidth: CGFloat = 6
   var showNumber = true
+  /// No longer a setting (replaced by rows); still read so older saved settings parse.
   var favourites = 6
+  /// Rows of cards under the barcode in the large widget (1–3).
+  var rows = 2
+  /// Most cards the list takes from (0 = all).
+  var limit = 0
   /// "logos" (tiles: the logo alone on the card's colour; what the app sets) or "names" (logo and name per card).
   var list = "logos"
   /// "auto" (3 when every listed logo is square, else 2), or a fixed 1–3.
@@ -67,6 +72,8 @@ struct WidgetPrefs {
     if let v = raw["borderWidth"] as? Double { prefs.borderWidth = CGFloat(v) }
     if let v = raw["showNumber"] as? Bool { prefs.showNumber = v }
     if let v = raw["favourites"] as? Int { prefs.favourites = max(0, min(8, v)) }
+    if let v = raw["rows"] as? Int { prefs.rows = max(1, min(3, v)) }
+    if let v = raw["limit"] as? Int { prefs.limit = max(0, v) }
     if let v = raw["list"] as? String { prefs.list = v }
     if let v = raw["columns"] as? String { prefs.columns = v } else if let v = raw["columns"] as? Int { prefs.columns = String(v) }
     return prefs

@@ -89,7 +89,7 @@ struct WalletIntent: WidgetConfigurationIntent {
   static var title: LocalizedStringResource = "Cards widget"
   static var description = IntentDescription("How this widget looks. Leave a setting on “Same as the app” to follow Settings → Cards widget.")
   @Parameter(title: "Border", default: .app) var look: LookOption
-  @Parameter(title: "Cards shown (0–8)") var cards: Int?
+  @Parameter(title: "Rows of cards (1–3)") var rows: Int?
   @Parameter(title: "Columns", default: .app) var columns: ColumnsOption
   @Parameter(title: "Number under the barcode", default: .app) var number: NumberOption
 }
@@ -99,7 +99,7 @@ extension WidgetPrefs {
   func applying(_ i: WalletIntent) -> WidgetPrefs {
     var p = self
     if let b = i.look.border { p.border = b }
-    if let n = i.cards { p.favourites = max(0, min(8, n)) }
+    if let n = i.rows { p.rows = max(1, min(3, n)) }
     switch i.columns {
     case .app: break
     case .auto: p.columns = "auto"
@@ -482,11 +482,13 @@ struct ListWidgetView: View {
     let p = Palette(scheme, card: prefs.border == "background" ? entry.shown : nil)
     if let shown = entry.shown {
       // Large: tiles under the barcode (as many as the settings allow); medium has room for the barcode only.
-      let wanted = Array(entry.cards.prefix(family == .systemLarge ? prefs.favourites : 0))
-      // Columns: auto = 3 when every listed logo is square (4 when there are more than 6 to show), else 2.
-      let allSquare = wanted.allSatisfy { $0.logo == nil || $0.roundLogo }
-      let cols = prefs.columns == "auto" ? (allSquare ? (wanted.count > 6 ? 4 : 3) : 2) : max(1, min(4, Int(prefs.columns) ?? 2))
-      let chips = Array(wanted.prefix(cols * L.maxRows))
+      let pool = prefs.limit > 0 ? Array(entry.cards.prefix(prefs.limit)) : entry.cards
+      let rowCount = family == .systemLarge ? max(1, min(prefs.rows, L.maxRows)) : 0
+      // Columns: auto = 3 when every logo that could be listed is square (4 when there are more cards than 3 a
+      // row would show), else 2.
+      let allSquare = pool.prefix(rowCount * 4).allSatisfy { $0.logo == nil || $0.roundLogo }
+      let cols = prefs.columns == "auto" ? (allSquare ? (pool.count > rowCount * 3 ? 4 : 3) : 2) : max(1, min(4, Int(prefs.columns) ?? 2))
+      let chips = Array(pool.prefix(cols * rowCount))
       let rows = stride(from: 0, to: chips.count, by: cols).map { Array(chips[$0 ..< min($0 + cols, chips.count)]) }
       VStack(spacing: 0) {
         top(shown, prefs: prefs, p: p, list: !rows.isEmpty)

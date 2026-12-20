@@ -12,7 +12,8 @@ export function widgetStyle(opts: { widgetId?: number; prefs?: WidgetPrefs } = {
     colour: w.border === "none" ? "frame" : w.border === "frame" ? "bleed" : w.border,
     ...(w.border === "none" ? { frameWidth: 0 } : {}),
     showNumber: w.showNumber,
-    maxCards: w.favourites,
+    maxRows: Math.max(1, w.rows),
+    maxCards: w.limit > 0 ? w.limit : 999,
     columns: w.columns,
   };
 }
