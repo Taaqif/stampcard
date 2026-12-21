@@ -105,6 +105,10 @@ createRoot(document.getElementById("root")!).render(
         buster: CACHE_BUSTER,
         dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
       }}
+      // The saved copy of "who am I" counts as fresh for a while, so a page load right after signing in elsewhere
+      // (SSO's redirect back to /) kept showing the saved "signed out" and the login page. Ask again on every load;
+      // offline, the check fails and the saved copy stays.
+      onSuccess={() => void queryClient.invalidateQueries({ queryKey: ["me"] })}
     >
       <TooltipProvider>
         <RouterProvider router={router} />
