@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img alt="Stamp Card on a phone: the wallet, a grocery barcode and a coffee shop QR code" src="assets/screenshots/hero.png" width="900">
+  <img alt="Stamp Card on a phone: your cards grouped by category, a grocery barcode and a coffee shop QR code" src="assets/screenshots/hero.png" width="900">
 </p>
 
 ## Features
@@ -44,7 +44,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/desktop-dark.png">
-  <img alt="The Stamp Card wallet on desktop: favourites, all cards, and an expiring-soon filter" src="assets/screenshots/desktop-light.png">
+  <img alt="Stamp Card on desktop: favourites first, then cards grouped by category, and an expiring-soon filter" src="assets/screenshots/desktop-light.png">
 </picture>
 
 <sub>Screenshots use made-up stores.</sub>
