@@ -21,6 +21,12 @@
   <img alt="Stamp Card on a phone: your cards grouped by category, a grocery barcode and a coffee shop QR code" src="assets/screenshots/hero.png" width="900">
 </p>
 
+## Demo
+
+Try it at **[stampcard-demo.onrender.com](https://stampcard-demo.onrender.com)**: tap **Try the demo**. It's a shared
+account with made-up cards that resets every hour. The first visit can take up to a minute while the free server
+wakes up.
+
 ## Features
 
 - Store cards: name, number, barcode type, colour, logo, notes
