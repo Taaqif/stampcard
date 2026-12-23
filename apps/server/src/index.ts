@@ -4,12 +4,16 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app";
 import { purgeExpired } from "./auth/session";
-import { sqlClient } from "./db";
+import { closeDb } from "./db";
 import { runMigrations } from "./db/migrate";
 import { env } from "./env";
 
 await runMigrations();
 console.log("Database migrations up to date");
+if (env.DEMO_MODE) {
+  const { startDemo } = await import("./demo");
+  await startDemo();
+}
 
 const app = createApp();
 
@@ -47,6 +51,6 @@ const server = serve({ fetch: app.fetch, port: env.PORT, hostname: env.HOST }, (
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
     server.close();
-    sqlClient.end({ timeout: 5 }).finally(() => process.exit(0));
+    closeDb().finally(() => process.exit(0));
   });
 }

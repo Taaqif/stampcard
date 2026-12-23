@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { db } from "./index";
+import { db, embedded } from "./index";
 
 /** Migrations folder: next to the bundle in production, ../../drizzle in dev. */
 function migrationsFolder() {
@@ -11,5 +11,10 @@ function migrationsFolder() {
 }
 
 export async function runMigrations() {
-  await migrate(db, { migrationsFolder: migrationsFolder() });
+  if (embedded) {
+    const { migrate: migratePglite } = await import("drizzle-orm/pglite/migrator");
+    await migratePglite(db as unknown as Parameters<typeof migratePglite>[0], { migrationsFolder: migrationsFolder() });
+  } else {
+    await migrate(db, { migrationsFolder: migrationsFolder() });
+  }
 }

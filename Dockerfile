@@ -37,6 +37,8 @@ COPY --from=build --chown=node:node /out/package.json ./package.json
 COPY --from=build --chown=node:node /repo/apps/server/dist ./dist
 COPY --from=build --chown=node:node /repo/apps/server/drizzle ./drizzle
 COPY --from=build --chown=node:node /repo/apps/web/dist ./web
+# For the embedded database (DATABASE_URL=file:/app/data): writable by the app; mount a volume here to keep it.
+RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

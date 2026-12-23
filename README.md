@@ -104,6 +104,19 @@ Migrations run automatically on start. Data lives in the `db_data` volume; back 
 Already have a reverse proxy? Remove the `caddy` service from `docker-compose.yml`, publish the app on
 `127.0.0.1:3000`, and proxy your domain to it. Keep `PUBLIC_URL` set to the external `https://` URL.
 
+### Lighter option: embedded database
+
+For a small instance without a separate Postgres server, the app can run Postgres embedded (PGlite): set
+`DATABASE_URL=file:/app/data` and mount a volume on `/app/data`, then run the app container on its own.
+
+```sh
+docker run -d -p 3000:3000 -v stampcard_data:/app/data \
+  -e DATABASE_URL=file:/app/data -e PUBLIC_URL=https://cards.example.com ghcr.io/taaqif/stampcard:latest
+```
+
+It's the same database engine, so everything works the same, but it runs in a single process and is backed up by
+stopping the app and copying the folder. For a household or more, the regular Postgres setup above is recommended.
+
 ### Encryption key
 
 `ENCRYPTION_KEY` (optional, recommended) encrypts what the server has to be able to read back, so a copy of the

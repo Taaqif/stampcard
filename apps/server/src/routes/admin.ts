@@ -5,7 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { hashPassword } from "../auth/password";
 import { requireAdmin, requireAuth, type AppEnv } from "../auth/session";
 import { updateStatus } from "../lib/update-check";
-import { db, schema } from "../db";
+import { db, embedded, schema } from "../db";
 import { env } from "../env";
 import { toUser } from "../lib/serialize";
 import { deleteHousehold } from "./households";
@@ -114,6 +114,7 @@ export const adminRoutes = new Hono<AppEnv>()
       stats,
       settings: {
         INSTANCE_NAME: env.INSTANCE_NAME,
+        DATABASE: embedded ? "embedded (PGlite)" : "Postgres",
         PUBLIC_URL: env.PUBLIC_URL,
         SESSION_TTL_DAYS: env.SESSION_TTL_DAYS,
         MAX_UPLOAD_MB: env.MAX_UPLOAD_MB,

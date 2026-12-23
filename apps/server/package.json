@@ -13,6 +13,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate-cli.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@hono/node-server": "^1.19.0",
     "@stampcard/shared": "workspace:*",
     "drizzle-orm": "^0.45.0",
