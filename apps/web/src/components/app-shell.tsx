@@ -1,4 +1,6 @@
-import { ArrowLeft, CircleArrowUp, LogOut, Settings, Shield, Wallet } from "lucide-react";
+import { ArrowLeft, CircleArrowUp, LogOut, Settings, Shield, Smartphone, Wallet } from "lucide-react";
+import { useState } from "react";
+import { PairPhoneDialog } from "./pair-phone";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -61,6 +63,7 @@ export function ProfileMenu() {
   const logout = useLogout();
   const version = useVersionLabel();
   const update = useUpdate();
+  const [pairOpen, setPairOpen] = useState(false);
   const initials = me.name
     .split(/\s+/)
     .map((p) => p[0])
@@ -69,66 +72,72 @@ export function ProfileMenu() {
     .toUpperCase();
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label="Account menu"
-      >
-        <Avatar className="size-11">
-          <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
-        </Avatar>
-        {update && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-[#F27655] ring-2 ring-background" />}
-        {/* The stamp on the avatar's corner: charcoal stamp, white window, and a white border that traces the
-            perforated edge so it stands out on any background. Same in both themes. */}
-        <StampMark
-          paper="#fff"
-          outline="#fff"
-          outlineWidth={1.6}
-          className="absolute -right-2 -bottom-2.5 size-8 text-[#0F1115] drop-shadow-[0_1px_2px_rgb(0_0_0/0.3)] dark:drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuLabel>
-          <p className="font-bold">{me.name}</p>
-          <p className="truncate text-xs font-normal text-muted-foreground">{me.email}</p>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/">
-            <Wallet /> Cards
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/settings">
-            <Settings /> Settings
-          </Link>
-        </DropdownMenuItem>
-        {me.role === "admin" && (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Account menu"
+        >
+          <Avatar className="size-11">
+            <AvatarFallback className="bg-foreground font-bold text-background">{initials}</AvatarFallback>
+          </Avatar>
+          {update && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-[#F27655] ring-2 ring-background" />}
+          {/* The stamp on the avatar's corner: charcoal stamp, white window, and a white border that traces the
+              perforated edge so it stands out on any background. Same in both themes. */}
+          <StampMark
+            paper="#fff"
+            outline="#fff"
+            outlineWidth={1.6}
+            className="absolute -right-2 -bottom-2.5 size-8 text-[#0F1115] drop-shadow-[0_1px_2px_rgb(0_0_0/0.3)] dark:drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          <DropdownMenuLabel>
+            <p className="font-bold">{me.name}</p>
+            <p className="truncate text-xs font-normal text-muted-foreground">{me.email}</p>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link to="/admin">
-              <Shield /> Admin
+            <Link to="/">
+              <Wallet /> Cards
             </Link>
           </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void logout()}>
-          <LogOut /> Sign out
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {update && (
           <DropdownMenuItem asChild>
-            <a href={update.url} target="_blank" rel="noreferrer">
-              <CircleArrowUp /> Update available · v{update.version}
+            <Link to="/settings">
+              <Settings /> Settings
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setPairOpen(true)}>
+            <Smartphone /> Get the mobile app
+          </DropdownMenuItem>
+          {me.role === "admin" && (
+            <DropdownMenuItem asChild>
+              <Link to="/admin">
+                <Shield /> Admin
+              </Link>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void logout()}>
+            <LogOut /> Sign out
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {update && (
+            <DropdownMenuItem asChild>
+              <a href={update.url} target="_blank" rel="noreferrer">
+                <CircleArrowUp /> Update available · v{update.version}
+              </a>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem asChild className="text-xs text-muted-foreground">
+            <a href={REPO_URL} target="_blank" rel="noreferrer" title="Stamp Card on GitHub">
+              {version}
             </a>
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild className="text-xs text-muted-foreground">
-          <a href={REPO_URL} target="_blank" rel="noreferrer" title="Stamp Card on GitHub">
-            {version}
-          </a>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <PairPhoneDialog open={pairOpen} onOpenChange={setPairOpen} />
+    </>
   );
 }
 

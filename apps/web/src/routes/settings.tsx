@@ -1,9 +1,10 @@
-import type { ImportResult, PairingCode } from "@stampcard/shared";
+import type { ImportResult } from "@stampcard/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleArrowUp, ExternalLink, FileUp, Home, KeyRound, LogOut, Smartphone } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader } from "@/components/app-shell";
+import { PairPhoneDialog } from "@/components/pair-phone";
 import { Barcode } from "@/components/barcode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -220,62 +221,17 @@ function PasswordSection({ hasPassword }: { hasPassword: boolean }) {
 }
 
 function PairSection() {
-  const [pair, setPair] = useState<PairingCode | null>(null);
-  const [left, setLeft] = useState(0);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!pair) return;
-    const tick = () => {
-      const s = Math.max(0, Math.round((new Date(pair.expiresAt).getTime() - Date.now()) / 1000));
-      setLeft(s);
-      if (s === 0) setPair(null);
-    };
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, [pair]);
-
-  async function start() {
-    setBusy(true);
-    try {
-      setPair(await api<PairingCode>("/auth/pair", { method: "POST" }));
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const server = pair?.server ?? window.location.origin;
-  const link = pair ? `stampcard://pair?server=${encodeURIComponent(server)}&code=${pair.code}` : "";
-
+  const [open, setOpen] = useState(false);
   return (
-    <Section icon={Smartphone} title="Connect the mobile app">
+    <Section icon={Smartphone} title="Mobile app">
       <p className="text-sm text-muted-foreground">
-        The app works on its own without a server. To sync it with this account, choose <em>Connect to a server</em> in
-        the app and scan this code. Cards already on the phone are merged in.
+        Your cards on Android or iPhone, offline and on home-screen widgets. Connect the app to this account to keep
+        them in sync.
       </p>
-      {pair ? (
-        <div className="mt-4 grid items-center gap-5 sm:grid-cols-[auto_1fr]">
-          <div className="mx-auto w-44 rounded-2xl bg-white p-3">
-            <Barcode format="QR_CODE" value={link} />
-          </div>
-          <div className="text-center sm:text-left">
-            <p className="text-xs font-bold tracking-widest text-muted-foreground uppercase">Or type</p>
-            <p className="font-mono text-3xl font-black tracking-wider">{pair.code}</p>
-            <p className="mt-2 text-xs text-muted-foreground">Server</p>
-            <p className="font-mono text-sm font-semibold break-all">{server}</p>
-            <p className="mt-3 text-xs font-semibold text-muted-foreground">
-              Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · single use
-            </p>
-          </div>
-        </div>
-      ) : (
-        <Button onClick={() => void start()} disabled={busy} className="mt-4 h-12 px-5 font-bold">
-          <Smartphone /> Pair a phone
-        </Button>
-      )}
+      <Button onClick={() => setOpen(true)} className="mt-4 h-12 px-5 font-bold">
+        <Smartphone /> Pair a phone
+      </Button>
+      <PairPhoneDialog open={open} onOpenChange={setOpen} />
     </Section>
   );
 }
