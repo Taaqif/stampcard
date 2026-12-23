@@ -47,7 +47,7 @@ const CARDS: Seed[] = [
   { name: "Petal & Stem", number: "036000291452", format: "UPC_A", color: "#C2185B", logo: "flower", category: "Shopping" },
   { name: "Skyline Air", number: "SKY20417733", format: "CODE_128", color: "#1D4ED8", logo: "plane", category: "Travel", fields: [{ label: "Tier", value: "Gold" }] },
   { name: "Coastline Rail", number: "CR-4410-9921", format: "PDF_417", color: "#0E7490", logo: "rail", category: "Travel" },
-  { name: "Metro Fuel", number: "7012345678901", format: "EAN_13", color: "#1F2937", logo: "drop", category: "Travel" },
+  { name: "Metro Fuel", number: "7012345678908", format: "EAN_13", color: "#1F2937", logo: "drop", category: "Travel" },
 ];
 
 const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
