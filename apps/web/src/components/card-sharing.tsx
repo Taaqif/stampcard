@@ -161,6 +161,17 @@ export function CardSharingSheet({ card, open, onOpenChange }: { card: Card; ope
             </section>
 
             {/* Public links */}
+            {!s.linksEnabled && s.demo && (
+              <section className="space-y-2">
+                <h3 className="flex items-center gap-2 font-extrabold">
+                  <Link2 className="size-4" /> Public links
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Turned off in the demo. On your own server, a public link lets anyone open this card (barcode and number) with
+                  no account, until it expires.
+                </p>
+              </section>
+            )}
             {s.linksEnabled && (
               <section className="space-y-2">
                 <h3 className="flex items-center gap-2 font-extrabold">

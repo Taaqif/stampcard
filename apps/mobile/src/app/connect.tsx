@@ -1,7 +1,7 @@
 import type { ServerInfo } from "@stampcard/shared";
 import * as WebBrowser from "expo-web-browser";
 import { router, useFocusEffect } from "expo-router";
-import { ArrowLeft, KeyRound, LogIn, QrCode, Server } from "lucide-react-native";
+import { ArrowLeft, KeyRound, LogIn, QrCode, Server, Sparkles } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -13,7 +13,7 @@ import { T } from "@/components/text";
 import { errorMessage } from "@/lib/api";
 import { takeScan } from "@/lib/scan";
 import { useSettings } from "@/lib/settings";
-import { checkServer, exchangeSsoCode, loginWithPassword, pairWithCode } from "@/lib/sync";
+import { checkServer, demoLogin, exchangeSsoCode, guardDemo, loginWithPassword, pairWithCode } from "@/lib/sync";
 import { useTheme } from "@/lib/theme";
 
 /** Parse the web app's pairing QR: stampcard://pair?server=<url>&code=<code>. */
@@ -85,6 +85,12 @@ export default function Connect() {
 
   const sso = async () => {
     if (!server) return;
+    try {
+      guardDemo(server.url, server.info);
+    } catch (e) {
+      setError(errorMessage(e));
+      return;
+    }
     const res = await WebBrowser.openAuthSessionAsync(`${server.url}/api/auth/oidc/start?return=${encodeURIComponent("stampcard://auth")}`, "stampcard://auth");
     if (res.type !== "success") return;
     const ssoCode = new URL(res.url).searchParams.get("code");
@@ -141,6 +147,14 @@ export default function Connect() {
             <T weight="extrabold" size={20} tight>
               {server.info.instanceName}
             </T>
+            {server.info.demo && (
+              <View style={{ gap: 8 }}>
+                <Button title="Try the demo" icon={Sparkles} onPress={() => void run("demo", () => demoLogin(server.url))} loading={busy === "demo"} />
+                <T size={13} color={t.muted}>
+                  {`A demo with made-up cards, shared by everyone trying it. It all resets every ${server.info.demo.resetMinutes} minutes.`}
+                </T>
+              </View>
+            )}
             <Field label="Pairing code" hint="Shown under the QR code on the web, e.g. ABCD-EFGH.">
               <Input value={code} onChangeText={setCode} placeholder="XXXX-XXXX" autoCapitalize="characters" autoCorrect={false} mono />
             </Field>

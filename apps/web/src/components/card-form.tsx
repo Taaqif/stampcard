@@ -83,7 +83,9 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
   /** Every logo the lookup found (best first), and which one is in use (null = own upload / none). */
   const [candidates, setCandidates] = useState<LogoLookupResult["candidates"]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<number | null>(null);
-  const logoLookup = useServerInfo().data?.features.logoLookup ?? false;
+  const info = useServerInfo().data;
+  const logoLookup = info?.features.logoLookup ?? false;
+  const demo = !!info?.demo;
   const [scanning, setScanning] = useState(!!startWithScanner);
   const numberRef = useRef<HTMLInputElement>(null);
   const [logo, setLogo] = useState<CardFormValues["logo"]>({
@@ -333,6 +335,11 @@ export function CardForm({ initial, submitLabel, submitting, startWithScanner, o
           )}
         </div>
 
+        {!logoLookup && demo && (
+          <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+            Finding a logo from the store's website is turned off in the demo. Upload or paste an image instead.
+          </p>
+        )}
         {logoLookup && (
           <div className="space-y-2">
             <Label htmlFor="website">

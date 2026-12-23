@@ -63,6 +63,7 @@ async function sharingOf(cardId: string, ownerId: string): Promise<CardSharing> 
       url: l.token ? linkUrlOf(l.token) : null,
     })),
     linksEnabled: env.PUBLIC_LINKS_ENABLED,
+    demo: env.DEMO_MODE,
   };
 }
 

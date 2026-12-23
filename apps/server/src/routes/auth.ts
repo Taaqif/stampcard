@@ -30,7 +30,7 @@ import { toUser } from "../lib/serialize";
 
 const isApp = (c: Context) => c.req.header("x-stampcard-client") === "app";
 
-async function issueSession(c: Context, user: UserRow) {
+export async function issueSession(c: Context, user: UserRow) {
   const app = isApp(c);
   const { token, expiresAt } = await createSession(user.id, app ? "app" : "web", c.req.header("user-agent"));
   if (app) return c.json({ user: toUser(user), token, expiresAt: expiresAt.toISOString() });

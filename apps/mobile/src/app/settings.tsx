@@ -1,3 +1,4 @@
+import { REPO_URL } from "@stampcard/shared";
 import Constants from "expo-constants";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -330,9 +331,11 @@ export default function Settings() {
 
         <View style={{ alignItems: "center", gap: 8, marginTop: 8 }}>
           <StampMark size={44} color={t.text} />
-          <T weight="black" size={18} tight>
-            Stamp Card {Constants.expoConfig?.version}
-          </T>
+          <Pressable onPress={() => void Linking.openURL(REPO_URL)} hitSlop={8} accessibilityRole="link" accessibilityHint="Opens Stamp Card on GitHub">
+            <T weight="black" size={18} tight>
+              Stamp Card {Constants.expoConfig?.version}
+            </T>
+          </Pressable>
           {serverVersion && (
             <T size={13} color={t.muted}>
               Server {serverVersion}
@@ -357,7 +360,7 @@ export default function Settings() {
           <T size={11} color={t.muted} style={{ textAlign: "center", paddingHorizontal: 24 }}>
             Looks at this project's releases on GitHub. Nothing else is sent.
           </T>
-          <Pressable onPress={() => void Linking.openURL("https://github.com/Taaqif/stampcard")} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable onPress={() => void Linking.openURL(REPO_URL)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <T size={13} color={t.muted}>
               Open source (AGPL-3.0) · GitHub
             </T>

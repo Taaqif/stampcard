@@ -10,10 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useLogout, useMe } from "@/hooks/use-auth";
+import { useLogout, useMe, useServerInfo } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { useUpdate } from "@/hooks/use-update";
-import { useVersionLabel } from "@/lib/version";
+import { REPO_URL, useVersionLabel } from "@/lib/version";
 import { StampMark } from "./brand";
 
 export function RequireAuth() {
@@ -34,9 +34,23 @@ export function RequireAdmin() {
 export function AppShell() {
   return (
     <div className="min-h-dvh bg-muted/50">
+      <DemoBanner />
       <main className="pb-[calc(4rem+env(safe-area-inset-bottom))]">
         <Outlet />
       </main>
+    </div>
+  );
+}
+
+/** On a demo server: everyone shares this account, and it all resets on a timer. */
+function DemoBanner() {
+  const demo = useServerInfo().data?.demo;
+  if (!demo) return null;
+  const next = demo.nextResetAt ? new Date(demo.nextResetAt) : null;
+  return (
+    <div className="bg-[#F27655] px-4 py-2 text-center text-sm font-bold text-[#0F1115]">
+      Demo: a shared account that resets every {demo.resetMinutes} minutes
+      {next && next > new Date() ? ` (next at ${next.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}. Don't add real cards.
     </div>
   );
 }
@@ -108,7 +122,11 @@ export function ProfileMenu() {
             </a>
           </DropdownMenuItem>
         )}
-        <p className="px-2 py-1.5 text-xs text-muted-foreground">{version}</p>
+        <DropdownMenuItem asChild className="text-xs text-muted-foreground">
+          <a href={REPO_URL} target="_blank" rel="noreferrer" title="Stamp Card on GitHub">
+            {version}
+          </a>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

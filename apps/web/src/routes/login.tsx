@@ -1,4 +1,4 @@
-import { KeyRound } from "lucide-react";
+import { KeyRound, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,6 +32,21 @@ export function LoginPage() {
   // On a fresh install the first account becomes the admin: go straight to sign-up.
   const setup = !!auth?.setupRequired && auth.local;
   const effectiveMode = setup ? "register" : mode;
+  const demo = info.data?.demo;
+
+  async function tryDemo() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/auth/demo", { method: "POST" });
+      await qc.invalidateQueries({ queryKey: ["me"] });
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -61,10 +76,12 @@ export function LoginPage() {
           <BrandMark />
           <div>
             <h1 className="text-4xl font-black tracking-tighter">
-              {setup ? "Set up your server." : effectiveMode === "login" ? "Welcome back." : "Create account."}
+              {demo ? "Try Stamp Card." : setup ? "Set up your server." : effectiveMode === "login" ? "Welcome back." : "Create account."}
             </h1>
             <p className="mt-2 text-muted-foreground">
-              {setup
+              {demo
+                ? `A demo with made-up cards, shared by everyone trying it. It all resets every ${demo.resetMinutes} minutes.`
+                : setup
                 ? "Create the first account. It becomes the administrator."
                 : info.data?.instanceName && info.data.instanceName !== "Stamp Card"
                   ? info.data.instanceName
@@ -74,7 +91,13 @@ export function LoginPage() {
 
           {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm font-medium text-destructive">{error}</p>}
 
-          {auth?.local && (
+          {demo && (
+            <Button onClick={() => void tryDemo()} disabled={busy} className="h-12 w-full rounded-xl text-base font-extrabold">
+              <Sparkles /> {busy ? "…" : "Try the demo"}
+            </Button>
+          )}
+
+          {auth?.local && !demo && (
             <form onSubmit={submit} className="space-y-4">
               {effectiveMode === "register" && (
                 <div className="space-y-2">
@@ -106,7 +129,7 @@ export function LoginPage() {
 
           {auth?.oidc.enabled && (
             <>
-              {auth.local && (
+              {(auth.local || demo) && (
                 <div className="flex items-center gap-3 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
                   <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
                 </div>
@@ -119,7 +142,7 @@ export function LoginPage() {
             </>
           )}
 
-          {auth?.local && auth.registration && !setup && (
+          {auth?.local && auth.registration && !setup && !demo && (
             <p className="text-center text-sm text-muted-foreground">
               {effectiveMode === "login" ? "New here? " : "Already have an account? "}
               <button

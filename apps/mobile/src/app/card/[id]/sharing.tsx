@@ -162,6 +162,14 @@ export default function CardSharingScreen() {
             </Panel>
           </View>
 
+          {!s.linksEnabled && s.demo && (
+            <View>
+              <SectionTitle>Public links</SectionTitle>
+              <Panel>
+                <Muted>Turned off in the demo. On your own server, a public link lets anyone open this card (barcode and number) with no account, until it expires.</Muted>
+              </Panel>
+            </View>
+          )}
           {s.linksEnabled && (
             <View>
               <SectionTitle>Public links</SectionTitle>

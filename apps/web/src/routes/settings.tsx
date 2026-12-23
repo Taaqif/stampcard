@@ -13,7 +13,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useUpdate } from "@/hooks/use-update";
 import { useHouseholds, useInvites } from "@/hooks/use-sharing";
 import { Link } from "react-router";
-import { useVersionLabel } from "@/lib/version";
+import { REPO_URL, useVersionLabel } from "@/lib/version";
 
 function Section({ id, icon: Icon, title, children }: { id?: string; icon: typeof Home; title: string; children: React.ReactNode }) {
   return (
@@ -68,12 +68,19 @@ export function SettingsPage() {
       <HouseholdSection />
       <PairSection />
       <ImportSection />
-      {info?.auth.local && <PasswordSection hasPassword={me.hasPassword} />}
+      {info?.auth.local && !info.demo && <PasswordSection hasPassword={me.hasPassword} />}
+      {info?.demo && (
+        <Section icon={KeyRound} title="Password">
+          <p className="text-sm text-muted-foreground">Turned off in the demo: everyone shares this account, so it has no password.</p>
+        </Section>
+      )}
 
       </div>
       <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
         <p className="text-xs text-muted-foreground">
-          {version}
+          <a href={REPO_URL} target="_blank" rel="noreferrer" title="Stamp Card on GitHub" className="hover:text-foreground hover:underline underline-offset-2">
+            {version}
+          </a>
           {update && (
             <>
               {" · "}

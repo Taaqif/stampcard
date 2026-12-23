@@ -1,4 +1,7 @@
+import { REPO_URL } from "@stampcard/shared";
 import { useServerInfo } from "@/hooks/use-auth";
+
+export { REPO_URL };
 
 /** The web app's own version. It can lag the server's while an installed copy waits for its update. */
 export const WEB_VERSION = __APP_VERSION__;

@@ -24,6 +24,8 @@ export function compatibility(serverLevel: number | null | undefined): Compatibi
 
 /** Where releases are published. The update checks (server for admins, the mobile app) read this repository. */
 export const RELEASES_REPO = "Taaqif/stampcard";
+/** The project on GitHub (opened from the version number in the apps). */
+export const REPO_URL = `https://github.com/${RELEASES_REPO}`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`;
 
 export type LatestRelease = {

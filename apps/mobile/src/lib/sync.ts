@@ -469,14 +469,40 @@ export async function linkServer(url: string, instanceName: string, auth: AuthRe
   await syncNow();
 }
 
+/**
+ * Connecting uploads this phone's own cards to the account. On a demo server that account is shared with everyone
+ * trying it, so refuse while the phone holds cards of its own (unless they came from this same demo).
+ */
+export function guardDemo(url: string, info: ServerInfo) {
+  if (!info.demo || getSettings().server?.url === url) return;
+  migrate();
+  const own = db.getFirstSync<{ n: number }>("SELECT COUNT(*) AS n FROM cards WHERE is_owner = 1 AND deleted_at IS NULL")?.n ?? 0;
+  if (own > 0) {
+    throw new ApiError(
+      "This is a public demo: connecting would upload the cards on this phone to an account anyone can see. Try the demo on the web, or on a phone with no cards.",
+      400,
+    );
+  }
+}
+
+/** Sign in to a demo server's shared demo account. */
+export async function demoLogin(serverInput: string) {
+  const { url, info } = await checkServer(serverInput);
+  guardDemo(url, info);
+  const auth = await api<AuthResult>(url, "/auth/demo", { method: "POST", token: null });
+  await linkServer(url, info.instanceName, auth);
+}
+
 export async function pairWithCode(serverInput: string, code: string) {
   const { url, info } = await checkServer(serverInput);
+  guardDemo(url, info);
   const auth = await api<AuthResult>(url, "/auth/exchange", { method: "POST", body: { code }, token: null });
   await linkServer(url, info.instanceName, auth);
 }
 
 export async function loginWithPassword(serverInput: string, email: string, password: string) {
   const { url, info } = await checkServer(serverInput);
+  guardDemo(url, info);
   const auth = await api<AuthResult>(url, "/auth/login", { method: "POST", body: { email, password }, token: null });
   await linkServer(url, info.instanceName, auth);
 }

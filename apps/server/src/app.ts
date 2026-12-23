@@ -16,6 +16,9 @@ import { authRoutes, registrationOpen, userCount } from "./routes/auth";
 import { cardRoutes } from "./routes/cards";
 import { importRoutes } from "./routes/import";
 import { logoRoutes } from "./routes/logos";
+import { demoGuard, demoNextReset, demoUser } from "./demo";
+import { issueSession } from "./routes/auth";
+import { rateLimit } from "./lib/rate-limit";
 
 export { VERSION };
 
@@ -28,6 +31,7 @@ export function createApp() {
   const api = new Hono<AppEnv>()
     .use(bodyLimit({ maxSize: env.MAX_UPLOAD_MB * 1024 * 1024 }))
     .use(csrfGuard)
+    .use(demoGuard)
     .get("/health", (c) => c.json({ ok: true }))
     .get("/server-info", async (c) =>
       c.json<ServerInfo>({
@@ -43,8 +47,14 @@ export function createApp() {
         },
         features: { logoLookup: env.LOGO_LOOKUP_ENABLED, publicLinks: env.PUBLIC_LINKS_ENABLED },
         capabilities: [...CAPABILITIES],
+        ...(env.DEMO_MODE ? { demo: { resetMinutes: env.DEMO_RESET_MINUTES, nextResetAt: demoNextReset()?.toISOString() ?? null } } : {}),
       }),
     )
+    // Demo: sign in to the shared demo account (cookie for the web, a token for the apps).
+    .post("/auth/demo", rateLimit({ windowMs: 60_000, max: 30 }), async (c) => {
+      if (!env.DEMO_MODE) throw new HTTPException(404);
+      return issueSession(c, await demoUser());
+    })
     .route("/auth", authRoutes)
     .route("/cards", cardRoutes)
     .route("/cards", sharingRoutes)

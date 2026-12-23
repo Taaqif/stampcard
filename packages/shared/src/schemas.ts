@@ -190,6 +190,8 @@ export type ServerInfo = {
     oidc: { enabled: boolean; buttonLabel: string };
   };
   features: { logoLookup: boolean; publicLinks?: boolean };
+  /** A public demo instance: sign in with "Try the demo" (POST /api/auth/demo); everything resets regularly. */
+  demo?: { resetMinutes: number; nextResetAt: string | null };
   /** What this server supports (see CAPABILITIES in version.ts). Absent on servers older than the list. */
   capabilities?: string[];
 };
@@ -355,6 +357,8 @@ export type CardSharing = {
   links: CardLink[];
   /** Public links are allowed on this server. */
   linksEnabled: boolean;
+  /** A demo server (where public links are always off). */
+  demo?: boolean;
 };
 
 /** A card as a public link shows it: nothing about its owner or account. */

@@ -47,6 +47,14 @@ const schema = z
     OIDC_GROUPS_CLAIM: z.string().default("groups"),
     OIDC_ALLOW_INSECURE: bool(false),
 
+    /**
+     * A public demo: "Try the demo" signs visitors in to one shared account, and everything is wiped and seeded again
+     * every DEMO_RESET_MINUTES. Turns off sign-up, password changes, the admin area, logo lookups and public links.
+     * Don't turn it on for real data: the first reset deletes every account and card.
+     */
+    DEMO_MODE: bool(false),
+    DEMO_RESET_MINUTES: z.coerce.number().int().min(5).default(60),
+
     /** Custom URL schemes the mobile app may use as an OIDC return target. */
     APP_REDIRECT_SCHEMES: z.string().default("stampcard"),
   })
@@ -70,6 +78,8 @@ if (!parsed.success) {
 
 export const env = {
   ...parsed.data,
+  // The demo never fetches what visitors type in, hands out public links or lets anyone sign up.
+  ...(parsed.data.DEMO_MODE ? { LOGO_LOOKUP_ENABLED: false, PUBLIC_LINKS_ENABLED: false, AUTH_REGISTRATION_ENABLED: false } : {}),
   PUBLIC_URL: parsed.data.PUBLIC_URL.replace(/\/+$/, ""),
   secureCookies: parsed.data.PUBLIC_URL.startsWith("https://"),
   appRedirectSchemes: parsed.data.APP_REDIRECT_SCHEMES.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),

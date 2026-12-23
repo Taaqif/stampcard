@@ -1,0 +1,32 @@
+# Render Blueprint: a public Stamp Card demo on Render's free plan.
+#
+# The database is embedded and kept in memory (DATABASE_URL=memory:), so there's nothing else to set up, and the
+# demo starts fresh on every restart, which a demo resets anyway. To use a separate Postgres database instead (e.g.
+# a free Neon one), set DATABASE_URL to its connection string; demo mode wipes it, so give the demo its own.
+#
+# Render → New → Blueprint → this repository. It asks for PUBLIC_URL.
+services:
+  - type: web
+    name: stampcard-demo
+    runtime: image
+    image:
+      url: ghcr.io/taaqif/stampcard:latest
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_RESET_MINUTES
+        value: "60"
+      - key: DATABASE_URL
+        value: "memory:"
+      # The address people open, e.g. https://stampcard-demo.onrender.com (or your own domain)
+      - key: PUBLIC_URL
+        sync: false
+      - key: PORT
+        value: "3000"
+      - key: INSTANCE_NAME
+        value: Stamp Card demo
+      # A demo has no admin to tell about updates.
+      - key: UPDATE_CHECK_ENABLED
+        value: "false"
