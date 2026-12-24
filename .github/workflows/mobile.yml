@@ -58,8 +58,16 @@ jobs:
             '.expo.version = $v | .expo.android.versionCode = $c | .expo.ios.buildNumber = ($c | tostring) | .expo.extra.distribution = "github"' app.json > app.json.tmp
           mv app.json.tmp app.json
 
+      # Gradle fetches plugins from the Gradle Plugin Portal, which now and then fails a download (foojay resolver
+      # "not found"): try again before failing the release.
       - name: Build
-        run: pnpm --filter @stampcard/mobile build:android
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @stampcard/mobile build:android && exit 0
+            echo "::warning::Android build failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep 30
+          done
+          exit 1
 
       # Gradle signs with the debug key; replace that signature with the release key.
       - name: Sign
