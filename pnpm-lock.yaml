@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   react-native-android-widget@0.26.1:
-    hash: 4ktfno2fxaukqey6syklxtje7u
+    hash: 3kfc4yiufets46bsnw35iret2i
     path: patches/react-native-android-widget@0.26.1.patch
 
 importers:
@@ -122,7 +122,7 @@ importers:
         version: 0.88.1(@babel/core@7.29.17)(@react-native/metro-config@0.88.1)(@types/react@19.3.3)(react@19.3.0)
       react-native-android-widget:
         specifier: ^0.26.1
-        version: 0.26.1(patch_hash=4ktfno2fxaukqey6syklxtje7u)(expo@58.1.1)(react-native@0.88.1)(react@19.3.0)
+        version: 0.26.1(patch_hash=3kfc4yiufets46bsnw35iret2i)(expo@58.1.1)(react-native@0.88.1)(react@19.3.0)
       react-native-gesture-handler:
         specifier: ~3.3.0
         version: 3.3.0(react-native@0.88.1)(react@19.3.0)
@@ -10499,7 +10499,7 @@ packages:
     resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
     dev: false
 
-  /react-native-android-widget@0.26.1(patch_hash=4ktfno2fxaukqey6syklxtje7u)(expo@58.1.1)(react-native@0.88.1)(react@19.3.0):
+  /react-native-android-widget@0.26.1(patch_hash=3kfc4yiufets46bsnw35iret2i)(expo@58.1.1)(react-native@0.88.1)(react@19.3.0):
     resolution: {integrity: sha512-4YbqquoYcpnYmO9wEtiY7N/WXdZHhHij/8sx913hbExfDSiunn+DHl03m2RznX6+OgbzdirG3K/ve9pGsn4Mew==}
     peerDependencies:
       expo: '>=54.0.0'

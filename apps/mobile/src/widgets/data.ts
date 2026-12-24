@@ -59,11 +59,41 @@ export type WidgetLogo = { uri: `data:image${string}`; ratio: number };
 
 const logos = new Map<string, WidgetLogo | null>();
 
+/** Small widget copies of the logos (logo-thumbs.ts makes them in the app): logo file → copy and width ÷ height. */
+export type WidgetThumbs = Record<string, { uri: string; ratio: number }>;
+export const WIDGET_THUMBS_KEY = "widget-thumbs";
+export function readWidgetThumbs(): WidgetThumbs {
+  try {
+    return JSON.parse(kvGet(WIDGET_THUMBS_KEY) ?? "{}") as WidgetThumbs;
+  } catch {
+    return {};
+  }
+}
+let thumbs: WidgetThumbs | null = null;
+function thumbFor(logoUri: string) {
+  // Read once per JS context, and again when a logo isn't in it (the app may have made it since).
+  if (!thumbs || !(logoUri in thumbs)) thumbs = readWidgetThumbs();
+  return thumbs[logoUri] ?? null;
+}
+
 /** Skips very large images. Cached per file (logo files are replaced, never rewritten, when a logo changes). */
 export function widgetLogo(card: LocalCard): WidgetLogo | null {
   if (!card.logoUri) return null;
   if (logos.has(card.logoUri)) return logos.get(card.logoUri)!;
   let out: WidgetLogo | null = null;
+  const thumb = thumbFor(card.logoUri);
+  if (thumb) {
+    try {
+      const f = new File(thumb.uri);
+      if (f.exists) out = { uri: `data:image/png;base64,${f.base64Sync()}`, ratio: thumb.ratio };
+    } catch {
+      out = null;
+    }
+    if (out) {
+      logos.set(card.logoUri, out);
+      return out;
+    }
+  }
   try {
     const f = new File(card.logoUri);
     if (f.exists && f.size <= 1_000_000) {

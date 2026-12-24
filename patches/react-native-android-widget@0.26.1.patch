@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
-index df7e6a63f04000f08bd0260b8c059c62eefca764..a9113c2ba475236b46dcd2f9db0734b7b67358b5 100644
+index df7e6a6..e418b71 100644
 --- a/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
 +++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
 @@ -118,8 +118,13 @@ public class RNWidget {
@@ -72,7 +72,7 @@ index df7e6a63f04000f08bd0260b8c059c62eefca764..a9113c2ba475236b46dcd2f9db0734b7
          return intent;
      }
 diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java
-index 7b896b44c29071337423dcba54983f5ed1e7555d..07f7f779489ff693be977df9334a9c11f4b52967 100644
+index 7b896b4..65d6d38 100644
 --- a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java
 +++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetCollectionService.java
 @@ -17,8 +17,15 @@ import androidx.annotation.RequiresApi;
@@ -203,5 +203,150 @@ index 7b896b44c29071337423dcba54983f5ed1e7555d..07f7f779489ff693be977df9334a9c11
  
      public void onDataSetChanged() {
 +        reload();
+     }
+ }
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetDirectTask.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetDirectTask.java
+new file mode 100644
+index 0000000..6743f97
+--- /dev/null
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetDirectTask.java
+@@ -0,0 +1,125 @@
++package com.reactnativeandroidwidget;
++
++import android.content.Context;
++import android.os.Handler;
++import android.os.Looper;
++
++import androidx.work.Data;
++
++import com.facebook.react.ReactApplication;
++import com.facebook.react.ReactHost;
++import com.facebook.react.ReactInstanceEventListener;
++import com.facebook.react.bridge.Arguments;
++import com.facebook.react.bridge.ReactContext;
++import com.facebook.react.bridge.UiThreadUtil;
++import com.facebook.react.jstasks.HeadlessJsTaskConfig;
++import com.facebook.react.jstasks.HeadlessJsTaskContext;
++import com.facebook.react.jstasks.HeadlessJsTaskEventListener;
++
++import java.util.HashMap;
++import java.util.Map;
++
++/**
++ * Runs the widget's JS task straight away, for a tap on the widget. Taps used to go through WorkManager like every
++ * other widget event, and once the app hadn't been used for a while Android rationed that work ("expedited" quota,
++ * standby buckets) and a tap could take seconds to redraw. A tap is the user waiting: the receiver keeps its
++ * broadcast open (goAsync) while the task runs, which keeps the app at foreground priority, then finishes it. On any
++ * failure the tap falls back to the usual WorkManager path.
++ */
++public class RNWidgetDirectTask implements HeadlessJsTaskEventListener {
++    /** Background broadcasts may run up to a minute, foreground ones ten seconds: stay under both. */
++    private static final long TIMEOUT_MS = 9_000;
++
++    private final Context appContext;
++    private final Data data;
++    private final Runnable onDone;
++    private final Handler main = new Handler(Looper.getMainLooper());
++    private ReactContext reactContext;
++    private int taskId = -1;
++    private boolean done = false;
++
++    private RNWidgetDirectTask(Context context, Data data, Runnable onDone) {
++        this.appContext = context.getApplicationContext();
++        this.data = data;
++        this.onDone = onDone;
++    }
++
++    public static void run(Context context, Data data, Runnable onDone) {
++        new RNWidgetDirectTask(context, data, onDone).start();
++    }
++
++    private void start() {
++        main.postDelayed(this::finish, TIMEOUT_MS);
++        main.post(() -> {
++            try {
++                final HeadlessJsTaskConfig config = taskConfig();
++                final ReactHost host = ((ReactApplication) appContext).getReactHost();
++                ReactContext current = host.getCurrentReactContext();
++                if (current != null) {
++                    startTask(current, config);
++                } else {
++                    host.addReactInstanceEventListener(new ReactInstanceEventListener() {
++                        @Override
++                        public void onReactContextInitialized(ReactContext context) {
++                            host.removeReactInstanceEventListener(this);
++                            startTask(context, config);
++                        }
++                    });
++                    host.start();
++                }
++            } catch (Exception e) {
++                e.printStackTrace();
++                fallBack();
++            }
++        });
++    }
++
++    /** Same task, name and arguments as RNWidgetBackgroundTaskWorker. */
++    private HeadlessJsTaskConfig taskConfig() {
++        Map<String, Object> arguments = new HashMap<>(data.getKeyValueMap());
++        arguments.put("screenInfo", RNWidgetUtil.getScreenInfo(appContext).toHashMap());
++        return new HeadlessJsTaskConfig("RNWidgetBackgroundTask", Arguments.makeNativeMap(arguments), 30 * 1000, true);
++    }
++
++    private void startTask(ReactContext context, HeadlessJsTaskConfig config) {
++        UiThreadUtil.runOnUiThread(() -> {
++            try {
++                reactContext = context;
++                HeadlessJsTaskContext tasks = HeadlessJsTaskContext.getInstance(context);
++                tasks.addTaskEventListener(this);
++                taskId = tasks.startTask(config);
++            } catch (Exception e) {
++                e.printStackTrace();
++                fallBack();
++            }
++        });
++    }
++
++    private void fallBack() {
++        if (done) return;
++        RNWidgetJsCommunication.startBackgroundTask(appContext, data);
++        finish();
++    }
++
++    private void finish() {
++        if (done) return;
++        done = true;
++        main.removeCallbacksAndMessages(null);
++        if (reactContext != null) {
++            try {
++                HeadlessJsTaskContext.getInstance(reactContext).removeTaskEventListener(this);
++            } catch (Exception ignored) {
++            }
++        }
++        onDone.run();
++    }
++
++    @Override
++    public void onHeadlessJsTaskStart(int taskId) {
++    }
++
++    @Override
++    public void onHeadlessJsTaskFinish(int taskId) {
++        if (taskId == this.taskId) main.post(this::finish);
++    }
++}
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
+index f1e16e7..fabc60c 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
+@@ -121,6 +121,8 @@ public class RNWidgetProvider extends AppWidgetProvider {
+         }
+ 
+         Data data = RNWidgetJsCommunication.buildData(context, getClass().getSimpleName(), widgetId, "WIDGET_CLICK", additionalData);
+-        RNWidgetJsCommunication.startBackgroundTask(context, data);
++        // Run now, holding the broadcast open, rather than as WorkManager work that Android may hold back.
++        final PendingResult pending = goAsync();
++        RNWidgetDirectTask.run(context, data, pending::finish);
      }
  }
